@@ -1,0 +1,214 @@
+# Shelfwise
+
+Shelfwise is a self-hosted system for cataloging and lending a household's physical books. It runs beside Home Assistant: Shelfwise owns library records and circulation rules, while Home Assistant provides dashboard links, status, and automations.
+
+## Goals
+
+- Scan ISBN barcodes to inventory physical books.
+- Fetch and edit book metadata automatically.
+- Track individual copies, shelf locations, availability, and full loan history.
+- Offer mobile-first add, checkout, return, browse, and search pages.
+- Expose useful library status and controls in Home Assistant.
+- Keep household lending data local by default.
+
+## System architecture
+
+```text
+Phone / desktop browser                    Home Assistant
+  add-copy, browse, checkout                  dashboards, REST sensors,
+  return, shelf QR form                       links, automations
+             |                                      |
+             +-------------- HTTPS -----------------+
+                                |
+                         Shelfwise service
+              FastAPI + SQLAlchemy + mobile web UI
+                   |                 |
+              SQLite DB      Metadata provider adapters
+                           Open Library -> Google Books
+```
+
+Shelfwise is a separate service from Home Assistant OS, deployed in a sibling VM or Linux container on the same hypervisor host. Home Assistant must consume Shelfwise's stable API rather than access the database directly. This keeps data ownership, backups, and upgrades straightforward.
+
+## Core model
+
+The key design choice is to distinguish bibliographic metadata from owned objects:
+
+- **Book:** shared edition-level metadata, including title, authors, publisher, cover, and identifiers.
+- **Copy:** one physical object owned by the household. It has a location, condition, internal inventory code, and lending state.
+- **Location:** a hierarchical physical place, such as `Living room / Bookcase A / Shelf 3`.
+- **Borrower:** a person with minimal optional contact information.
+- **Loan:** one checkout of a single copy, retained after return as history.
+
+```text
+books 1 --- * book_identifiers
+books 1 --- * copies
+locations 1 --- * copies
+borrowers 1 --- * loans
+copies 1 --- * loans
+metadata_fetches * --- 1 books
+```
+
+### Initial schema
+
+| Table | Purpose | Key fields |
+| --- | --- | --- |
+| `books` | Bibliographic record | `id`, `title`, `subtitle`, `authors_json`, `description`, `publisher`, `published_date`, `cover_url`, `metadata_source`, timestamps |
+| `book_identifiers` | ISBNs and future identifiers | `id`, `book_id`, `scheme`, `value`, `normalized_value`, `is_primary` |
+| `locations` | Shelf hierarchy | `id`, `name`, `parent_id`, `code`, `notes`, `sort_order`, `active` |
+| `copies` | Individually owned books | `id`, `book_id`, `inventory_code`, `location_id`, `status`, `condition`, `notes`, timestamps |
+| `borrowers` | Borrower details | `id`, `display_name`, `contact`, `notes`, `active`, timestamps |
+| `loans` | Checkout and return history | `id`, `copy_id`, `borrower_id`, `checked_out_at`, `due_at`, `returned_at`, checkout/return notes |
+| `metadata_fetches` | Lookup diagnostics/cache | `id`, `book_id`, `provider`, `identifier`, `fetched_at`, `success`, response/error summary |
+
+Constraints and indexes:
+
+- Make `book_identifiers (scheme, normalized_value)` unique. Normalize ISBN formatting and convert valid ISBN-10 values to ISBN-13 for canonical matching.
+- Make `copies.inventory_code` unique when present. It supports future internal labels separate from publisher ISBNs.
+- Make `locations.code` unique; use it for stable shelf QR links.
+- Enforce at most one active loan per copy with a partial unique index on `loans(copy_id) WHERE returned_at IS NULL`.
+- Use copy statuses `available`, `checked_out`, `lost`, `retired`, and `maintenance`. The active-loan constraint remains the authoritative circulation guard.
+- Index copy location, borrower ID, active-loan dates, title search fields, and normalized identifiers.
+
+The first version intentionally stores authors and subjects as JSON. Add normalized author/subject tables later only if advanced browsing requires them.
+
+## ISBN and metadata workflow
+
+1. The browser scanner sends a raw barcode to `POST /v1/books/resolve`.
+2. The API normalizes and validates ISBN-10/ISBN-13 checksums, then searches local records first.
+3. For an unknown ISBN, the metadata service queries Open Library.
+4. If data is unavailable or incomplete, it falls back to Google Books.
+5. The API returns normalized metadata, source provenance, and warnings for review.
+6. The user confirms or edits it, selects a location, and creates a physical copy.
+
+Provider data is an editable starting point, not permanent truth. Store provenance and diagnostic fetch outcomes so bad or incomplete imports can be understood and corrected.
+
+## API
+
+All JSON endpoints are versioned under `/v1`; the scanner/browse UI is served under `/`. FastAPI's OpenAPI documentation is exposed at `/docs` only to trusted local administrators.
+
+| Area | Endpoint examples | Role |
+| --- | --- | --- |
+| Health | `GET /health` | Readiness/liveness monitoring |
+| Metadata | `POST /v1/books/resolve` | ISBN validation and metadata preview |
+| Books | `GET /v1/books`, `GET/PATCH /v1/books/{id}` | Browse, search, inspect, edit |
+| Copies | `POST /v1/copies`, `GET/PATCH /v1/copies/{id}` | Catalog, move, retire, inspect |
+| Locations | `GET/POST /v1/locations`, `PATCH /v1/locations/{id}` | Manage shelves |
+| Borrowers | `GET/POST /v1/borrowers`, `PATCH /v1/borrowers/{id}` | Manage household borrowers |
+| Loans | `POST /v1/loans`, `POST /v1/loans/{id}/return`, `GET /v1/loans` | Circulation and history |
+| Dashboard | `GET /v1/summary`, `GET /v1/loans/active` | Compact Home Assistant data |
+
+A checkout request should be transactional: reject an already-loaned copy, resolve/create the borrower according to a documented matching rule, create the loan, and update the copy state atomically.
+
+## Mobile and shelf workflow
+
+The web interface is mobile-first and uses browser-camera scanning, initially with `html5-qrcode`, with manual ISBN entry as a fallback.
+
+- **Add copy:** scan → review/edit metadata → select location → save.
+- **Checkout:** open shelf QR → enter/select borrower → scan book → confirm.
+- **Return:** scan book → confirm return.
+- **Duplicates:** an ISBN scan must show all matching available copies with their location and inventory code.
+
+A shelf QR code contains only an opaque location URL, for example `https://library.home/checkout/shelf/living-a-3`. It pre-fills the shelf but never carries an API credential or administrator authority.
+
+## Security
+
+Initial access modes:
+
+- Trusted LAN browser pages protected by a shared admin token or reverse-proxy authentication.
+- A separate long-lived, scoped API token for Home Assistant.
+
+For checkout pages, use a separate restricted flow, initially protected by a shared household PIN if needed. Rate-limit it, validate all input, configure CORS explicitly, and do not expose the service publicly unless it is behind a deliberate VPN or secure reverse proxy.
+
+## Home Assistant integration
+
+Start with Home Assistant's built-in REST integration instead of maintaining a custom integration.
+
+Suggested data endpoints:
+
+- `GET /v1/summary`: book/copy totals, available and checked-out counts, overdue count, and timestamp.
+- `GET /v1/loans/active`: current loans for a dashboard card or automation.
+- `GET /health`: availability binary sensor.
+
+Suggested dashboard elements:
+
+- A library summary card linking to Shelfwise browse.
+- “Add a book,” “Checkout,” and “Return” buttons opening the mobile UI.
+- An active-loans/overdue card.
+
+A future custom integration can add native entities and services, but it should call the same HTTP API and never SQLite directly.
+
+## Deployment
+
+```text
+Physical PC / hypervisor
+├── Home Assistant OS VM
+│   └── dashboards, REST integration, automations
+└── Shelfwise VM or Linux container
+    ├── FastAPI application
+    ├── optional Caddy/Nginx reverse proxy
+    └── persistent data volume
+        ├── shelfwise.db
+        └── backups/
+```
+
+The recommended first deployment is Docker Compose in a small Debian/Ubuntu VM or container:
+
+- The application image is stateless; SQLite lives on a persistent mounted volume.
+- Enable SQLite WAL mode, a busy timeout, and short write transactions.
+- Back up SQLite consistently (for example with SQLite's backup facility) to a host-backed directory and copy backups off-host on a schedule.
+- Use health checks and restart policies.
+- Add Caddy/Nginx for HTTPS, friendly local DNS, or authentication; otherwise bind the service to the trusted LAN only.
+
+SQLite suits a single household service with modest concurrency. Keep migrations portable through SQLAlchemy and Alembic, then migrate to PostgreSQL if concurrent clients, multiple app instances, remote replicas, or reporting workload demand it.
+
+## Planned layout
+
+```text
+app/
+  api/              # route modules and request/response schemas
+  core/             # settings, auth, logging, ISBN utilities
+  db/               # SQLAlchemy models, session, Alembic migrations
+  services/         # metadata adapters, cataloging, circulation
+  web/              # scanner/browse pages and static assets
+tests/
+  api/
+  services/
+  integration/
+deploy/
+  compose.yaml
+  Caddyfile         # optional
+  home-assistant/   # sample REST sensors and dashboard snippets
+docs/
+  decisions/        # architecture decision records
+```
+
+## Technology choices
+
+| Concern | Choice | Why |
+| --- | --- | --- |
+| Backend | FastAPI | Typed contracts, generated API docs, and a focused Python service |
+| Database | SQLite + SQLAlchemy + Alembic | Simple operations now with an orderly PostgreSQL path |
+| Metadata | Open Library → Google Books | Free primary ISBN data with a pragmatic fallback |
+| Scanning | Browser camera + `html5-qrcode` | No native app or special hardware |
+| UI | Server-served mobile web pages | Works from Home Assistant links and shelf QR codes |
+| HA integration | REST first | Low maintenance and clear ownership boundaries |
+| Deployment | Docker Compose beside HA OS | Keeps the HA appliance isolated |
+
+## Implementation phases
+
+1. Foundation: repository setup, settings, database models/migrations, health check, and verified backups.
+2. Cataloging: ISBN validation, provider adapters, books/copies/locations API, metadata editing.
+3. Mobile UX: scanner-enabled add, search/browse, shelf QR generation.
+4. Circulation: borrowers, transactional checkout/return, active loans, and history.
+5. Home Assistant: REST sensors, dashboard snippets, and optional due-date automation.
+6. Hardening: scoped tokens, proxy setup, audit logs, tests, and disaster-recovery tests.
+
+## Decisions to make before code
+
+- Repository name and local hostname (for example, `shelfwise` and `library.home`).
+- Whether shelf checkout needs a shared PIN or is open to anyone on the trusted LAN.
+- Borrower matching policy: name only, name plus contact, or always confirm a match.
+- Whether each copy gets an internal inventory label besides its ISBN.
+- Backup destination and recovery-test cadence.
+- Project license (MIT or Apache-2.0 are sensible options for a publicly shared personal project).
+
