@@ -1,0 +1,88 @@
+from collections.abc import Generator
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.core.settings import Settings, get_settings
+from app.db.base import Base
+from app.db.session import get_db
+from app.main import create_app
+
+
+@pytest.fixture
+def client(tmp_path) -> Generator[TestClient]:
+    database_url = f"sqlite:///{tmp_path / 'test.db'}"
+    engine = create_engine(database_url, connect_args={"check_same_thread": False})
+    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+
+    app = create_app()
+
+    def override_db() -> Generator[Session]:
+        with TestingSessionLocal() as session:
+            yield session
+
+    def override_settings() -> Settings:
+        return Settings(database_url=database_url, default_owner_name="Mia")
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_settings] = override_settings
+
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def test_health(client: TestClient) -> None:
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_create_and_list_location(client: TestClient) -> None:
+    response = client.post(
+        "/v1/locations",
+        json={"name": "Test Location", "code": "test-location"},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["name"] == "Test Location"
+
+    list_response = client.get("/v1/locations")
+    assert list_response.status_code == 200
+    assert [item["code"] for item in list_response.json()] == ["test-location"]
+
+
+def test_create_copy_defaults_owner_to_mia(client: TestClient) -> None:
+    location = client.post(
+        "/v1/locations",
+        json={"name": "Test Location", "code": "test-location"},
+    ).json()
+
+    response = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "book": {
+                "title": "The Left Hand of Darkness",
+                "authors": ["Ursula K. Le Guin"],
+                "metadata_source": "manual",
+            },
+        },
+    )
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["owner_name"] == "Mia"
+    assert data["status"] == "available"
+    assert data["book"]["title"] == "The Left Hand of Darkness"
+    assert data["location"]["code"] == "test-location"
+
+
+def test_resolve_rejects_invalid_isbn(client: TestClient) -> None:
+    response = client.post("/v1/books/resolve", json={"isbn": "bad"})
+
+    assert response.status_code == 400

@@ -1,0 +1,1 @@
+"""Bibliomia application package."""
