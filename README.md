@@ -230,6 +230,12 @@ Run tests with:
 uv run pytest
 ```
 
+Run the linter with:
+
+```bash
+uv run ruff check .
+```
+
 ## Technology choices
 
 | Concern | Choice | Why |
@@ -264,7 +270,6 @@ Intentional deferrals and open follow-ups from development so far, consolidated 
 - **Hardening:** scoped tokens (admin + Home Assistant), a checkout PIN, rate limiting, explicit CORS, audit logs, and backup recovery tests (phase 6).
 - **Richer cataloging, only when browsing demands it:** owners table replacing free-text `copies.owner_name`, copy `condition` tracking, and normalized author/subject/genre tables.
 - **Non-ISBN barcode lookup:** currently guidance-only by design (see ISBN workflow); revisit only if demand appears.
-- **Technical debt:** ruff sweep (unsorted imports, `B008` `Depends()` idiom) and metadata-resolver unit-test coverage.
 
 ## Decisions to make before code
 

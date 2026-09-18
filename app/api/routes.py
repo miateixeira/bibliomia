@@ -1,5 +1,6 @@
 import re
 from datetime import UTC, datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
@@ -36,8 +37,8 @@ router = APIRouter()
 @router.post("/books/resolve", response_model=ResolveResponse, tags=["books"])
 async def resolve_book(
     payload: ResolveRequest,
-    db: Session = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> ResolveResponse:
     barcode = classify_barcode(payload.isbn)
     if barcode.kind is BarcodeType.INVALID:
@@ -95,8 +96,8 @@ async def resolve_book(
 
 @router.get("/books", response_model=list[BookRead], tags=["books"])
 def list_books(
+    db: Annotated[Session, Depends(get_db)],
     q: str | None = Query(default=None),
-    db: Session = Depends(get_db),
 ) -> list[BookRead]:
     statement = select(Book).order_by(Book.title)
     if q:
@@ -105,7 +106,7 @@ def list_books(
 
 
 @router.get("/books/{book_id}", response_model=BookRead, tags=["books"])
-def get_book(book_id: int, db: Session = Depends(get_db)) -> BookRead:
+def get_book(book_id: int, db: Annotated[Session, Depends(get_db)]) -> BookRead:
     book = db.get(Book, book_id)
     if book is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found.")
@@ -114,8 +115,8 @@ def get_book(book_id: int, db: Session = Depends(get_db)) -> BookRead:
 
 @router.get("/locations", response_model=list[LocationRead], tags=["locations"])
 def list_locations(
+    db: Annotated[Session, Depends(get_db)],
     include_inactive: bool = False,
-    db: Session = Depends(get_db),
 ) -> list[Location]:
     statement = select(Location).order_by(Location.sort_order, Location.name)
     if not include_inactive:
@@ -129,7 +130,7 @@ def list_locations(
     status_code=status.HTTP_201_CREATED,
     tags=["locations"],
 )
-def create_location(payload: LocationCreate, db: Session = Depends(get_db)) -> Location:
+def create_location(payload: LocationCreate, db: Annotated[Session, Depends(get_db)]) -> Location:
     existing = db.scalar(select(Location).where(Location.code == payload.code))
     if existing is not None:
         raise HTTPException(
@@ -148,8 +149,8 @@ def create_location(payload: LocationCreate, db: Session = Depends(get_db)) -> L
 
 @router.get("/copies", response_model=list[CopyRead], tags=["copies"])
 def list_copies(
+    db: Annotated[Session, Depends(get_db)],
     isbn: str | None = Query(default=None),
-    db: Session = Depends(get_db),
 ) -> list[CopyRead]:
     statement = (
         select(Copy)
@@ -169,7 +170,7 @@ def list_copies(
 
 
 @router.get("/copies/{copy_id}", response_model=CopyRead, tags=["copies"])
-def get_copy(copy_id: int, db: Session = Depends(get_db)) -> CopyRead:
+def get_copy(copy_id: int, db: Annotated[Session, Depends(get_db)]) -> CopyRead:
     copy = db.scalar(
         select(Copy)
         .options(joinedload(Copy.book), joinedload(Copy.location))
@@ -183,8 +184,8 @@ def get_copy(copy_id: int, db: Session = Depends(get_db)) -> CopyRead:
 @router.post("/copies", response_model=CopyRead, status_code=status.HTTP_201_CREATED, tags=["copies"])
 def create_copy(
     payload: CopyCreate,
-    db: Session = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> CopyRead:
     isbn_13 = _canonical_or_400(payload.isbn)
     location = db.get(Location, payload.location_id)
@@ -250,9 +251,9 @@ def create_copy(
 
 @router.get("/borrowers", response_model=list[BorrowerRead], tags=["borrowers"])
 def list_borrowers(
+    db: Annotated[Session, Depends(get_db)],
     q: str | None = Query(default=None),
     include_inactive: bool = False,
-    db: Session = Depends(get_db),
 ) -> list[Borrower]:
     statement = select(Borrower).order_by(Borrower.display_name, Borrower.id)
     if not include_inactive:
@@ -268,7 +269,7 @@ def list_borrowers(
     status_code=status.HTTP_201_CREATED,
     tags=["borrowers"],
 )
-def create_borrower(payload: BorrowerCreate, db: Session = Depends(get_db)) -> Borrower:
+def create_borrower(payload: BorrowerCreate, db: Annotated[Session, Depends(get_db)]) -> Borrower:
     phone = _normalize_phone(payload.phone)
     email = _normalize_email(payload.email)
     _ensure_contact(phone, email)
@@ -306,7 +307,7 @@ def create_borrower(payload: BorrowerCreate, db: Session = Depends(get_db)) -> B
 def update_borrower(
     borrower_id: int,
     payload: BorrowerPatch,
-    db: Session = Depends(get_db),
+    db: Annotated[Session, Depends(get_db)],
 ) -> Borrower:
     borrower = db.get(Borrower, borrower_id)
     if borrower is None:
@@ -354,7 +355,7 @@ def _loans_from(db: Session, statement) -> list[LoanRead]:
     status_code=status.HTTP_201_CREATED,
     tags=["loans"],
 )
-def create_loan(payload: LoanCreate, db: Session = Depends(get_db)) -> LoanRead:
+def create_loan(payload: LoanCreate, db: Annotated[Session, Depends(get_db)]) -> LoanRead:
     copy = db.scalar(
         select(Copy)
         .options(joinedload(Copy.book), joinedload(Copy.location))
@@ -401,10 +402,10 @@ def create_loan(payload: LoanCreate, db: Session = Depends(get_db)) -> LoanRead:
 
 @router.get("/loans", response_model=list[LoanRead], tags=["loans"])
 def list_loans(
+    db: Annotated[Session, Depends(get_db)],
     active: bool | None = Query(default=None),
     copy_id: int | None = Query(default=None),
     borrower_id: int | None = Query(default=None),
-    db: Session = Depends(get_db),
 ) -> list[LoanRead]:
     statement = _loan_statement().order_by(Loan.checked_out_at.desc(), Loan.id.desc())
     if active is True:
@@ -419,7 +420,7 @@ def list_loans(
 
 
 @router.get("/loans/active", response_model=list[LoanRead], tags=["loans"])
-def list_active_loans(db: Session = Depends(get_db)) -> list[LoanRead]:
+def list_active_loans(db: Annotated[Session, Depends(get_db)]) -> list[LoanRead]:
     statement = (
         _loan_statement()
         .where(Loan.returned_at.is_(None))
@@ -431,8 +432,8 @@ def list_active_loans(db: Session = Depends(get_db)) -> list[LoanRead]:
 @router.post("/loans/{loan_id}/return", response_model=LoanRead, tags=["loans"])
 def return_loan(
     loan_id: int,
+    db: Annotated[Session, Depends(get_db)],
     payload: LoanReturn | None = None,
-    db: Session = Depends(get_db),
 ) -> LoanRead:
     loan = db.get(Loan, loan_id)
     if loan is None:
@@ -458,7 +459,7 @@ def return_loan(
 
 
 @router.get("/summary", response_model=SummaryRead, tags=["summary"])
-def get_summary(db: Session = Depends(get_db)) -> SummaryRead:
+def get_summary(db: Annotated[Session, Depends(get_db)]) -> SummaryRead:
     books = db.scalar(select(func.count(Book.id))) or 0
     copies = db.scalar(select(func.count(Copy.id))) or 0
     locations = db.scalar(select(func.count(Location.id))) or 0

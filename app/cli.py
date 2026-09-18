@@ -2,8 +2,8 @@ import argparse
 
 from sqlalchemy import select
 
-from app.db.session import SessionLocal
 from app.db.models import Location
+from app.db.session import SessionLocal
 
 
 def seed_dev() -> None:

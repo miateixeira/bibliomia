@@ -1,0 +1,201 @@
+import asyncio
+
+import httpx
+
+from app.core.settings import Settings
+from app.services.metadata import MetadataResolver
+
+ISBN = "9780441478125"
+OL_ISBN_PATH = f"/isbn/{ISBN}.json"
+GOOGLE_PATH = "/books/v1/volumes"
+
+OL_JSON = {
+    "title": "The Left Hand of Darkness",
+    "subtitle": "A novel",
+    "publishers": ["Ace Books"],
+    "publish_date": "1969",
+    "covers": [8239012],
+    "description": "A science fiction novel.",
+    "authors": [{"key": "/authors/OL123A"}],
+}
+OL_AUTHOR_JSON = {"name": "Ursula K. Le Guin"}
+GOOGLE_JSON = {"items": [{"volumeInfo": {"title": "From Google", "authors": ["G. Author"]}}]}
+
+
+def _transport(routes: dict[str, httpx.Response]) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path in routes:
+            return routes[request.url.path]
+        return httpx.Response(500)
+
+    return httpx.MockTransport(handler)
+
+
+def _resolve(
+    transport: httpx.AsyncBaseTransport,
+    *,
+    api_key: str | None = None,
+) -> object:
+    resolver = MetadataResolver(Settings(google_books_api_key=api_key), transport=transport)
+    return asyncio.run(resolver.resolve(ISBN))
+
+
+def test_open_library_success() -> None:
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(200, json=OL_JSON),
+                "/authors/OL123A.json": httpx.Response(200, json=OL_AUTHOR_JSON),
+            }
+        )
+    )
+
+    assert result is not None
+    assert result.source == "open_library"
+    assert result.warnings == []
+    assert result.book.title == "The Left Hand of Darkness"
+    assert result.book.subtitle == "A novel"
+    assert result.book.publisher == "Ace Books"
+    assert result.book.published_date == "1969"
+    assert result.book.authors == ["Ursula K. Le Guin"]
+    assert result.book.cover_url == "https://covers.openlibrary.org/b/id/8239012-L.jpg"
+    assert result.book.metadata_source == "open_library"
+
+
+def test_open_library_handles_description_dict() -> None:
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(
+                    200,
+                    json={"title": "T", "description": {"type": "/type/text", "value": "Described."}},
+                )
+            }
+        )
+    )
+
+    assert result is not None
+    assert result.book.description == "Described."
+
+
+def test_open_library_404_falls_back_to_google() -> None:
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(404),
+                GOOGLE_PATH: httpx.Response(200, json=GOOGLE_JSON),
+            }
+        )
+    )
+
+    assert result is not None
+    assert result.source == "google_books"
+    assert result.book.title == "From Google"
+    assert result.book.authors == ["G. Author"]
+
+
+def test_open_library_network_error_falls_back_to_google() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/isbn/"):
+            raise httpx.ConnectError("connection refused", request=request)
+        return httpx.Response(200, json=GOOGLE_JSON)
+
+    result = _resolve(httpx.MockTransport(handler))
+
+    assert result is not None
+    assert result.source == "google_books"
+
+
+def test_open_library_missing_title_falls_back_to_google() -> None:
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(200, json={"publishers": ["Ace Books"]}),
+                GOOGLE_PATH: httpx.Response(200, json=GOOGLE_JSON),
+            }
+        )
+    )
+
+    assert result is not None
+    assert result.source == "google_books"
+
+
+def test_open_library_invalid_json_falls_back_to_google() -> None:
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(200, content=b"not json"),
+                GOOGLE_PATH: httpx.Response(200, json=GOOGLE_JSON),
+            }
+        )
+    )
+
+    assert result is not None
+    assert result.source == "google_books"
+
+
+def test_google_books_success_without_api_key() -> None:
+    seen_params = {}
+
+    def google_handler(request: httpx.Request) -> httpx.Response:
+        seen_params["value"] = request.url.params
+        return httpx.Response(200, json=GOOGLE_JSON)
+
+    transport = httpx.MockTransport(lambda request: _route(request, google_handler))
+    result = _resolve(transport)
+
+    assert result is not None
+    assert result.source == "google_books"
+    assert seen_params["value"].get("key") is None
+
+
+def _route(request: httpx.Request, google_handler) -> httpx.Response:
+    if request.url.path.startswith("/isbn/"):
+        return httpx.Response(404)
+    return google_handler(request)
+
+
+def test_google_books_includes_api_key_when_configured() -> None:
+    seen_params = {}
+
+    def google_handler(request: httpx.Request) -> httpx.Response:
+        seen_params["value"] = request.url.params
+        return httpx.Response(200, json=GOOGLE_JSON)
+
+    transport = httpx.MockTransport(lambda request: _route(request, google_handler))
+    result = _resolve(transport, api_key="secret-key")
+
+    assert result is not None
+    assert seen_params["value"].get("key") == "secret-key"
+
+
+def test_google_books_empty_items_returns_none() -> None:
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(404),
+                GOOGLE_PATH: httpx.Response(200, json={"totalItems": 0, "items": []}),
+            }
+        )
+    )
+
+    assert result is None
+
+
+def test_google_books_error_returns_none() -> None:
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(404),
+                GOOGLE_PATH: httpx.Response(500),
+            }
+        )
+    )
+
+    assert result is None
+
+
+def test_both_providers_fail_returns_none() -> None:
+    result = _resolve(_transport({OL_ISBN_PATH: httpx.Response(404)}))
+
+    assert result is None

@@ -15,8 +15,13 @@ class MetadataResult:
 
 
 class MetadataResolver:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
         self.settings = settings
+        self.transport = transport
 
     async def resolve(self, isbn_13: str) -> MetadataResult | None:
         open_library = await self._from_open_library(isbn_13)
@@ -30,6 +35,7 @@ class MetadataResolver:
             async with httpx.AsyncClient(
                 timeout=self.settings.metadata_timeout_seconds,
                 follow_redirects=True,
+                transport=self.transport,
             ) as client:
                 response = await client.get(url)
         except httpx.HTTPError:
@@ -73,7 +79,10 @@ class MetadataResolver:
     async def _open_library_authors(self, data: dict[str, Any]) -> list[str]:
         authors: list[str] = []
         author_refs = data.get("authors") or []
-        async with httpx.AsyncClient(timeout=self.settings.metadata_timeout_seconds) as client:
+        async with httpx.AsyncClient(
+            timeout=self.settings.metadata_timeout_seconds,
+            transport=self.transport,
+        ) as client:
             for author_ref in author_refs[:10]:
                 key = author_ref.get("key")
                 if not key:
@@ -94,7 +103,10 @@ class MetadataResolver:
             params["key"] = self.settings.google_books_api_key
 
         try:
-            async with httpx.AsyncClient(timeout=self.settings.metadata_timeout_seconds) as client:
+            async with httpx.AsyncClient(
+                timeout=self.settings.metadata_timeout_seconds,
+                transport=self.transport,
+            ) as client:
                 response = await client.get("https://www.googleapis.com/books/v1/volumes", params=params)
         except httpx.HTTPError:
             return None
