@@ -136,12 +136,24 @@ def create_location(payload: LocationCreate, db: Session = Depends(get_db)) -> L
 
 
 @router.get("/copies", response_model=list[CopyRead], tags=["copies"])
-def list_copies(db: Session = Depends(get_db)) -> list[CopyRead]:
-    copies = db.scalars(
+def list_copies(
+    isbn: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> list[CopyRead]:
+    statement = (
         select(Copy)
         .options(joinedload(Copy.book), joinedload(Copy.location))
         .order_by(Copy.created_at.desc(), Copy.id.desc())
-    ).all()
+    )
+    if isbn:
+        isbn_13 = _canonical_or_400(isbn)
+        statement = statement.join(Book, Book.id == Copy.book_id).join(
+            BookIdentifier, BookIdentifier.book_id == Book.id
+        ).where(
+            BookIdentifier.scheme == "isbn_13",
+            BookIdentifier.normalized_value == isbn_13,
+        )
+    copies = db.scalars(statement).all()
     return [CopyRead.from_model(copy) for copy in copies]
 
 

@@ -39,9 +39,45 @@
     <div id="status" class="banner hidden" role="status" aria-live="polite"></div>
 
     <section id="result" class="hidden" aria-live="polite"></section>
+
+    <section id="save-section" class="hidden">
+      <form id="save-form">
+        <input type="hidden" id="save-isbn">
+        <div id="existing-copies"></div>
+        <h3>Add copy</h3>
+        <label for="save-location">Location</label>
+        <select id="save-location" required></select>
+        <p id="location-note" class="location-note"></p>
+        <label for="save-owner">Owner name</label>
+        <input id="save-owner" type="text" placeholder="Optional — defaults to your configured owner">
+        <label for="save-inventory">Inventory code</label>
+        <input id="save-inventory" type="text" placeholder="Optional">
+        <label for="save-notes">Notes</label>
+        <input id="save-notes" type="text" placeholder="Optional">
+        <fieldset>
+          <legend>Book details</legend>
+          <label for="book-title">Title</label>
+          <input id="book-title" type="text" required>
+          <label for="book-authors">Authors (comma-separated)</label>
+          <input id="book-authors" type="text">
+          <label for="book-subtitle">Subtitle</label>
+          <input id="book-subtitle" type="text">
+          <label for="book-publisher">Publisher</label>
+          <input id="book-publisher" type="text">
+          <label for="book-published">Published</label>
+          <input id="book-published" type="text">
+          <label for="book-cover">Cover URL</label>
+          <input id="book-cover" type="url">
+          <label for="book-description">Description</label>
+          <textarea id="book-description" rows="4"></textarea>
+        </fieldset>
+        <button id="save-submit" type="submit">Save copy</button>
+      </form>
+    </section>
   </main>
 
   <script src="/static/vendor/html5-qrcode.min.js"></script>
+  <script src="/static/common.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

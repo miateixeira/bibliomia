@@ -5,6 +5,22 @@ const manualForm = document.getElementById("manual-form");
 const manualInput = document.getElementById("manual-input");
 const statusEl = document.getElementById("status");
 const resultEl = document.getElementById("result");
+const saveSection = document.getElementById("save-section");
+const saveForm = document.getElementById("save-form");
+const saveIsbn = document.getElementById("save-isbn");
+const saveLocation = document.getElementById("save-location");
+const locationNote = document.getElementById("location-note");
+const saveOwner = document.getElementById("save-owner");
+const saveInventory = document.getElementById("save-inventory");
+const saveNotes = document.getElementById("save-notes");
+const bookTitle = document.getElementById("book-title");
+const bookAuthors = document.getElementById("book-authors");
+const bookSubtitle = document.getElementById("book-subtitle");
+const bookPublisher = document.getElementById("book-publisher");
+const bookPublished = document.getElementById("book-published");
+const bookCover = document.getElementById("book-cover");
+const bookDescription = document.getElementById("book-description");
+const existingCopiesEl = document.getElementById("existing-copies");
 
 const FORMATS = [
   Html5QrcodeSupportedFormats.EAN_13,
@@ -12,6 +28,7 @@ const FORMATS = [
   Html5QrcodeSupportedFormats.UPC_A,
   Html5QrcodeSupportedFormats.CODE_128,
 ];
+let metadataSource = "manual";
 
 let scanner = null;
 let scanning = false;
@@ -109,9 +126,11 @@ function renderResult(data) {
   resultEl.replaceChildren();
   resultEl.classList.remove("hidden");
   manualInput.value = "";
+  saveSection.classList.add("hidden");
 
   if (data.book) {
     renderBook(data);
+    showSaveSection(data);
     return;
   }
   if (data.warnings && data.warnings.length) {
@@ -136,6 +155,10 @@ function renderResult(data) {
     }
 
     resultEl.appendChild(card);
+
+    if (data.isbn_13) {
+      showSaveSection(data);
+    }
   }
 }
 
@@ -225,14 +248,144 @@ function showStatus(message) {
   statusEl.classList.remove("hidden");
 }
 
+function showSaveSection(data) {
+  const book = data.book || {};
+  saveIsbn.value = data.isbn_13 || "";
+  metadataSource = book.metadata_source || "manual";
+  bookTitle.value = book.title || "";
+  bookAuthors.value = (book.authors || []).join(", ");
+  bookSubtitle.value = book.subtitle || "";
+  bookPublisher.value = book.publisher || "";
+  bookPublished.value = book.published_date || "";
+  bookCover.value = book.cover_url || "";
+  bookDescription.value = book.description || "";
+  saveOwner.value = "";
+  saveInventory.value = "";
+  saveNotes.value = "";
+  existingCopiesEl.replaceChildren();
+  saveSection.classList.remove("hidden");
+  if (data.found_existing) {
+    loadExistingCopies(data.isbn_13);
+  }
+}
+
 function showError(message) {
   statusEl.textContent = message;
   statusEl.className = "banner error";
   statusEl.classList.remove("hidden");
 }
 
+async function loadExistingCopies(isbn13) {
+  if (!isbn13) return;
+  let copies;
+  try {
+    const response = await fetch("/v1/copies?isbn=" + encodeURIComponent(isbn13));
+    if (!response.ok) return;
+    copies = await response.json();
+  } catch (err) {
+    return;
+  }
+  existingCopiesEl.replaceChildren();
+  if (!copies.length) return;
+  const note = document.createElement("p");
+  note.className = "existing-note";
+  note.textContent = "Already in your catalog — adding another copy.";
+  existingCopiesEl.appendChild(note);
+  const list = document.createElement("ul");
+  list.className = "existing-list";
+  for (const copy of copies) {
+    const item = document.createElement("li");
+    item.textContent = [
+      copy.location ? copy.location.name : "No location",
+      copy.inventory_code ? "inventory " + copy.inventory_code : "",
+      copy.status,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    list.appendChild(item);
+  }
+  existingCopiesEl.appendChild(list);
+}
+
 function hideStatus() {
   statusEl.classList.add("hidden");
 }
 
+async function loadLocations() {
+  try {
+    const response = await fetch("/v1/locations");
+    if (!response.ok) throw new Error("bad status");
+    const locations = await response.json();
+    saveLocation.replaceChildren();
+    for (const location of locations) {
+      const option = document.createElement("option");
+      option.value = location.id;
+      option.textContent = location.name;
+      saveLocation.appendChild(option);
+    }
+    saveLocation.disabled = locations.length === 0;
+    locationNote.textContent = locations.length
+      ? ""
+      : "No locations yet — run `uv run bibliomia seed-dev`.";
+  } catch (err) {
+    saveLocation.disabled = true;
+    locationNote.textContent = "Could not load locations.";
+  }
+}
+
 initScanner();
+
+saveForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const isbn = saveIsbn.value.trim();
+  const locationId = Number(saveLocation.value);
+  if (!isbn || !locationId) {
+    showError("ISBN and location are required.");
+    return;
+  }
+  const authors = bookAuthors.value
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const payload = {
+    isbn,
+    location_id: locationId,
+    owner_name: saveOwner.value.trim() || null,
+    inventory_code: saveInventory.value.trim() || null,
+    notes: saveNotes.value.trim() || null,
+    book: {
+      title: bookTitle.value.trim(),
+      subtitle: bookSubtitle.value.trim() || null,
+      authors,
+      publisher: bookPublisher.value.trim() || null,
+      published_date: bookPublished.value.trim() || null,
+      cover_url: bookCover.value.trim() || null,
+      description: bookDescription.value.trim() || null,
+      metadata_source: metadataSource,
+    },
+  };
+  let data;
+  try {
+    const response = await fetch("/v1/copies", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    data = await response.json();
+    if (!response.ok) {
+      showError(data.detail || "Could not save the copy.");
+      return;
+    }
+  } catch (err) {
+    showError("Could not reach the server.");
+    return;
+  }
+  const selected = saveLocation.selectedOptions[0];
+  const locationName = selected ? selected.textContent : "";
+  showStatus("Added to " + locationName + ". Scan another.");
+  saveSection.classList.add("hidden");
+  resultEl.classList.add("hidden");
+  resultEl.replaceChildren();
+});
+
+loadLocations();

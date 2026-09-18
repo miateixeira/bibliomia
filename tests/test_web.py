@@ -25,6 +25,15 @@ def test_app_js_served(app_client: TestClient) -> None:
     assert "resolveBarcode" in response.text
 
 
+def test_add_copy_form_present(app_client: TestClient) -> None:
+    response = app_client.get("/")
+
+    assert response.status_code == 200
+    assert "Save copy" in response.text
+    assert 'id="save-location"' in response.text
+    assert 'id="book-title"' in response.text
+
+
 def test_vendor_scanner_served(app_client: TestClient) -> None:
     response = app_client.get("/static/vendor/html5-qrcode.min.js")
 

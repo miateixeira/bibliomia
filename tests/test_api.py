@@ -124,3 +124,31 @@ def test_resolve_returns_candidates_for_isbn10(client: TestClient) -> None:
     assert data["candidates"] == ["9780394743127"]
     assert data["found_existing"] is True
     assert data["book"]["title"] == "Test Book"
+
+
+def test_list_copies_filters_by_isbn(client: TestClient) -> None:
+    location = client.post(
+        "/v1/locations",
+        json={"name": "Test Location", "code": "test-location"},
+    ).json()
+    client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-394-74312-1",
+            "location_id": location["id"],
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    )
+
+    matching = client.get("/v1/copies", params={"isbn": "9780394743127"})
+    assert matching.status_code == 200
+    copies = matching.json()
+    assert len(copies) == 1
+    assert copies[0]["book"]["title"] == "The Left Hand of Darkness"
+
+    no_match = client.get("/v1/copies", params={"isbn": "9780441478125"})
+    assert no_match.status_code == 200
+    assert no_match.json() == []
+
+    invalid = client.get("/v1/copies", params={"isbn": "bad"})
+    assert invalid.status_code == 400

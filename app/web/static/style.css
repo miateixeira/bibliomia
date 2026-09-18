@@ -181,6 +181,61 @@ input {
   color: var(--error-ink);
 }
 
+#save-section {
+  margin-top: 1.25rem;
+}
+
+#save-form h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+#save-form label {
+  display: block;
+  margin-top: 0.75rem;
+  margin-bottom: 0.35rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+#save-form select,
+#save-form textarea {
+  width: 100%;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--card);
+  font: inherit;
+}
+
+#save-form fieldset {
+  margin: 1rem 0 0;
+  padding: 0.75rem 0.75rem 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+#save-form #save-submit {
+  margin-top: 1rem;
+}
+
+.location-note {
+  margin: 0.5rem 0 0;
+  color: var(--error-ink);
+  font-size: 0.9rem;
+}
+
+.existing-note {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+}
+
+.existing-list {
+  margin: 0 0 0.5rem;
+  padding-left: 1.25rem;
+  color: var(--muted);
+}
+
 .hidden {
   display: none;
 }
