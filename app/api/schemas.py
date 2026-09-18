@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class BookBase(BaseModel):
@@ -120,3 +120,89 @@ class ResolveResponse(BaseModel):
     kind: str | None = None
     warnings: list[str] = Field(default_factory=list)
     candidates: list[str] = Field(default_factory=list)
+
+
+class BorrowerIdentity(BaseModel):
+    display_name: str = Field(min_length=1, max_length=255)
+    phone: str | None = Field(default=None, max_length=50)
+    email: str | None = Field(default=None, max_length=255)
+
+
+class BorrowerCreate(BorrowerIdentity):
+    notes: str | None = None
+
+    @model_validator(mode="after")
+    def _require_contact(self) -> "BorrowerCreate":
+        if not self.phone and not self.email:
+            raise ValueError("A phone number or email is required for a borrower.")
+        return self
+
+
+class BorrowerRead(BorrowerCreate):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class BorrowerPatch(BaseModel):
+    display_name: str | None = Field(default=None, min_length=1, max_length=255)
+    phone: str | None = Field(default=None, max_length=50)
+    email: str | None = Field(default=None, max_length=255)
+    notes: str | None = None
+    active: bool | None = None
+
+
+class LoanCreate(BaseModel):
+    copy_id: int
+    borrower: BorrowerIdentity
+    due_at: datetime | None = None
+    checkout_note: str | None = None
+
+
+class LoanRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    id: int
+    copy_id: int
+    borrower_id: int
+    checked_out_at: datetime
+    due_at: datetime | None
+    returned_at: datetime | None
+    checkout_note: str | None
+    return_note: str | None
+    copy_record: CopyRead = Field(alias="copy")
+    borrower: BorrowerRead
+
+    @classmethod
+    def from_model(cls, loan) -> "LoanRead":
+        return cls(
+            id=loan.id,
+            copy_id=loan.copy_id,
+            borrower_id=loan.borrower_id,
+            checked_out_at=loan.checked_out_at,
+            due_at=loan.due_at,
+            returned_at=loan.returned_at,
+            checkout_note=loan.checkout_note,
+            return_note=loan.return_note,
+            copy_record=CopyRead.from_model(loan.copy),
+            borrower=BorrowerRead.model_validate(loan.borrower),
+        )
+
+
+class LoanReturn(BaseModel):
+    return_note: str | None = None
+
+
+class SummaryRead(BaseModel):
+    books: int
+    copies: int
+    copies_by_status: dict[str, int]
+    available_copies: int
+    checked_out_copies: int
+    locations: int
+    active_loans: int
+    overdue_loans: int
+    generated_at: datetime

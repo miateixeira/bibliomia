@@ -1,6 +1,3 @@
-const scannerDiv = document.getElementById("scanner");
-const scanButton = document.getElementById("scan-button");
-const scanHint = document.getElementById("scan-hint");
 const manualForm = document.getElementById("manual-form");
 const manualInput = document.getElementById("manual-input");
 const statusEl = document.getElementById("status");
@@ -22,75 +19,13 @@ const bookCover = document.getElementById("book-cover");
 const bookDescription = document.getElementById("book-description");
 const existingCopiesEl = document.getElementById("existing-copies");
 
-const FORMATS = [
-  Html5QrcodeSupportedFormats.EAN_13,
-  Html5QrcodeSupportedFormats.EAN_8,
-  Html5QrcodeSupportedFormats.UPC_A,
-  Html5QrcodeSupportedFormats.CODE_128,
-];
 let metadataSource = "manual";
 
-let scanner = null;
-let scanning = false;
+const showStatus = Bibliomia.showStatus;
+const showError = Bibliomia.showError;
+const hideStatus = Bibliomia.hideStatus;
 
-function initScanner() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    scanButton.disabled = true;
-    scanButton.textContent = "Camera unavailable — needs HTTPS or localhost";
-    return;
-  }
-  scanner = new Html5Qrcode("scanner");
-}
-
-async function startScan() {
-  if (!scanner || scanning) return;
-  scannerDiv.classList.remove("hidden");
-  scanHint.classList.remove("hidden");
-  scanButton.textContent = "Stop scanning";
-  try {
-    await scanner.start(
-      { facingMode: "environment" },
-      {
-        fps: 10,
-        qrbox: { width: 260, height: 100 },
-        formatsToSupport: FORMATS,
-      },
-      (decodedText) => {
-        stopScan();
-        showStatus("Looking up " + decodedText);
-        resolveBarcode(decodedText);
-      },
-      () => {}
-    );
-    scanning = true;
-  } catch (err) {
-    scannerDiv.classList.add("hidden");
-    scanHint.classList.add("hidden");
-    scanButton.textContent = "Start camera scan";
-    showError("Could not start the camera: " + err);
-  }
-}
-
-async function stopScan() {
-  if (!scanner || !scanning) return;
-  try {
-    await scanner.stop();
-  } catch (err) {
-    // ignore stop errors; best effort
-  }
-  scannerDiv.classList.add("hidden");
-  scanHint.classList.add("hidden");
-  scanButton.textContent = "Start camera scan";
-  scanning = false;
-}
-
-scanButton.addEventListener("click", () => {
-  if (scanning) {
-    stopScan();
-  } else {
-    startScan();
-  }
-});
+const { stop: stopScan } = Bibliomia.setupScanner(resolveBarcode);
 
 manualForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -242,12 +177,6 @@ function sourceLabel(source) {
   return "Metadata from " + source;
 }
 
-function showStatus(message) {
-  statusEl.textContent = message;
-  statusEl.className = "banner";
-  statusEl.classList.remove("hidden");
-}
-
 function showSaveSection(data) {
   const book = data.book || {};
   saveIsbn.value = data.isbn_13 || "";
@@ -267,12 +196,6 @@ function showSaveSection(data) {
   if (data.found_existing) {
     loadExistingCopies(data.isbn_13);
   }
-}
-
-function showError(message) {
-  statusEl.textContent = message;
-  statusEl.className = "banner error";
-  statusEl.classList.remove("hidden");
 }
 
 async function loadExistingCopies(isbn13) {
@@ -307,10 +230,6 @@ async function loadExistingCopies(isbn13) {
   existingCopiesEl.appendChild(list);
 }
 
-function hideStatus() {
-  statusEl.classList.add("hidden");
-}
-
 async function loadLocations() {
   try {
     const response = await fetch("/v1/locations");
@@ -332,8 +251,6 @@ async function loadLocations() {
     locationNote.textContent = "Could not load locations.";
   }
 }
-
-initScanner();
 
 saveForm.addEventListener("submit", async (event) => {
   event.preventDefault();

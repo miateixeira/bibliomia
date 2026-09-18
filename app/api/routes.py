@@ -1,21 +1,32 @@
+import re
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.schemas import (
     BookCreate,
     BookRead,
+    BorrowerCreate,
+    BorrowerIdentity,
+    BorrowerPatch,
+    BorrowerRead,
     CopyCreate,
     CopyRead,
+    LoanCreate,
+    LoanRead,
+    LoanReturn,
     LocationCreate,
     LocationRead,
     ResolveRequest,
     ResolveResponse,
+    SummaryRead,
 )
 from app.core.isbn import BarcodeType, ISBNError, canonicalize_isbn, classify_barcode
 from app.core.settings import Settings, get_settings
-from app.db.models import Book, BookIdentifier, Copy, Location
+from app.db.models import Book, BookIdentifier, Borrower, Copy, Loan, Location
 from app.db.session import get_db
 from app.services.metadata import MetadataResolver
 
@@ -235,6 +246,317 @@ def create_copy(
         .where(Copy.id == copy.id)
     )
     return CopyRead.from_model(copy)
+
+
+@router.get("/borrowers", response_model=list[BorrowerRead], tags=["borrowers"])
+def list_borrowers(
+    q: str | None = Query(default=None),
+    include_inactive: bool = False,
+    db: Session = Depends(get_db),
+) -> list[Borrower]:
+    statement = select(Borrower).order_by(Borrower.display_name, Borrower.id)
+    if not include_inactive:
+        statement = statement.where(Borrower.active.is_(True))
+    if q:
+        statement = statement.where(Borrower.display_name.ilike(f"%{q.strip()}%"))
+    return list(db.scalars(statement).all())
+
+
+@router.post(
+    "/borrowers",
+    response_model=BorrowerRead,
+    status_code=status.HTTP_201_CREATED,
+    tags=["borrowers"],
+)
+def create_borrower(payload: BorrowerCreate, db: Session = Depends(get_db)) -> Borrower:
+    phone = _normalize_phone(payload.phone)
+    email = _normalize_email(payload.email)
+    _ensure_contact(phone, email)
+    duplicate = _existing_by_contact(db, phone, email)
+    if duplicate is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A borrower with that phone number or email already exists.",
+        )
+
+    borrower = Borrower(
+        display_name=payload.display_name.strip(),
+        phone=phone,
+        email=email,
+        notes=payload.notes,
+    )
+    db.add(borrower)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A borrower with that phone number or email already exists.",
+        ) from exc
+    db.refresh(borrower)
+    return borrower
+
+
+@router.patch(
+    "/borrowers/{borrower_id}",
+    response_model=BorrowerRead,
+    tags=["borrowers"],
+)
+def update_borrower(
+    borrower_id: int,
+    payload: BorrowerPatch,
+    db: Session = Depends(get_db),
+) -> Borrower:
+    borrower = db.get(Borrower, borrower_id)
+    if borrower is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Borrower not found.")
+
+    changes = payload.model_dump(exclude_unset=True)
+    if "display_name" in changes:
+        borrower.display_name = changes["display_name"].strip()
+    if "phone" in changes:
+        borrower.phone = _normalize_phone(changes["phone"])
+    if "email" in changes:
+        borrower.email = _normalize_email(changes["email"])
+    if "notes" in changes:
+        borrower.notes = changes["notes"]
+    if "active" in changes:
+        borrower.active = changes["active"]
+
+    _ensure_contact(borrower.phone, borrower.email)
+    duplicate = _existing_by_contact(db, borrower.phone, borrower.email, exclude_id=borrower.id)
+    if duplicate is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Another borrower already uses that phone number or email.",
+        )
+    db.commit()
+    db.refresh(borrower)
+    return borrower
+
+
+def _loan_statement():
+    return select(Loan).options(
+        joinedload(Loan.copy).joinedload(Copy.book),
+        joinedload(Loan.copy).joinedload(Copy.location),
+        joinedload(Loan.borrower),
+    )
+
+
+def _loans_from(db: Session, statement) -> list[LoanRead]:
+    return [LoanRead.from_model(loan) for loan in db.scalars(statement).all()]
+
+
+@router.post(
+    "/loans",
+    response_model=LoanRead,
+    status_code=status.HTTP_201_CREATED,
+    tags=["loans"],
+)
+def create_loan(payload: LoanCreate, db: Session = Depends(get_db)) -> LoanRead:
+    copy = db.scalar(
+        select(Copy)
+        .options(joinedload(Copy.book), joinedload(Copy.location))
+        .where(Copy.id == payload.copy_id)
+    )
+    if copy is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Copy not found.")
+
+    open_loan = db.scalar(
+        select(Loan.id).where(Loan.copy_id == copy.id, Loan.returned_at.is_(None))
+    )
+    if open_loan is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="That copy is already checked out.",
+        )
+    if copy.status != "available":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"That copy is not available (status: {copy.status}).",
+        )
+
+    borrower = _resolve_borrower(db, payload.borrower)
+    loan = Loan(
+        borrower=borrower,
+        copy=copy,
+        due_at=payload.due_at,
+        checkout_note=payload.checkout_note,
+    )
+    copy.status = "checked_out"
+    db.add(loan)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Checkout rejected: that copy may already be checked out.",
+        ) from exc
+
+    loan = db.scalar(_loan_statement().where(Loan.id == loan.id))
+    return LoanRead.from_model(loan)
+
+
+@router.get("/loans", response_model=list[LoanRead], tags=["loans"])
+def list_loans(
+    active: bool | None = Query(default=None),
+    copy_id: int | None = Query(default=None),
+    borrower_id: int | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> list[LoanRead]:
+    statement = _loan_statement().order_by(Loan.checked_out_at.desc(), Loan.id.desc())
+    if active is True:
+        statement = statement.where(Loan.returned_at.is_(None))
+    elif active is False:
+        statement = statement.where(Loan.returned_at.is_not(None))
+    if copy_id is not None:
+        statement = statement.where(Loan.copy_id == copy_id)
+    if borrower_id is not None:
+        statement = statement.where(Loan.borrower_id == borrower_id)
+    return _loans_from(db, statement)
+
+
+@router.get("/loans/active", response_model=list[LoanRead], tags=["loans"])
+def list_active_loans(db: Session = Depends(get_db)) -> list[LoanRead]:
+    statement = (
+        _loan_statement()
+        .where(Loan.returned_at.is_(None))
+        .order_by(Loan.checked_out_at.desc(), Loan.id.desc())
+    )
+    return _loans_from(db, statement)
+
+
+@router.post("/loans/{loan_id}/return", response_model=LoanRead, tags=["loans"])
+def return_loan(
+    loan_id: int,
+    payload: LoanReturn | None = None,
+    db: Session = Depends(get_db),
+) -> LoanRead:
+    loan = db.get(Loan, loan_id)
+    if loan is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loan not found.")
+    if loan.returned_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This loan has already been returned.",
+        )
+
+    loan.returned_at = datetime.now(UTC)
+    if payload is not None and payload.return_note:
+        loan.return_note = payload.return_note
+
+    copy = db.get(Copy, loan.copy_id)
+    if copy is not None and copy.status == "checked_out":
+        copy.status = "available"
+
+    db.commit()
+
+    loan = db.scalar(_loan_statement().where(Loan.id == loan.id))
+    return LoanRead.from_model(loan)
+
+
+@router.get("/summary", response_model=SummaryRead, tags=["summary"])
+def get_summary(db: Session = Depends(get_db)) -> SummaryRead:
+    books = db.scalar(select(func.count(Book.id))) or 0
+    copies = db.scalar(select(func.count(Copy.id))) or 0
+    locations = db.scalar(select(func.count(Location.id))) or 0
+    copies_by_status = dict(
+        db.execute(select(Copy.status, func.count(Copy.id)).group_by(Copy.status)).all()
+    )
+    active_loans = db.scalar(
+        select(func.count(Loan.id)).where(Loan.returned_at.is_(None))
+    ) or 0
+    overdue_loans = db.scalar(
+        select(func.count(Loan.id)).where(
+            Loan.returned_at.is_(None), Loan.due_at.is_not(None), Loan.due_at < func.now()
+        )
+    ) or 0
+
+    return SummaryRead(
+        books=books,
+        copies=copies,
+        copies_by_status=copies_by_status,
+        available_copies=copies_by_status.get("available", 0),
+        checked_out_copies=copies_by_status.get("checked_out", 0),
+        locations=locations,
+        active_loans=active_loans,
+        overdue_loans=overdue_loans,
+        generated_at=datetime.now(UTC),
+    )
+
+
+def _ensure_contact(phone: str | None, email: str | None) -> None:
+    if not phone and not email:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A borrower needs a phone number or email.",
+        )
+
+
+def _normalize_phone(value: str | None) -> str | None:
+    normalized = re.sub(r"[^0-9+]", "", value or "").strip()
+    return normalized or None
+
+
+def _normalize_email(value: str | None) -> str | None:
+    normalized = (value or "").strip().lower()
+    return normalized or None
+
+
+def _existing_by_contact(
+    db: Session,
+    phone: str | None,
+    email: str | None,
+    exclude_id: int | None = None,
+) -> Borrower | None:
+    conditions: list = [Borrower.active.is_(True)]
+    if exclude_id is not None:
+        conditions.append(Borrower.id != exclude_id)
+    if email:
+        statement = select(Borrower).where(*conditions, Borrower.email == email)
+        borrower = db.scalar(statement)
+        if borrower is not None:
+            return borrower
+    if phone:
+        statement = select(Borrower).where(*conditions, Borrower.phone == phone)
+        borrower = db.scalar(statement)
+        if borrower is not None:
+            return borrower
+    return None
+
+
+def _resolve_borrower(db: Session, identity: BorrowerIdentity) -> Borrower:
+    phone = _normalize_phone(identity.phone)
+    email = _normalize_email(identity.email)
+    name = identity.display_name.strip()
+
+    matched = _existing_by_contact(db, phone, email)
+    if matched is not None:
+        return matched
+
+    candidates = list(
+        db.scalars(
+            select(Borrower).where(
+                Borrower.active.is_(True),
+                func.lower(Borrower.display_name) == name.lower(),
+            )
+        ).all()
+    )
+    if len(candidates) == 1:
+        return candidates[0]
+    if len(candidates) > 1:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Multiple borrowers share that name; add a phone number or email to pick one.",
+        )
+
+    _ensure_contact(phone, email)
+    borrower = Borrower(display_name=name, phone=phone, email=email)
+    db.add(borrower)
+    db.flush()
+    return borrower
 
 
 def _book_from_create(payload: BookCreate) -> Book:

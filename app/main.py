@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router as api_router
@@ -15,6 +16,14 @@ def create_app() -> FastAPI:
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/checkout", include_in_schema=False)
+    def checkout_page() -> FileResponse:
+        return FileResponse(WEB_DIR / "checkout.html")
+
+    @app.get("/return", include_in_schema=False)
+    def return_page() -> FileResponse:
+        return FileResponse(WEB_DIR / "return.html")
 
     app.include_router(api_router, prefix="/v1")
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

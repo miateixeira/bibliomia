@@ -36,7 +36,7 @@ The key design choice is to distinguish bibliographic metadata from owned object
 - **Book:** shared edition-level metadata, including title, authors, publisher, cover, and identifiers.
 - **Copy:** one physical object owned by the household. It has a location, owner name, optional internal inventory code, and lending state.
 - **Location:** a hierarchical physical place, such as `Living room / Bookcase A / Shelf 3`.
-- **Borrower:** a person with minimal optional contact information.
+- **Borrower:** a household member identified by display name plus a phone or email (at least one required) so contacts deduplicate reliably.
 - **Loan:** one checkout of a single copy, retained after return as history.
 
 ```text
@@ -66,7 +66,7 @@ V1 includes:
 
 V1 excludes, but keeps room for:
 
-- borrowers and loans;
+- borrowers and loans (delivered in phase 4);
 - checkout and return flows;
 - Home Assistant REST sensors and dashboards;
 - subject, genre, and advanced browsing metadata;
@@ -80,14 +80,15 @@ V1 excludes, but keeps room for:
 | `book_identifiers` | ISBNs and future identifiers | `id`, `book_id`, `scheme`, `value`, `normalized_value`, `is_primary` |
 | `locations` | Shelf hierarchy | `id`, `name`, `parent_id`, `code`, `notes`, `sort_order`, `active` |
 | `copies` | Individually owned books | `id`, `book_id`, `owner_name`, `inventory_code`, `location_id`, `status`, `notes`, timestamps |
-| `borrowers` | Borrower details, later phase | `id`, `display_name`, `contact`, `notes`, `active`, timestamps |
-| `loans` | Checkout and return history, later phase | `id`, `copy_id`, `borrower_id`, `checked_out_at`, `due_at`, `returned_at`, checkout/return notes |
+| `borrowers` | Borrower identity and contacts | `id`, `display_name`, `phone`, `email`, `notes`, `active`, timestamps |
+| `loans` | Checkout and return history | `id`, `copy_id`, `borrower_id`, `checked_out_at`, `due_at`, `returned_at`, checkout/return notes |
 | `metadata_fetches` | Lookup diagnostics/cache, later phase | `id`, `book_id`, `provider`, `identifier`, `fetched_at`, `success`, response/error summary |
 
 Constraints and indexes:
 
 - Make `book_identifiers (scheme, normalized_value)` unique. Normalize ISBN formatting and convert valid ISBN-10 values to ISBN-13 for canonical matching.
 - Make `copies.inventory_code` unique when present. It supports future internal labels separate from publisher ISBNs.
+- Make `borrowers.email` and `borrowers.phone` unique when present (partial unique indexes), so a household member is represented by one record and dedupe-by-contact stays reliable.
 - Make `locations.code` unique; use it for stable location references, labels, and return guidance.
 - Enforce at most one active loan per copy with a partial unique index on `loans(copy_id) WHERE returned_at IS NULL`.
 - Use copy statuses `available`, `checked_out`, `lost`, `retired`, and `maintenance`. Before circulation exists, V1 should normally create copies as `available`. Once loans exist, the active-loan constraint remains the authoritative circulation guard.
@@ -124,6 +125,8 @@ All JSON endpoints are versioned under `/v1`; the scanner/browse UI is served un
 | Dashboard | `GET /v1/summary`, `GET /v1/loans/active` | Compact Home Assistant data |
 
 A checkout request should be transactional: reject an already-loaned copy, resolve/create the borrower according to a documented matching rule, create the loan, and update the copy state atomically.
+
+**Borrower matching policy (recorded).** A borrower must provide a phone number or an email (`borrowers.phone`/`borrowers.email`, at least one required, normalized on write). Checkout resolves the borrower in order: explicit contact match (email, then phone) → exact case-insensitive display-name match if it is unique → otherwise create a new borrower, which still requires contact. A name matching several active borrowers is rejected with a 409 asking for a phone or email, so a household member is never split into duplicates or silently merged into the wrong person.
 
 ## Mobile checkout and return workflow
 
@@ -244,8 +247,8 @@ uv run pytest
 
 1. Foundation: repository setup, settings, database models/migrations, health check, and verified backups. — **done**
 2. Cataloging: ISBN validation, provider adapters, books/copies/locations API, metadata editing. — **done**
-3. Mobile UX: scanner-enabled add, search/browse, checkout QR, and return guidance. — **in progress** (scanner + resolve page live at `/`; add-copy save and browse/search remain)
-4. Circulation: borrowers, transactional checkout/return, active loans, and history. — **not started**
+3. Mobile UX: scanner-enabled add, search/browse, checkout QR, and return guidance. — **in progress** (scanner, add-copy save, checkout, and return pages live at `/`, `/checkout`, `/return`; browse/search remain)
+4. Circulation: borrowers, transactional checkout/return, active loans, and history. — **done**
 5. Home Assistant: REST sensors, dashboard snippets, and optional due-date automation. — **not started**
 6. Hardening: scoped tokens, proxy setup, audit logs, tests, and disaster-recovery tests. — **not started**
 
@@ -254,10 +257,9 @@ uv run pytest
 Intentional deferrals and open follow-ups from development so far, consolidated here:
 
 - **Work abstraction** (editions of the same work) — see "Edition vs. work" under Core model.
-- **Mobile UX completion:** add-copy save flow (scan → edit metadata → pick location → save) and a browse/search page.
+- **Mobile UX completion:** browse/search page (add-copy save flow is live).
 - **Editing API:** `PATCH` for `books`, `copies`, and `locations` (the endpoint table above anticipates these; not yet implemented).
 - **HTTPS and deployment:** Caddy reverse proxy + Docker Compose; **required before phone camera scanning** — browsers grant camera access only over HTTPS or `localhost`, so scanning works on desktop/`localhost` today.
-- **Circulation:** borrowers, transactional checkout/return, active loans, and summary endpoints (phase 4).
 - **Home Assistant:** REST sensors and dashboard snippets (phase 5).
 - **Hardening:** scoped tokens (admin + Home Assistant), a checkout PIN, rate limiting, explicit CORS, audit logs, and backup recovery tests (phase 6).
 - **Richer cataloging, only when browsing demands it:** owners table replacing free-text `copies.owner_name`, copy `condition` tracking, and normalized author/subject/genre tables.
@@ -268,7 +270,6 @@ Intentional deferrals and open follow-ups from development so far, consolidated 
 
 - Repository name and local hostname (for example, `bibliomia` and `library.home`).
 - Whether the universal checkout flow needs a shared PIN or is open to anyone on the trusted LAN.
-- Borrower matching policy: name only, name plus contact, or always confirm a match.
 - Whether each copy gets an internal inventory label besides its ISBN.
 - Backup destination and recovery-test cadence.
 - Project license (MIT or Apache-2.0 are sensible options for a publicly shared personal project).

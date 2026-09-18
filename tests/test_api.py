@@ -12,20 +12,28 @@ from app.main import create_app
 
 
 @pytest.fixture
-def client(tmp_path) -> Generator[TestClient]:
+def engine(tmp_path):
     database_url = f"sqlite:///{tmp_path / 'test.db'}"
     engine = create_engine(database_url, connect_args={"check_same_thread": False})
-    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
+    return engine
 
+
+@pytest.fixture
+def db_session_factory(engine):
+    return sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+
+@pytest.fixture
+def client(engine, db_session_factory) -> Generator[TestClient]:
     app = create_app()
 
     def override_db() -> Generator[Session]:
-        with TestingSessionLocal() as session:
+        with db_session_factory() as session:
             yield session
 
     def override_settings() -> Settings:
-        return Settings(database_url=database_url, default_owner_name="Mia")
+        return Settings(database_url=engine.url.render_as_string(hide_password=False), default_owner_name="Mia")
 
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[get_settings] = override_settings
@@ -152,3 +160,235 @@ def test_list_copies_filters_by_isbn(client: TestClient) -> None:
 
     invalid = client.get("/v1/copies", params={"isbn": "bad"})
     assert invalid.status_code == 400
+
+
+def _create_copy(client: TestClient, isbn: str = "0-394-74312-1") -> dict:
+    location = client.post(
+        "/v1/locations",
+        json={"name": "Test Location", "code": "test-location"},
+    ).json()
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": isbn,
+            "location_id": location["id"],
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    ).json()
+    return copy
+
+
+def test_create_borrower_requires_contact(client: TestClient) -> None:
+    response = client.post("/v1/borrowers", json={"display_name": "Sam"})
+
+    assert response.status_code == 422
+
+
+def test_create_borrower_normalizes_contacts(client: TestClient) -> None:
+    response = client.post(
+        "/v1/borrowers",
+        json={"display_name": "Sam", "phone": "555-0100", "email": "Sam@Home.io"},
+    )
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["phone"] == "5550100"
+    assert data["email"] == "sam@home.io"
+    assert data["active"] is True
+
+
+def test_create_borrower_rejects_duplicate_contact(client: TestClient) -> None:
+    client.post("/v1/borrowers", json={"display_name": "Sam", "phone": "555-0100"})
+
+    response = client.post("/v1/borrowers", json={"display_name": "Sammy", "phone": "555 0100"})
+
+    assert response.status_code == 409
+
+
+def test_patch_borrower(client: TestClient) -> None:
+    borrower = client.post(
+        "/v1/borrowers", json={"display_name": "Sam", "email": "sam@home.io"}
+    ).json()
+
+    response = client.patch(
+        f"/v1/borrowers/{borrower['id']}",
+        json={"display_name": "Samantha", "phone": "555-0200"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["display_name"] == "Samantha"
+    assert data["phone"] == "5550200"
+    assert data["email"] == "sam@home.io"
+
+
+def test_checkout_auto_resolves_existing_borrower_by_contact(client: TestClient) -> None:
+    copy = _create_copy(client)
+    client.post("/v1/borrowers", json={"display_name": "Sam", "phone": "555-0100"})
+
+    response = client.post(
+        "/v1/loans",
+        json={
+            "copy_id": copy["id"],
+            "borrower": {"display_name": "Sam", "phone": "555 0100"},
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["borrower"]["display_name"] == "Sam"
+    assert len(client.get("/v1/borrowers").json()) == 1
+
+
+def test_checkout_auto_resolves_by_unique_name(client: TestClient) -> None:
+    copy = _create_copy(client)
+    client.post("/v1/borrowers", json={"display_name": "Sam", "email": "sam@home.io"})
+
+    response = client.post(
+        "/v1/loans",
+        json={"copy_id": copy["id"], "borrower": {"display_name": "sam"}},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["borrower"]["id"] == 1
+
+
+def test_checkout_creates_new_borrower_with_contact(client: TestClient) -> None:
+    copy = _create_copy(client)
+
+    response = client.post(
+        "/v1/loans",
+        json={
+            "copy_id": copy["id"],
+            "borrower": {"display_name": "Pat", "email": "pat@home.io"},
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["borrower"]["display_name"] == "Pat"
+    assert len(client.get("/v1/borrowers").json()) == 1
+
+
+def test_checkout_requires_contact_for_new_borrower(client: TestClient) -> None:
+    copy = _create_copy(client)
+
+    response = client.post(
+        "/v1/loans",
+        json={"copy_id": copy["id"], "borrower": {"display_name": "New Person"}},
+    )
+
+    assert response.status_code == 422
+
+
+def test_checkout_marks_copy_checked_out(client: TestClient) -> None:
+    copy = _create_copy(client)
+    borrower = client.post(
+        "/v1/borrowers", json={"display_name": "Sam", "email": "sam@home.io"}
+    ).json()
+
+    response = client.post(
+        "/v1/loans",
+        json={
+            "copy_id": copy["id"],
+            "borrower": {"display_name": "Sam"},
+            "due_at": "2026-10-01",
+            "checkout_note": "loaned",
+        },
+    )
+
+    assert response.status_code == 201
+    loan = response.json()
+    assert loan["borrower_id"] == borrower["id"]
+    assert loan["due_at"] is not None
+    assert loan["checkout_note"] == "loaned"
+    assert loan["copy"]["book"]["title"] == "The Left Hand of Darkness"
+    assert loan["copy"]["location"]["code"] == "test-location"
+    assert (
+        client.get(f"/v1/copies/{copy['id']}").json()["status"] == "checked_out"
+    )
+
+
+def test_duplicate_checkout_rejected(client: TestClient) -> None:
+    copy = _create_copy(client)
+    payload = {"copy_id": copy["id"], "borrower": {"display_name": "Sam", "email": "s@h.i"}}
+
+    assert client.post("/v1/loans", json=payload).status_code == 201
+    duplicate = client.post("/v1/loans", json=payload)
+
+    assert duplicate.status_code == 409
+
+
+def test_checkout_rejects_non_available_copy(client: TestClient, db_session_factory) -> None:
+    copy = _create_copy(client)
+    with db_session_factory() as session:
+        from app.db.models import Copy
+
+        session.get(Copy, copy["id"]).status = "lost"
+        session.commit()
+
+    response = client.post(
+        "/v1/loans",
+        json={"copy_id": copy["id"], "borrower": {"display_name": "Sam", "email": "s@h.i"}},
+    )
+
+    assert response.status_code == 409
+    assert "not available" in response.json()["detail"]
+
+
+def test_return_loan_reshelves_copy(client: TestClient) -> None:
+    copy = _create_copy(client)
+    loan = client.post(
+        "/v1/loans",
+        json={"copy_id": copy["id"], "borrower": {"display_name": "Sam", "email": "s@h.i"}},
+    ).json()
+
+    response = client.post(f"/v1/loans/{loan['id']}/return", json={"return_note": "thanks"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["returned_at"] is not None
+    assert data["return_note"] == "thanks"
+    assert client.get(f"/v1/copies/{copy['id']}").json()["status"] == "available"
+
+    double = client.post(f"/v1/loans/{loan['id']}/return", json={})
+    assert double.status_code == 409
+
+
+def test_loan_history_and_filters(client: TestClient) -> None:
+    copy = _create_copy(client)
+    loan = client.post(
+        "/v1/loans",
+        json={"copy_id": copy["id"], "borrower": {"display_name": "Sam", "email": "s@h.i"}},
+    ).json()
+
+    active = client.get("/v1/loans/active")
+    assert active.status_code == 200
+    assert [item["id"] for item in active.json()] == [loan["id"]]
+
+    by_copy = client.get("/v1/loans", params={"copy_id": copy["id"]})
+    assert len(by_copy.json()) == 1
+
+    by_borrower = client.get("/v1/loans", params={"borrower_id": loan["borrower_id"]})
+    assert len(by_borrower.json()) == 1
+
+    client.post(f"/v1/loans/{loan['id']}/return", json={})
+    returned = client.get("/v1/loans", params={"active": "false"})
+    assert [item["id"] for item in returned.json()] == [loan["id"]]
+    assert client.get("/v1/loans/active").json() == []
+
+
+def test_summary_counts(client: TestClient) -> None:
+    copy = _create_copy(client)
+    client.post(
+        "/v1/loans",
+        json={"copy_id": copy["id"], "borrower": {"display_name": "Sam", "email": "s@h.i"}},
+    )
+
+    summary = client.get("/v1/summary").json()
+
+    assert summary["books"] == 1
+    assert summary["copies"] == 1
+    assert summary["locations"] == 1
+    assert summary["available_copies"] == 0
+    assert summary["checked_out_copies"] == 1
+    assert summary["active_loans"] == 1
+    assert summary["overdue_loans"] == 0
