@@ -48,6 +48,8 @@ copies 1 --- * loans
 metadata_fetches * --- 1 books
 ```
 
+**Edition vs. work.** `Book` currently means edition-level metadata: every distinct ISBN (edition/format) gets its own record. Two copies of the *same* edition share one `Book`; two *different* editions of a title are two `Book`s. A later **Work** abstraction may group editions of the same intellectual work (heuristically matched by title + author across ISBNs) so browse/search can show works with their edition variants beneath. Intended as an additive schema change; nothing in the current cataloging plan prevents it.
+
 ## V1 scope
 
 The first implementation slice focuses on cataloging, not circulation or Home Assistant integration. It should prove that Bibliomia can validate an ISBN, preview metadata, create a book, create a physical copy, assign it to a location, and list the catalog.
@@ -103,6 +105,8 @@ The first version intentionally stores authors as JSON. Add normalized author, g
 6. The user confirms or edits it, selects a location, and creates a physical copy.
 
 Provider data is an editable starting point, not permanent truth. Store provenance and diagnostic fetch outcomes so bad or incomplete imports can be understood and corrected.
+
+**Barcodes are not always ISBNs.** `resolve` classifies raw scans by length and checksum before treating them as identifiers: Bookland EAN-13 (`978`/`979` prefix) is the ISBN-13; ISBN-10s are canonicalized to ISBN-13; UPC-A, EAN-8, and non-book EAN-13 barcodes are recognized but carry no ISBN, so the API returns a `kind` plus actionable guidance ("enter the ISBN printed above the barcode") rather than an error. Recorded decision: no provider lookup is attempted on raw non-ISBN codes (retailer-allocated UPCs rarely resolve); revisit only if demand appears.
 
 ## API
 
@@ -238,12 +242,27 @@ uv run pytest
 
 ## Implementation phases
 
-1. Foundation: repository setup, settings, database models/migrations, health check, and verified backups.
-2. Cataloging: ISBN validation, provider adapters, books/copies/locations API, metadata editing.
-3. Mobile UX: scanner-enabled add, search/browse, checkout QR, and return guidance.
-4. Circulation: borrowers, transactional checkout/return, active loans, and history.
-5. Home Assistant: REST sensors, dashboard snippets, and optional due-date automation.
-6. Hardening: scoped tokens, proxy setup, audit logs, tests, and disaster-recovery tests.
+1. Foundation: repository setup, settings, database models/migrations, health check, and verified backups. — **done**
+2. Cataloging: ISBN validation, provider adapters, books/copies/locations API, metadata editing. — **done**
+3. Mobile UX: scanner-enabled add, search/browse, checkout QR, and return guidance. — **in progress** (scanner + resolve page live at `/`; add-copy save and browse/search remain)
+4. Circulation: borrowers, transactional checkout/return, active loans, and history. — **not started**
+5. Home Assistant: REST sensors, dashboard snippets, and optional due-date automation. — **not started**
+6. Hardening: scoped tokens, proxy setup, audit logs, tests, and disaster-recovery tests. — **not started**
+
+## Deferred work (recorded)
+
+Intentional deferrals and open follow-ups from development so far, consolidated here:
+
+- **Work abstraction** (editions of the same work) — see "Edition vs. work" under Core model.
+- **Mobile UX completion:** add-copy save flow (scan → edit metadata → pick location → save) and a browse/search page.
+- **Editing API:** `PATCH` for `books`, `copies`, and `locations` (the endpoint table above anticipates these; not yet implemented).
+- **HTTPS and deployment:** Caddy reverse proxy + Docker Compose; **required before phone camera scanning** — browsers grant camera access only over HTTPS or `localhost`, so scanning works on desktop/`localhost` today.
+- **Circulation:** borrowers, transactional checkout/return, active loans, and summary endpoints (phase 4).
+- **Home Assistant:** REST sensors and dashboard snippets (phase 5).
+- **Hardening:** scoped tokens (admin + Home Assistant), a checkout PIN, rate limiting, explicit CORS, audit logs, and backup recovery tests (phase 6).
+- **Richer cataloging, only when browsing demands it:** owners table replacing free-text `copies.owner_name`, copy `condition` tracking, and normalized author/subject/genre tables.
+- **Non-ISBN barcode lookup:** currently guidance-only by design (see ISBN workflow); revisit only if demand appears.
+- **Technical debt:** ruff sweep (unsorted imports, `B008` `Depends()` idiom) and metadata-resolver unit-test coverage.
 
 ## Decisions to make before code
 

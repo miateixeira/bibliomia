@@ -1,0 +1,186 @@
+:root {
+  --bg: #f6f4ef;
+  --card: #ffffff;
+  --ink: #22201c;
+  --muted: #6b665e;
+  --accent: #7a3b2e;
+  --border: #e2ddd4;
+  --error-bg: #fbeae7;
+  --error-ink: #8c2f22;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+header {
+  padding: 1.25rem 1rem 0.25rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+}
+
+main {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 0 1rem 3rem;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+  border-radius: 0.5rem;
+  padding: 0.7rem 1rem;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+input {
+  width: 100%;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--card);
+}
+
+.row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+#scan-section {
+  margin-top: 1rem;
+}
+
+#manual-form {
+  margin-top: 1.25rem;
+}
+
+#manual-form label {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+#scanner {
+  margin-top: 0.75rem;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: #111;
+  min-height: 220px;
+}
+
+#scan-hint {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+#scanner video {
+  width: 100%;
+  display: block;
+}
+
+.banner {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--border);
+}
+
+.banner.error {
+  background: var(--error-bg);
+  color: var(--error-ink);
+}
+
+.card {
+  margin-top: 1.25rem;
+  padding: 1rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+
+.card.warning {
+  background: var(--error-bg);
+  border-color: #ecd1cb;
+  color: var(--error-ink);
+}
+
+.card-title {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+
+.heading h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.meta {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.cover {
+  display: block;
+  max-width: 140px;
+  max-height: 210px;
+  margin: 0.75rem 0;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+}
+
+.authors {
+  margin: 0.5rem 0;
+  font-weight: 600;
+}
+
+.field {
+  margin: 0.25rem 0;
+}
+
+.description {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+}
+
+.warning-note {
+  margin: 0.75rem 0 0;
+  color: var(--error-ink);
+}
+
+.hidden {
+  display: none;
+}

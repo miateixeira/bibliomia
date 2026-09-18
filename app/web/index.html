@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bibliomia</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Bibliomia</h1>
+    <p class="subtitle">Scan a book barcode to look it up.</p>
+  </header>
+
+  <main>
+    <section id="scan-section" aria-label="Scan or enter a barcode">
+      <button id="scan-button" type="button">Start camera scan</button>
+      <div id="scanner" class="hidden"></div>
+      <p id="scan-hint" class="hidden">Point the barcode inside the frame.</p>
+
+      <form id="manual-form">
+        <label for="manual-input">Or type a barcode / ISBN</label>
+        <div class="row">
+          <input
+            id="manual-input"
+            name="isbn"
+            type="text"
+            inputmode="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="e.g. 9780394743127"
+            required
+          >
+          <button type="submit">Look up</button>
+        </div>
+      </form>
+    </section>
+
+    <div id="status" class="banner hidden" role="status" aria-live="polite"></div>
+
+    <section id="result" class="hidden" aria-live="polite"></section>
+  </main>
+
+  <script src="/static/vendor/html5-qrcode.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
