@@ -86,3 +86,41 @@ def test_resolve_rejects_invalid_isbn(client: TestClient) -> None:
     response = client.post("/v1/books/resolve", json={"isbn": "bad"})
 
     assert response.status_code == 400
+
+
+def test_resolve_returns_guidance_for_retail_upc(client: TestClient) -> None:
+    response = client.post("/v1/books/resolve", json={"isbn": "07980801295"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["found_existing"] is False
+    assert data["isbn_13"] is None
+    assert data["book"] is None
+    assert data["kind"] == "upc_a"
+    assert data["candidates"] == []
+    assert any("ISBN" in warning for warning in data["warnings"])
+
+
+def test_resolve_returns_candidates_for_isbn10(client: TestClient) -> None:
+    location = client.post(
+        "/v1/locations",
+        json={"name": "Test Location", "code": "test-location"},
+    ).json()
+    client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-394-74312-1",
+            "location_id": location["id"],
+            "book": {"title": "Test Book", "metadata_source": "manual"},
+        },
+    )
+
+    response = client.post("/v1/books/resolve", json={"isbn": "0-394-74312-1"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["kind"] == "isbn_10"
+    assert data["isbn_13"] == "9780394743127"
+    assert data["candidates"] == ["9780394743127"]
+    assert data["found_existing"] is True
+    assert data["book"]["title"] == "Test Book"

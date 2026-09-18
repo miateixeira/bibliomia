@@ -113,8 +113,10 @@ class ResolveRequest(BaseModel):
 
 
 class ResolveResponse(BaseModel):
-    isbn_13: str
     found_existing: bool
     source: str | None
     book: BookRead | BookBase | None
+    isbn_13: str | None = None
+    kind: str | None = None
     warnings: list[str] = Field(default_factory=list)
+    candidates: list[str] = Field(default_factory=list)

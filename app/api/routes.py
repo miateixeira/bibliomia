@@ -4,7 +4,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.schemas import (
-    BookBase,
     BookCreate,
     BookRead,
     CopyCreate,
@@ -14,7 +13,7 @@ from app.api.schemas import (
     ResolveRequest,
     ResolveResponse,
 )
-from app.core.isbn import ISBNError, canonicalize_isbn
+from app.core.isbn import BarcodeType, ISBNError, canonicalize_isbn, classify_barcode
 from app.core.settings import Settings, get_settings
 from app.db.models import Book, BookIdentifier, Copy, Location
 from app.db.session import get_db
@@ -29,7 +28,22 @@ async def resolve_book(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ResolveResponse:
-    isbn_13 = _canonical_or_400(payload.isbn)
+    barcode = classify_barcode(payload.isbn)
+    if barcode.kind is BarcodeType.INVALID:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=barcode.issue or "Invalid barcode.",
+        )
+    if barcode.isbn_13 is None:
+        return ResolveResponse(
+            kind=barcode.kind.value,
+            found_existing=False,
+            source=None,
+            book=None,
+            warnings=[barcode.issue] if barcode.issue else [],
+        )
+
+    isbn_13 = barcode.isbn_13
     identifier = db.scalar(
         select(BookIdentifier)
         .options(joinedload(BookIdentifier.book))
@@ -38,27 +52,33 @@ async def resolve_book(
     if identifier is not None:
         return ResolveResponse(
             isbn_13=isbn_13,
+            kind=barcode.kind.value,
             found_existing=True,
             source="local",
             book=BookRead.from_model(identifier.book),
+            candidates=[isbn_13],
         )
 
     result = await MetadataResolver(settings).resolve(isbn_13)
     if result is None:
         return ResolveResponse(
             isbn_13=isbn_13,
+            kind=barcode.kind.value,
             found_existing=False,
             source=None,
             book=None,
             warnings=["No metadata found. Enter book details manually."],
+            candidates=[isbn_13],
         )
 
     return ResolveResponse(
         isbn_13=isbn_13,
+        kind=barcode.kind.value,
         found_existing=False,
         source=result.source,
         book=result.book,
         warnings=result.warnings,
+        candidates=[isbn_13],
     )
 
 
