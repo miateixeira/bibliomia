@@ -253,7 +253,7 @@ uv run ruff check .
 
 1. Foundation: repository setup, settings, database models/migrations, health check, and verified backups. — **done**
 2. Cataloging: ISBN validation, provider adapters, books/copies/locations API, metadata editing. — **done**
-3. Mobile UX: scanner-enabled add, search/browse, checkout QR, and return guidance. — **in progress** (scanner, add-copy save, checkout, and return pages live at `/`, `/checkout`, `/return`; browse/search remain)
+3. Mobile UX: scanner-enabled add, browse/search, checkout QR, and return guidance. — **done**
 4. Circulation: borrowers, transactional checkout/return, active loans, and history. — **done**
 5. Home Assistant: REST sensors, dashboard snippets, and optional due-date automation. — **not started**
 6. Hardening: scoped tokens, proxy setup, audit logs, tests, and disaster-recovery tests. — **not started**
@@ -263,7 +263,6 @@ uv run ruff check .
 Intentional deferrals and open follow-ups from development so far, consolidated here:
 
 - **Work abstraction** (editions of the same work) — see "Edition vs. work" under Core model.
-- **Mobile UX completion:** browse/search page (add-copy save flow is live).
 - **Editing API:** `PATCH` for `books`, `copies`, and `locations` (the endpoint table above anticipates these; not yet implemented).
 - **HTTPS and deployment:** Caddy reverse proxy + Docker Compose; **required before phone camera scanning** — browsers grant camera access only over HTTPS or `localhost`, so scanning works on desktop/`localhost` today.
 - **Home Assistant:** REST sensors and dashboard snippets (phase 5).

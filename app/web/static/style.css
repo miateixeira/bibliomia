@@ -339,3 +339,64 @@ input {
   margin: 0.75rem 0 0;
   color: var(--muted);
 }
+
+#search-form {
+  margin-bottom: 1rem;
+}
+
+#search-form label {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.book-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.75rem;
+}
+
+.book-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.85rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  cursor: pointer;
+}
+
+.book-card:hover,
+.book-card:focus-visible {
+  border-color: var(--accent);
+}
+
+.book-card .book-card-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.book-card .book-card-authors {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.book-cover {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 0.5rem;
+  background: var(--border);
+  margin-bottom: 0.25rem;
+}
+
+#book-detail {
+  margin-top: 1rem;
+}
+
+#book-detail h2 {
+  margin: 0 0 0.25rem;
+}

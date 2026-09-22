@@ -25,6 +25,10 @@ def create_app() -> FastAPI:
     def return_page() -> FileResponse:
         return FileResponse(WEB_DIR / "return.html")
 
+    @app.get("/browse", include_in_schema=False)
+    def browse_page() -> FileResponse:
+        return FileResponse(WEB_DIR / "browse.html")
+
     app.include_router(api_router, prefix="/v1")
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

@@ -1,10 +1,12 @@
 (function (global) {
-  const FORMATS = [
-    Html5QrcodeSupportedFormats.EAN_13,
-    Html5QrcodeSupportedFormats.EAN_8,
-    Html5QrcodeSupportedFormats.UPC_A,
-    Html5QrcodeSupportedFormats.CODE_128,
-  ];
+  const FORMATS = typeof Html5QrcodeSupportedFormats !== "undefined"
+    ? [
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.CODE_128,
+      ]
+    : [];
 
   function showStatus(message) {
     const el = document.getElementById("status");

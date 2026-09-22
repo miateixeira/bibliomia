@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Browse — Bibliomia</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Bibliomia</h1>
+    <nav class="tabs">
+      <a href="/" class="tab">Add copy</a>
+      <a href="/checkout" class="tab">Checkout</a>
+      <a href="/return" class="tab">Return</a>
+      <a href="/browse" class="tab active">Browse</a>
+    </nav>
+    <p class="subtitle">Search your library.</p>
+    <p id="summary" class="summary"></p>
+  </header>
+
+  <main>
+    <form id="search-form">
+      <label for="search-input">Search by title</label>
+      <div class="row">
+        <input
+          id="search-input"
+          name="q"
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Search your library"
+        >
+        <button type="submit">Search</button>
+      </div>
+    </form>
+
+    <div id="status" class="banner hidden" role="status" aria-live="polite"></div>
+
+    <div id="books-list" aria-live="polite"></div>
+
+    <section id="book-detail" class="hidden" aria-live="polite"></section>
+  </main>
+
+  <script src="/static/common.js"></script>
+  <script src="/static/browse.js"></script>
+</body>
+</html>

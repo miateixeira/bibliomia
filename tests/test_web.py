@@ -59,6 +59,21 @@ def test_return_page_served(app_client: TestClient) -> None:
     assert "check it back in" in response.text
 
 
+def test_browse_page_served(app_client: TestClient) -> None:
+    response = app_client.get("/browse")
+
+    assert response.status_code == 200
+    assert 'id="search-input"' in response.text
+    assert 'href="/browse"' in response.text
+
+
+def test_browse_js_served(app_client: TestClient) -> None:
+    response = app_client.get("/static/browse.js")
+
+    assert response.status_code == 200
+    assert "loadBooks" in response.text
+
+
 def test_nav_links_present(app_client: TestClient) -> None:
     response = app_client.get("/")
 

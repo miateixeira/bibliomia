@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -101,7 +101,8 @@ def list_books(
 ) -> list[BookRead]:
     statement = select(Book).order_by(Book.title)
     if q:
-        statement = statement.where(Book.title.ilike(f"%{q}%"))
+        pattern = f"%{q}%"
+        statement = statement.where(or_(Book.title.ilike(pattern), Book.subtitle.ilike(pattern)))
     return [BookRead.from_model(book) for book in db.scalars(statement).all()]
 
 
@@ -151,12 +152,15 @@ def create_location(payload: LocationCreate, db: Annotated[Session, Depends(get_
 def list_copies(
     db: Annotated[Session, Depends(get_db)],
     isbn: str | None = Query(default=None),
+    book_id: int | None = Query(default=None),
 ) -> list[CopyRead]:
     statement = (
         select(Copy)
         .options(joinedload(Copy.book), joinedload(Copy.location))
         .order_by(Copy.created_at.desc(), Copy.id.desc())
     )
+    if book_id is not None:
+        statement = statement.where(Copy.book_id == book_id)
     if isbn:
         isbn_13 = _canonical_or_400(isbn)
         statement = statement.join(Book, Book.id == Copy.book_id).join(

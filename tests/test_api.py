@@ -178,6 +178,59 @@ def _create_copy(client: TestClient, isbn: str = "0-394-74312-1") -> dict:
     return copy
 
 
+def test_list_copies_filters_by_book_id(client: TestClient) -> None:
+    location = client.post(
+        "/v1/locations",
+        json={"name": "Test Location", "code": "test-location"},
+    ).json()
+    first = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-394-74312-1",
+            "location_id": location["id"],
+            "book": {"title": "Book A", "metadata_source": "manual"},
+        },
+    ).json()
+    second = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "book": {"title": "Book B", "metadata_source": "manual"},
+        },
+    ).json()
+
+    response = client.get("/v1/copies", params={"book_id": first["book_id"]})
+
+    assert response.status_code == 200
+    assert [copy["id"] for copy in response.json()] == [first["id"]]
+
+    none = client.get("/v1/copies", params={"book_id": second["book_id"] + 1000})
+    assert none.status_code == 200
+    assert none.json() == []
+
+
+def test_list_books_searches_subtitle(client: TestClient) -> None:
+    location = client.post(
+        "/v1/locations",
+        json={"name": "Test Location", "code": "test-location"},
+    ).json()
+    client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-394-74312-1",
+            "location_id": location["id"],
+            "book": {"title": "A Day", "subtitle": "Winter's Tale", "metadata_source": "manual"},
+        },
+    )
+
+    response = client.get("/v1/books", params={"q": "winter"})
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["title"] == "A Day"
+
+
 def test_create_borrower_requires_contact(client: TestClient) -> None:
     response = client.post("/v1/borrowers", json={"display_name": "Sam"})
 
