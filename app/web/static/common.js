@@ -83,23 +83,54 @@
     if (!scannerDiv || !scanButton) {
       return { start: async () => {}, stop: async () => {} };
     }
-    const secure = window.isSecureContext;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !secure) {
-      scanButton.textContent = "Camera unavailable (use manual entry)";
-      scanButton.title = "Camera scanning requires HTTPS (e.g. Nabu Casa or HTTPS local access). Manual entry works.";
-      scanButton.addEventListener("click", () => {
-        showError("Camera scanning needs a secure HTTPS connection. Use manual ISBN entry below, or access Home Assistant over HTTPS/Nabu Casa.");
-      }, { once: false });
-      // Don't hard-disable; keep manual entry prominent. Also still allow trying on some webviews.
-      // If it's just insecure context, getUserMedia is missing; nothing to start.
-      return { start: async () => {}, stop: async () => {} };
-    }
-    scanner = new Html5Qrcode("scanner");
 
-    async function start() {
+    const canLiveScan = !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof Html5Qrcode !== "undefined");
+
+    // Fallback for plain HTTP (no getUserMedia secure context): take a still photo and decode it locally.
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = "image/*";
+    fileInput.setAttribute("capture", "environment");
+    fileInput.className = "hidden";
+    fileInput.style.display = "none";
+    scanButton.insertAdjacentElement("afterend", fileInput);
+
+    const fileScannerHost = document.createElement("div");
+    fileScannerHost.id = "scanner-file-host";
+    fileScannerHost.className = "hidden";
+    fileScannerHost.style.display = "none";
+    scannerDiv.insertAdjacentElement("afterend", fileScannerHost);
+
+    async function scanPhotoFile(file) {
+      if (!file) return;
+      hideStatus();
+      showStatus("Scanning photo...");
+      scanButton.disabled = true;
+      try {
+        const fileScanner = new Html5Qrcode("scanner-file-host", { formatsToSupport: FORMATS, verbose: false });
+        const decodedText = await fileScanner.scanFile(file, false);
+        try { fileScanner.clear(); } catch (err) { /* best effort */ }
+        hideStatus();
+        onDecoded(decodedText);
+      } catch (err) {
+        hideStatus();
+        showError("Could not read a barcode from that photo. Try again with the barcode clearly in frame, or enter the ISBN manually.");
+      } finally {
+        scanButton.disabled = false;
+        fileInput.value = "";
+      }
+    }
+
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (file) scanPhotoFile(file);
+    });
+
+    async function startLive() {
       if (scanning) return;
       scannerDiv.classList.remove("hidden");
       scanHint.classList.remove("hidden");
+      scanHint.textContent = "Point the barcode inside the frame.";
       scanButton.textContent = "Stop scanning";
       try {
         await scanner.start(
@@ -110,7 +141,7 @@
             formatsToSupport: FORMATS,
           },
           (decodedText) => {
-            stop();
+            stopLive();
             onDecoded(decodedText);
           },
           () => {}
@@ -119,12 +150,12 @@
       } catch (err) {
         scannerDiv.classList.add("hidden");
         scanHint.classList.add("hidden");
-        scanButton.textContent = "Start camera scan";
+        scanButton.textContent = "Scan barcode";
         showError("Could not start the camera: " + err);
       }
     }
 
-    async function stop() {
+    async function stopLive() {
       if (!scanner || !scanning) return;
       try {
         await scanner.stop();
@@ -133,19 +164,29 @@
       }
       scannerDiv.classList.add("hidden");
       scanHint.classList.add("hidden");
-      scanButton.textContent = "Start camera scan";
+      scanButton.textContent = "Scan barcode";
       scanning = false;
     }
 
-    scanButton.addEventListener("click", () => {
-      if (scanning) {
-        stop();
-      } else {
-        start();
-      }
-    });
+    if (canLiveScan) {
+      scanner = new Html5Qrcode("scanner");
+      scanButton.textContent = "Scan barcode";
+      scanButton.addEventListener("click", () => {
+        if (scanning) {
+          stopLive();
+        } else {
+          startLive();
+        }
+      });
+      return { start: startLive, stop: stopLive };
+    }
 
-    return { start, stop };
+    // Plain-HTTP fallback: single button opens native camera/photo capture.
+    scanButton.textContent = "Scan barcode";
+    scanButton.addEventListener("click", () => {
+      fileInput.click();
+    });
+    return { start: async () => fileInput.click(), stop: async () => {} };
   }
 
   async function loadSummary(element) {

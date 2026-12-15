@@ -38,7 +38,7 @@ HA does not provide guest access to add-ons, so guests use a small LAN-exposed c
 2. Print a QR code pointing to `http://<YOUR-HA-LAN-IP>:<PORT>/checkout` (example `http://192.168.1.50:8000/checkout`).
 3. Guests scan the QR and check out/return with **manual ISBN entry**.
 
-**Camera note:** phone browsers allow camera barcode scanning only in a secure context (HTTPS/localhost). Because the guest link is plain LAN HTTP, guests should use manual entry. The household HA panel can use the camera when Home Assistant is accessed in a secure context; manual entry is always available.
+**Camera note:** the scan button uses live camera streaming when Home Assistant is accessed in a secure context (HTTPS, e.g. Nabu Casa). On plain HTTP it automatically falls back to taking a photo and decoding the barcode locally (no HTTPS needed). Manual entry is always available.
 
 With `guest_access=checkout_only` (default/recommended), direct (non-ingress) access is limited to checkout/return and the API endpoints those flows need; add/browse/admin remain HA-only.
 

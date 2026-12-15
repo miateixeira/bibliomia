@@ -97,6 +97,8 @@ def test_common_js_served(app_client: TestClient) -> None:
 
     assert response.status_code == 200
     assert "setupScanner" in response.text
+    assert "scanFile" in response.text
+    assert "capture" in response.text
 
 
 def test_checkout_js_served(app_client: TestClient) -> None:

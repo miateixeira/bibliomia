@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Single scan button: uses live camera stream on HTTPS, falls back to photo-capture barcode decode on plain HTTP (no HTTPS required).
+
 ## 0.1.1
 
 - Add Locations management UI (add/deactivate locations from the sidebar app).
