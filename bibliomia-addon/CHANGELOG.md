@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- Restyle web UI to be more visually consistent with Home Assistant (colors, typography, cards, tabs, mobile spacing).
+
 ## 0.1.2
 
 - Single scan button: uses live camera stream on HTTPS, falls back to photo-capture barcode decode on plain HTTP (no HTTPS required).
