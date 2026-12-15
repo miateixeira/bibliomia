@@ -33,7 +33,7 @@ async function processBarcode(text) {
   resultEl.classList.add("hidden");
   resultEl.replaceChildren();
 
-  const resolved = await Bibliomia.api("/v1/books/resolve", {
+  const resolved = await Bibliomia.api("v1/books/resolve", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ isbn: text }),
@@ -61,7 +61,7 @@ async function processBarcode(text) {
   }
 
   const copiesResult = await Bibliomia.api(
-    "/v1/copies?isbn=" + encodeURIComponent(resolved.data.isbn_13)
+    "v1/copies?isbn=" + encodeURIComponent(resolved.data.isbn_13)
   );
   if (!copiesResult.ok) {
     showError(copiesResult.error);
@@ -83,7 +83,7 @@ function renderCopies(resolved, copies) {
     paragraph.textContent = "Add this book first, then come back to check it out.";
     card.appendChild(paragraph);
     const link = document.createElement("a");
-    link.href = "/";
+    link.href = "./";
     link.textContent = "Add a copy";
     card.appendChild(link);
     resultEl.appendChild(card);
@@ -148,7 +148,7 @@ async function checkoutCopy(copy) {
     showError("Enter the borrower's name first.");
     return;
   }
-  const result = await Bibliomia.api("/v1/loans", {
+  const result = await Bibliomia.api("v1/loans", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -193,7 +193,7 @@ async function fetchSuggestions() {
     suggestionsEl.replaceChildren();
     return;
   }
-  const result = await Bibliomia.api("/v1/borrowers?q=" + encodeURIComponent(query));
+  const result = await Bibliomia.api("v1/borrowers?q=" + encodeURIComponent(query));
   if (!result.ok) return;
   suggestionsEl.replaceChildren();
   const borrowers = (result.data || []).slice(0, 5);

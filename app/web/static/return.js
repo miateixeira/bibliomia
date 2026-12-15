@@ -21,7 +21,7 @@ manualForm.addEventListener("submit", (event) => {
 });
 
 async function loadActiveLoans() {
-  const result = await Bibliomia.api("/v1/loans/active");
+  const result = await Bibliomia.api("v1/loans/active");
   if (!result.ok) return;
   activeLoansByCopy = {};
   for (const loan of result.data || []) {
@@ -35,7 +35,7 @@ async function processBarcode(text) {
   resultEl.classList.add("hidden");
   resultEl.replaceChildren();
 
-  const resolved = await Bibliomia.api("/v1/books/resolve", {
+  const resolved = await Bibliomia.api("v1/books/resolve", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ isbn: text }),
@@ -65,7 +65,7 @@ async function processBarcode(text) {
   await loadActiveLoans();
 
   const copiesResult = await Bibliomia.api(
-    "/v1/copies?isbn=" + encodeURIComponent(resolved.data.isbn_13)
+    "v1/copies?isbn=" + encodeURIComponent(resolved.data.isbn_13)
   );
   if (!copiesResult.ok) {
     showError(copiesResult.error);
@@ -149,7 +149,7 @@ function renderCopies(resolved, copies) {
 }
 
 async function returnLoan(loan, copy) {
-  const result = await Bibliomia.api("/v1/loans/" + loan.id + "/return", {
+  const result = await Bibliomia.api("v1/loans/" + loan.id + "/return", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: "{}",

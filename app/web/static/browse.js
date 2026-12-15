@@ -21,7 +21,7 @@ searchInput.addEventListener("input", () => {
 
 async function loadBooks(query) {
   hideStatus();
-  const path = "/v1/books" + (query ? "?q=" + encodeURIComponent(query) : "");
+  const path = "v1/books" + (query ? "?q=" + encodeURIComponent(query) : "");
   const result = await Bibliomia.api(path);
   if (!result.ok) {
     showError(result.error);
@@ -58,7 +58,7 @@ function emptyMessage(query) {
   card.appendChild(paragraph);
   if (!query) {
     const link = document.createElement("a");
-    link.href = "/";
+    link.href = "./";
     link.textContent = "Add a copy";
     card.appendChild(link);
   }
@@ -123,7 +123,7 @@ async function showBookDetail(book) {
   heading.textContent = book.title;
   detailEl.appendChild(heading);
 
-  const result = await Bibliomia.api("/v1/copies?book_id=" + book.id);
+  const result = await Bibliomia.api("v1/copies?book_id=" + book.id);
   if (!result.ok) {
     showError(result.error);
     return;

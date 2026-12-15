@@ -1,0 +1,6 @@
+library.example.com {
+	tls {
+		dns cloudflare {env.CF_DNS_API_TOKEN}
+	}
+	reverse_proxy bibliomia:8000
+}

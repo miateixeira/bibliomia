@@ -39,7 +39,7 @@ manualForm.addEventListener("submit", (event) => {
 async function resolveBarcode(text) {
   let data;
   try {
-    const response = await fetch("/v1/books/resolve", {
+    const response = await fetch("v1/books/resolve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isbn: text }),
@@ -202,7 +202,7 @@ async function loadExistingCopies(isbn13) {
   if (!isbn13) return;
   let copies;
   try {
-    const response = await fetch("/v1/copies?isbn=" + encodeURIComponent(isbn13));
+    const response = await fetch("v1/copies?isbn=" + encodeURIComponent(isbn13));
     if (!response.ok) return;
     copies = await response.json();
   } catch (err) {
@@ -232,7 +232,7 @@ async function loadExistingCopies(isbn13) {
 
 async function loadLocations() {
   try {
-    const response = await fetch("/v1/locations");
+    const response = await fetch("v1/locations");
     if (!response.ok) throw new Error("bad status");
     const locations = await response.json();
     saveLocation.replaceChildren();
@@ -283,7 +283,7 @@ saveForm.addEventListener("submit", async (event) => {
   };
   let data;
   try {
-    const response = await fetch("/v1/copies", {
+    const response = await fetch("v1/copies", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

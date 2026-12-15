@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     default_owner_name: str = "Mia"
     google_books_api_key: str | None = None
     metadata_timeout_seconds: float = 5.0
+    # When running behind HA ingress, FastAPI can be given a root path.
+    root_path: str = ""
+    # Controls access for direct (non-ingress) requests when the port is exposed on LAN.
+    # "full" preserves existing behavior; "checkout_only" limits to guest checkout/return.
+    guest_access: str = "full"
 
 
 @lru_cache

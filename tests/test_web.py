@@ -64,7 +64,7 @@ def test_browse_page_served(app_client: TestClient) -> None:
 
     assert response.status_code == 200
     assert 'id="search-input"' in response.text
-    assert 'href="/browse"' in response.text
+    assert 'href="browse"' in response.text
 
 
 def test_browse_js_served(app_client: TestClient) -> None:
@@ -78,8 +78,9 @@ def test_nav_links_present(app_client: TestClient) -> None:
     response = app_client.get("/")
 
     assert response.status_code == 200
-    assert 'href="/checkout"' in response.text
-    assert 'href="/return"' in response.text
+    assert 'href="checkout"' in response.text
+    assert 'href="return"' in response.text
+    assert 'href="browse"' in response.text
 
 
 def test_common_js_served(app_client: TestClient) -> None:
@@ -101,3 +102,38 @@ def test_return_js_served(app_client: TestClient) -> None:
 
     assert response.status_code == 200
     assert "returnLoan" in response.text
+def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from app.core.settings import Settings
+    from app.db.base import Base
+    from app.db.session import get_db
+    from app.main import create_app
+
+    db_path = tmp_path / "test.db"
+    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=engine)
+    factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    app = create_app(Settings(database_url=f"sqlite:///{db_path}", guest_access="checkout_only"))
+
+    def override_db():
+        with factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_db
+
+    with TestClient(app) as client:
+        assert client.get("/checkout").status_code == 200
+        assert client.get("/return").status_code == 200
+        assert client.get("/health").status_code == 200
+        assert client.get("/").status_code == 403
+        assert client.get("/browse").status_code == 403
+        assert client.get("/v1/books").status_code == 403
+        assert client.get("/v1/locations").status_code == 403
+
+        headers = {"X-Ingress-Path": "/api/hassio_ingress/abc"}
+        assert client.get("/", headers=headers).status_code == 200
+        assert client.get("/browse", headers=headers).status_code == 200
+        assert client.get("/v1/books", headers=headers).status_code == 200

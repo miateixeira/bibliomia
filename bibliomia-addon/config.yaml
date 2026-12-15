@@ -1,0 +1,33 @@
+name: Bibliomia
+slug: bibliomia
+version: "0.1.0"
+description: Self-hosted household library catalog and lending, inside Home Assistant.
+url: https://github.com/miateixeira/bibliomia
+arch:
+  - aarch64
+  - amd64
+  - armv7
+init: false
+startup: services
+ingress: true
+ingress_port: 8000
+panel_icon: mdi:bookshelf
+panel_title: Bibliomia
+ports:
+  8000/tcp: null
+ports_description:
+  8000/tcp: "Optional guest checkout/return port (LAN-only). Leave empty to disable direct access."
+map:
+  - type: data
+    read_only: false
+options:
+  default_owner_name: "Mia"
+  google_books_api_key: ""
+  metadata_timeout_seconds: 5
+  guest_access: "checkout_only"
+schema:
+  default_owner_name: str
+  google_books_api_key: str?
+  metadata_timeout_seconds: int(1,30)
+  guest_access: list(full|checkout_only)
+image: "ghcr.io/miateixeira/bibliomia"

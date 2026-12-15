@@ -144,7 +144,7 @@
 
   async function loadSummary(element) {
     if (!element) return;
-    const result = await api("/v1/summary");
+    const result = await api("v1/summary");
     if (!result.ok || !result.data) return;
     const summary = result.data;
     const overdue = summary.overdue_loans || 0;

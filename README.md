@@ -1,33 +1,46 @@
 # Bibliomia
 
-Bibliomia is a self-hosted system for cataloging and lending a household's physical books. It runs beside Home Assistant: Bibliomia owns library records and circulation rules, while Home Assistant provides dashboard links, status, and automations.
+Bibliomia is a self-hosted system for cataloging and lending a household's physical books. It runs as a **Home Assistant OS add-on** (recommended): Bibliomia owns library records and circulation rules, and Home Assistant provides the sidebar app/panel, access control, and backups.
 
 ## Goals
 
-- Scan ISBN barcodes to inventory physical books.
+- Scan/enter ISBN barcodes to inventory physical books.
 - Fetch and edit book metadata automatically.
 - Track individual copies, shelf locations, availability, and full loan history.
-- Offer mobile-first add, checkout, return, browse, and search pages.
-- Expose useful library status and controls in Home Assistant.
+- Offer mobile-friendly add, checkout, return, browse, and search flows.
+- Run inside Home Assistant (HAOS) with no separate website to manage.
 - Keep household lending data local by default.
 
-## System architecture
+## How it runs (HAOS add-on, recommended)
 
 ```text
-Phone / desktop browser                    Home Assistant
-  add-copy, browse, checkout                  dashboards, REST sensors,
-  return, checkout QR form                    links, automations
-             |                                      |
-             +-------------- HTTPS -----------------+
-                                |
-                         Bibliomia service
-              FastAPI + SQLAlchemy + mobile web UI
-                   |                 |
-              SQLite DB      Metadata provider adapters
-                           Open Library -> Google Books
+Household (HA app / local HA URL)
+  -> HA sidebar panel "Bibliomia" (ingress, HA-authenticated)
+       -> Bibliomia add-on (FastAPI + web UI + /v1 API)
+            -> SQLite DB at /data/bibliomia.db (included in HA backups)
+
+Guest (own phone, home Wi-Fi, scans printed QR)
+  -> http://<HA-LAN-IP>:<guest-port>/checkout  (LAN-only, no HA login)
+       -> same add-on, same DB (guest checkout/return only)
 ```
 
-Bibliomia is a separate service from Home Assistant OS, deployed in a sibling VM or Linux container on the same hypervisor host. Home Assistant must consume Bibliomia's stable API rather than access the database directly. This keeps data ownership, backups, and upgrades straightforward.
+- **Household:** open the *Bibliomia* sidebar panel in Home Assistant (works in the HA app or local HA URL). Full UI: add, checkout, return, browse/search.
+- **Guests (non-household):** a printed QR can point to a guest checkout/return URL on your LAN (optional). Guests do **not** use the HA app and do not need an HA account. See “Guest checkout”.
+- **Data/backups:** the DB lives in the add-on `/data` volume and is included in Home Assistant backups.
+
+> The old separate-VM + Docker Compose + Caddy/public-URL deployment is still in `deploy/` as a **legacy/optional** path, but it is not the default.
+
+## Guest checkout (QR, home Wi‑Fi)
+
+HA does not provide guest access to add-ons, so guests use a small LAN-exposed checkout/return page served by the same add-on:
+
+1. In the add-on configuration, map a host port for `8000/tcp` (e.g. `8000`) and keep `guest_access` = `checkout_only` (recommended).
+2. Print a QR code pointing to `http://<YOUR-HA-LAN-IP>:<PORT>/checkout` (example `http://192.168.1.50:8000/checkout`).
+3. Guests scan the QR and check out/return with **manual ISBN entry**.
+
+**Camera note:** phone browsers allow camera barcode scanning only in a secure context (HTTPS/localhost). Because the guest link is plain LAN HTTP, guests should use manual entry. The household HA panel can use the camera when Home Assistant is accessed in a secure context; manual entry is always available.
+
+With `guest_access=checkout_only` (default/recommended), direct (non-ingress) access is limited to checkout/return and the API endpoints those flows need; add/browse/admin remain HA-only.
 
 ## Core model
 
@@ -98,7 +111,7 @@ The first version intentionally stores authors as JSON. Add normalized author, g
 
 ## ISBN and metadata workflow
 
-1. The browser scanner sends a raw barcode to `POST /v1/books/resolve`.
+1. The scanner/manual entry sends a raw barcode to `POST /v1/books/resolve`.
 2. The API normalizes and validates ISBN-10/ISBN-13 checksums, then searches local records first.
 3. For an unknown ISBN, the metadata service queries Open Library.
 4. If data is unavailable or incomplete, it falls back to Google Books.
@@ -111,7 +124,7 @@ Provider data is an editable starting point, not permanent truth. Store provenan
 
 ## API
 
-All JSON endpoints are versioned under `/v1`; the scanner/browse UI is served under `/`. FastAPI's OpenAPI documentation is exposed at `/docs` only to trusted local administrators.
+All JSON endpoints are versioned under `/v1`; the web UI is served at `/` (and under the HA ingress prefix when running as an add-on). FastAPI's OpenAPI documentation is exposed at `/docs` only to trusted local administrators.
 
 | Area | Endpoint examples | Role |
 | --- | --- | --- |
@@ -130,65 +143,47 @@ A checkout request should be transactional: reject an already-loaned copy, resol
 
 ## Mobile checkout and return workflow
 
-The web interface is mobile-first and uses browser-camera scanning, initially with `html5-qrcode`, with manual ISBN entry as a fallback.
+The web interface is mobile-first and uses browser-camera scanning when available (initially with `html5-qrcode`), with manual ISBN entry as a fallback.
 
-- **Add copy:** scan → review/edit metadata → select location → save.
-- **Checkout:** open the universal checkout QR → enter/select borrower → scan book → confirm.
-- **Return:** scan book → confirm return → show the copy's stored location so the user knows where to reshelve it.
+- **Add copy:** scan/enter → review/edit metadata → select location → save.
+- **Checkout:** enter borrower → scan/enter book → confirm.
+- **Return:** scan/enter book → confirm return → show the copy's stored location so the user knows where to reshelve it.
 - **Duplicates:** an ISBN scan must show all matching available copies with their location and inventory code.
 
-The physical QR code for circulation is universal, for example `https://library.home/checkout`. It opens the checkout flow only and never carries an API credential or administrator authority. Shelf and room locations are stored on each copy for browsing, inventory, and return instructions, not for choosing a checkout context.
+The printed guest QR (optional) points to `http://<HA-LAN-IP>:<guest-port>/checkout` and is for LAN checkout/return only. It never carries an API credential or administrator authority. Shelf locations are stored on each copy for browsing, inventory, and return instructions.
 
 ## Security
 
-Initial access modes:
+- **Household (recommended):** access the full app through the Home Assistant ingress panel (HA authentication). No separate public website is required.
+- **Guest checkout (optional):** expose a LAN port and keep `BIBLIOMIA_GUEST_ACCESS=checkout_only` so direct access is limited to checkout/return. Do not expose the guest port publicly.
+- **Legacy standalone mode (`deploy/`):** can be run behind Caddy/HTTPS with its own auth model; see `deploy/README.md`. That path is optional/legacy.
 
-- Trusted LAN browser pages protected by a shared admin token or reverse-proxy authentication.
-- A separate long-lived, scoped API token for Home Assistant.
-
-For checkout pages, use a separate restricted flow, initially protected by a shared household PIN if needed. Rate-limit it, validate all input, configure CORS explicitly, and do not expose the service publicly unless it is behind a deliberate VPN or secure reverse proxy.
+Rate-limit/validate inputs as needed for your exposure model. Do not expose the service publicly unless it is behind a deliberate VPN or secure reverse proxy.
 
 ## Home Assistant integration
 
-Start with Home Assistant's built-in REST integration instead of maintaining a custom integration.
+The primary integration is the **HAOS add-on + ingress sidebar panel** (this repo’s `bibliomia-addon/` and `repository.yaml`).
 
-Suggested data endpoints:
+Future/optional native integration (not required for the in-HA app):
+- REST/sensor polling of `GET /v1/summary`, `GET /v1/loans/active`, `GET /health`.
+- A custom component exposing services for checkout/return/resolve on top of the same `/v1` API.
 
-- `GET /v1/summary`: book/copy totals, available and checked-out counts, overdue count, and timestamp.
-- `GET /v1/loans/active`: current loans for a dashboard card or automation.
-- `GET /health`: availability binary sensor.
-
-Suggested dashboard elements:
-
-- A library summary card linking to Bibliomia browse.
-- “Add a book,” “Checkout,” and “Return” buttons opening the mobile UI.
-- An active-loans/overdue card.
-
-A future custom integration can add native entities and services, but it should call the same HTTP API and never SQLite directly.
+The custom integration should call the HTTP API and never SQLite directly.
 
 ## Deployment
 
-```text
-Physical PC / hypervisor
-├── Home Assistant OS VM
-│   └── dashboards, REST integration, automations
-└── Bibliomia VM or Linux container
-    ├── FastAPI application
-    ├── optional Caddy/Nginx reverse proxy
-    └── persistent data volume
-        ├── bibliomia.db
-        └── backups/
-```
+### Recommended: Home Assistant OS add-on
 
-The recommended first deployment is Docker Compose in a small Debian/Ubuntu VM or container:
+- Add this repo as an add-on repository in Home Assistant.
+- Install/start the **Bibliomia** add-on; open it from the sidebar.
+- DB: `/data/bibliomia.db` (add-on persistent storage, included in HA backups).
+- Image is built by this repo (`.github/workflows/publish-image.yml`) and published to GHCR for the add-on.
 
-- The application image is stateless; SQLite lives on a persistent mounted volume.
-- Enable SQLite WAL mode, a busy timeout, and short write transactions.
-- Back up SQLite consistently (for example with SQLite's backup facility) to a host-backed directory and copy backups off-host on a schedule.
-- Use health checks and restart policies.
-- Add Caddy/Nginx for HTTPS, friendly local DNS, or authentication; otherwise bind the service to the trusted LAN only.
+See `bibliomia-addon/DOCS.md` for add-on options, guest QR setup, and migration.
 
-SQLite suits a single household service with modest concurrency. Keep migrations portable through SQLAlchemy and Alembic, then migrate to PostgreSQL if concurrent clients, multiple app instances, remote replicas, or reporting workload demand it.
+### Legacy/optional: standalone Docker VM
+
+The previous Docker Compose + Caddy + Cloudflare/DNS deployment remains in `deploy/` for reference/guest-HTTPS use cases. It is **not** the default. See `deploy/README.md`.
 
 ## Planned layout
 
@@ -199,14 +194,13 @@ app/
   db/               # SQLAlchemy models, session, Alembic migrations
   services/         # metadata adapters, cataloging, circulation
   web/              # scanner/browse pages and static assets
+bibliomia-addon/    # Home Assistant add-on packaging (ingress panel)
+repository.yaml     # HA add-on repository metadata
 tests/
   api/
   services/
   integration/
-deploy/
-  compose.yaml
-  Caddyfile         # optional
-  home-assistant/   # sample REST sensors and dashboard snippets
+deploy/              # legacy/optional standalone Docker + Caddy deployment
 docs/
   decisions/        # architecture decision records
 ```
@@ -215,65 +209,63 @@ docs/
 
 V1 uses `uv` for Python dependency management. After installing `uv`, set up the project with:
 
-```bash
+```sh
 uv sync --extra dev
-uv run alembic upgrade head
-uv run bibliomia seed-dev
-uv run uvicorn app.main:app --reload
 ```
 
-The development seed command creates a single location named `Test Location`. It is explicit rather than automatic startup behavior so running the app does not unexpectedly mutate production data.
+If your network blocks PyPI, rerun the command with an explicit package index, for example:
 
-Run tests with:
-
-```bash
-uv run pytest
+```sh
+UV_CACHE_DIR=.uv-cache uv sync --extra dev --default-index https://pypi.org/simple
 ```
 
-Run the linter with:
+Run the development server from the project root:
 
-```bash
-uv run ruff check .
+```sh
+UV_CACHE_DIR=.uv-cache uv run uvicorn app.main:app --reload
 ```
 
-## Technology choices
+Create the initial schema with Alembic:
 
-| Concern | Choice | Why |
-| --- | --- | --- |
-| Backend | FastAPI | Typed contracts, generated API docs, and a focused Python service |
-| Tooling | `uv` | Fast local setup, reproducible lockfile, and Docker-friendly dependency caching |
-| Database | SQLite + SQLAlchemy + Alembic | Simple operations now with an orderly PostgreSQL path |
-| Metadata | Open Library → Google Books | Free primary ISBN data with a pragmatic fallback |
-| Scanning | Browser camera + `html5-qrcode` | No native app or special hardware |
-| UI | Server-served mobile web pages | Works from Home Assistant links and a universal checkout QR code |
-| HA integration | REST first | Low maintenance and clear ownership boundaries |
-| Deployment | Docker Compose beside HA OS | Keeps the HA appliance isolated |
+```sh
+UV_CACHE_DIR=.uv-cache uv run alembic upgrade head
+```
 
-## Implementation phases
+Create the V1 development seed location:
 
-1. Foundation: repository setup, settings, database models/migrations, health check, and verified backups. — **done**
-2. Cataloging: ISBN validation, provider adapters, books/copies/locations API, metadata editing. — **done**
-3. Mobile UX: scanner-enabled add, browse/search, checkout QR, and return guidance. — **done**
-4. Circulation: borrowers, transactional checkout/return, active loans, and history. — **done**
-5. Home Assistant: REST sensors, dashboard snippets, and optional due-date automation. — **not started**
-6. Hardening: scoped tokens, proxy setup, audit logs, tests, and disaster-recovery tests. — **not started**
+```sh
+UV_CACHE_DIR=.uv-cache uv run bibliomia seed-dev
+```
 
-## Deferred work (recorded)
+Useful local URLs:
 
-Intentional deferrals and open follow-ups from development so far, consolidated here:
+- `http://127.0.0.1:8000/` for the add-a-copy / scan page.
+- `http://127.0.0.1:8000/checkout` for checkout.
+- `http://127.0.0.1:8000/return` for returns.
+- `http://127.0.0.1:8000/browse` for browse/search.
+- `http://127.0.0.1:8000/health` for a basic readiness check.
+- `http://127.0.0.1:8000/docs` for local OpenAPI documentation.
 
-- **Work abstraction** (editions of the same work) — see "Edition vs. work" under Core model.
-- **Editing API:** `PATCH` for `books`, `copies`, and `locations` (the endpoint table above anticipates these; not yet implemented).
-- **HTTPS and deployment:** Caddy reverse proxy + Docker Compose; **required before phone camera scanning** — browsers grant camera access only over HTTPS or `localhost`, so scanning works on desktop/`localhost` today.
-- **Home Assistant:** REST sensors and dashboard snippets (phase 5).
-- **Hardening:** scoped tokens (admin + Home Assistant), a checkout PIN, rate limiting, explicit CORS, audit logs, and backup recovery tests (phase 6).
-- **Richer cataloging, only when browsing demands it:** owners table replacing free-text `copies.owner_name`, copy `condition` tracking, and normalized author/subject/genre tables.
-- **Non-ISBN barcode lookup:** currently guidance-only by design (see ISBN workflow); revisit only if demand appears.
+The web UI uses relative asset/API paths so it also works behind a path prefix (e.g. HA ingress).
 
-## Decisions to make before code
+### Environment
 
-- Repository name and local hostname (for example, `bibliomia` and `library.home`).
-- Whether the universal checkout flow needs a shared PIN or is open to anyone on the trusted LAN.
-- Whether each copy gets an internal inventory label besides its ISBN.
-- Backup destination and recovery-test cadence.
-- Project license (MIT or Apache-2.0 are sensible options for a publicly shared personal project).
+Settings are read from env vars (prefix `BIBLIOMIA_`) or a local `.env`:
+
+- `BIBLIOMIA_DATABASE_URL` (default `sqlite:///./bibliomia.db`; add-on uses `sqlite:////data/bibliomia.db`)
+- `BIBLIOMIA_DEFAULT_OWNER_NAME`
+- `BIBLIOMIA_GOOGLE_BOOKS_API_KEY` (optional)
+- `BIBLIOMIA_METADATA_TIMEOUT_SECONDS`
+- `BIBLIOMIA_ROOT_PATH` (optional, for reverse-proxy/ingress prefix)
+- `BIBLIOMIA_GUEST_ACCESS` (`full` or `checkout_only`; default `full` in code, add-on defaults to `checkout_only`)
+
+## Validation
+
+Run lint and tests before pushing:
+
+```sh
+UV_CACHE_DIR=.uv-cache uv run ruff check .
+UV_CACHE_DIR=.uv-cache uv run pytest
+```
+
+The test suite uses temporary SQLite databases and does not modify `bibliomia.db`.
