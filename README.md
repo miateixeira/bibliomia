@@ -24,7 +24,7 @@ Guest (own phone, home Wi-Fi, scans printed QR)
        -> same add-on, same DB (guest checkout/return only)
 ```
 
-- **Household:** open the *Bibliomia* sidebar panel in Home Assistant (works in the HA app or local HA URL). Full UI: add, checkout, return, browse/search, and manage locations.
+- **Household:** open the *Bibliomia* sidebar panel in Home Assistant (works in the HA app or local HA URL). Full UI: add, checkout, return, browse/search, and manage locations. Dark mode is supported (defaults to dark, can follow the HA theme when opened in the HA sidebar, and can be toggled per-browser).
 - **Guests (non-household):** a printed QR can point to a guest checkout/return URL on your LAN (optional). Guests do **not** use the HA app and do not need an HA account. See “Guest checkout”.
 - **Data/backups:** the DB lives in the add-on `/data` volume and is included in Home Assistant backups.
 

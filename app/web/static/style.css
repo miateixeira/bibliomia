@@ -1,5 +1,5 @@
 :root {
-  /* Home Assistant-like palette */
+  /* Light (Home Assistant-like) */
   --ha-primary: #03a9f4;
   --ha-primary-dark: #0288d1;
   --bg: #f6f7fb;
@@ -12,9 +12,33 @@
   --border-strong: #d1d5db;
   --error-bg: #fff4f3;
   --error-ink: #b42318;
+  --banner-bg: #e8f4fd;
+  --banner-ink: #0b5f8a;
+  --banner-border: #cfe8f7;
+  --hover-bg: rgba(0, 0, 0, 0.03);
   --radius: 12px;
   --radius-sm: 8px;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04);
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  --bg: #111111;
+  --card: #1c1c1c;
+  --ink: #e1e1e1;
+  --muted: #9b9b9b;
+  --accent: #03a9f4;
+  --accent-dark: #4fc3f7;
+  --border: #2c2c2c;
+  --border-strong: #3a3a3a;
+  --error-bg: #3a1d1d;
+  --error-ink: #ffb4ab;
+  --banner-bg: #1a2a33;
+  --banner-ink: #9fd6f5;
+  --banner-border: #2a3f4d;
+  --hover-bg: rgba(255, 255, 255, 0.05);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 4px rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
 }
 
 * {
@@ -40,11 +64,33 @@ header {
   border-bottom: 1px solid var(--border);
 }
 
+.header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 h1 {
   margin: 0;
   font-size: 1.35rem;
   font-weight: 500;
   letter-spacing: 0;
+}
+
+.theme-toggle {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border-strong);
+  padding: 0.35rem 0.7rem;
+  font-size: 0.8rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.theme-toggle:hover {
+  background: var(--hover-bg);
+  color: var(--ink);
 }
 
 .subtitle {
@@ -82,7 +128,7 @@ button:hover {
 }
 
 button:active {
-  background: #0277bd;
+  filter: brightness(0.95);
 }
 
 button:disabled {
@@ -104,7 +150,7 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  outline: 2px solid rgba(3, 169, 244, 0.25);
+  outline: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
   border-color: var(--accent);
 }
 
@@ -156,9 +202,9 @@ textarea:focus {
   margin-top: 1rem;
   padding: 0.85rem 1rem;
   border-radius: var(--radius-sm);
-  background: #e8f4fd;
-  color: #0b5f8a;
-  border: 1px solid #cfe8f7;
+  background: var(--banner-bg);
+  color: var(--banner-ink);
+  border: 1px solid var(--banner-border);
 }
 
 .banner.error {
@@ -262,7 +308,7 @@ textarea:focus {
   padding: 0.75rem 0.9rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: #fafbfc;
+  background: var(--bg);
 }
 
 #save-form legend {
@@ -329,7 +375,7 @@ textarea:focus {
 
 .tab:hover {
   color: var(--ink);
-  background: rgba(0, 0, 0, 0.03);
+  background: var(--hover-bg);
 }
 
 .tab.active {
@@ -383,7 +429,7 @@ textarea:focus {
 }
 
 .suggestion:hover {
-  background: #f3f6f8;
+  background: var(--hover-bg);
   border-color: var(--border-strong);
 }
 
@@ -465,8 +511,8 @@ textarea:focus {
 
 .book-card:hover,
 .book-card:focus-visible {
-  border-color: #b9dff1;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  border-color: var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
 
 .book-card .book-card-title {
@@ -488,7 +534,7 @@ textarea:focus {
   aspect-ratio: 2 / 3;
   object-fit: cover;
   border-radius: var(--radius-sm);
-  background: #eef1f4;
+  background: var(--border);
   margin-bottom: 0.25rem;
 }
 
@@ -505,6 +551,12 @@ textarea:focus {
 @media (max-width: 480px) {
   header {
     padding: 1rem 0.9rem 0.4rem;
+  }
+  .header-row {
+    align-items: flex-start;
+  }
+  .theme-toggle {
+    padding: 0.3rem 0.55rem;
   }
   main {
     padding: 0.85rem 0.9rem 2.5rem;

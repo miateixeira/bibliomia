@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Add dark/light theme with toggle; default to dark and auto-detect HA theme when embedded in ingress.
+
 ## 0.1.3
 
 - Restyle web UI to be more visually consistent with Home Assistant (colors, typography, cards, tabs, mobile spacing).
