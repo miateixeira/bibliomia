@@ -17,16 +17,16 @@ Data is stored in `/data/bibliomia.db` inside the add-on and is included in Home
 - `metadata_timeout_seconds`: metadata lookup timeout.
 - `guest_access`: `checkout_only` (recommended) or `full`. Applies to direct (non-ingress) access when a guest port is exposed.
 
-## Guest checkout (home Wi-Fi, no HA login)
+## Guest access (home Wi-Fi, no HA login)
 
-Non-household guests can't use the HA app/panel (HA has no guest mode). To let guests check out/return books:
+Non-household guests can't use the HA app/panel (HA has no guest mode). To let guests browse, check out, and return books:
 
 1. In the add-on **Configuration**, set a host port mapping for `8000/tcp` (e.g. `8000`). This exposes the service on your HA LAN IP only on your network.
-2. Keep `guest_access` set to `checkout_only` (recommended). This limits direct access to `/checkout`, `/return`, and the API endpoints those flows need; the add/browse/admin UI remains HA-only.
-3. Print a QR code that points to: `http://<YOUR-HA-LAN-IP>:<PORT>/checkout` (example: `http://192.168.1.50:8000/checkout`).
-4. Guests scan the QR on their own phone and use **manual ISBN entry**.
+2. Keep `guest_access` set to `checkout_only` (recommended). This limits direct access to browse/checkout/return and the API endpoints those flows need; add-copy and location management remain HA-only (admin).
+3. Print a QR code that points to: `http://<YOUR-HA-LAN-IP>:<PORT>/browse` or `/checkout` (example: `http://192.168.1.50:8000/browse`).
+4. Guests scan the QR on their own phone and use **manual ISBN entry** when scanning is unavailable.
 
-**Camera scanning note:** phone browsers only allow camera barcode scanning in a secure context (HTTPS or localhost). Because guest access is plain LAN HTTP, guests should use manual entry. The household HA panel can use the camera when Home Assistant is accessed in a secure context; manual entry is always available as a fallback.
+**Camera scanning note:** the scan button uses live camera on HTTPS and falls back to photo-capture on plain HTTP (no HTTPS required). Manual entry is always available.
 
 ## Migration from the old standalone deployment
 

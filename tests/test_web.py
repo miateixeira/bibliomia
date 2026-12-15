@@ -136,15 +136,33 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
     app.dependency_overrides[get_db] = override_db
 
     with TestClient(app) as client:
+        # Guest: browse/checkout/return allowed
         assert client.get("/checkout").status_code == 200
         assert client.get("/return").status_code == 200
+        assert client.get("/browse").status_code == 200
         assert client.get("/health").status_code == 200
-        assert client.get("/").status_code == 403
-        assert client.get("/browse").status_code == 403
-        assert client.get("/v1/books").status_code == 403
-        assert client.get("/v1/locations").status_code == 403
+        assert client.get("/v1/books").status_code == 200
+        assert client.get("/v1/access").json()["role"] == "guest"
+        assert client.get("/v1/access").json()["can_manage_locations"] is False
 
+        # Guest: admin pages redirect to browse
+        root = client.get("/", follow_redirects=False)
+        assert root.status_code == 302
+        assert root.headers["location"].endswith("browse")
+        loc = client.get("/locations", follow_redirects=False)
+        assert loc.status_code == 302
+
+        # Guest: admin/mutating endpoints blocked
+        assert client.get("/v1/locations").status_code == 403
+        assert client.post("/v1/locations", json={"name": "X", "code": "x"}).status_code == 403
+        assert client.post("/v1/copies", json={}).status_code == 403
+
+        # Ingress/admin: full access
         headers = {"X-Ingress-Path": "/api/hassio_ingress/abc"}
         assert client.get("/", headers=headers).status_code == 200
-        assert client.get("/browse", headers=headers).status_code == 200
-        assert client.get("/v1/books", headers=headers).status_code == 200
+        assert client.get("/locations", headers=headers).status_code == 200
+        assert client.get("/v1/locations", headers=headers).status_code == 200
+        access = client.get("/v1/access", headers=headers).json()
+        assert access["role"] == "admin"
+        assert access["can_add_copy"] is True
+        assert access["can_manage_locations"] is True

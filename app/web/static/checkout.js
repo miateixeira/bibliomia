@@ -1,3 +1,4 @@
+Bibliomia.initAccess();
 const borrowerName = document.getElementById("borrower-name");
 const borrowerPhone = document.getElementById("borrower-phone");
 const borrowerEmail = document.getElementById("borrower-email");
@@ -82,10 +83,12 @@ function renderCopies(resolved, copies) {
     const paragraph = document.createElement("p");
     paragraph.textContent = "Add this book first, then come back to check it out.";
     card.appendChild(paragraph);
-    const link = document.createElement("a");
-    link.href = "./";
-    link.textContent = "Add a copy";
-    card.appendChild(link);
+    if (document.body.dataset.role === "admin") {
+      const link = document.createElement("a");
+      link.href = "./";
+      link.textContent = "Add a copy";
+      card.appendChild(link);
+    }
     resultEl.appendChild(card);
     resultEl.classList.remove("hidden");
     return;

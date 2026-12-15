@@ -203,6 +203,43 @@
     element.textContent = parts.join(" · ");
   }
 
+  async function loadAccess() {
+    const result = await api("v1/access");
+    if (!result.ok || !result.data) {
+      // Safe default: assume guest/limited.
+      return { role: "guest", can_browse: true, can_checkout: true, can_return: true, can_add_copy: false, can_manage_locations: false };
+    }
+    return result.data;
+  }
+
+  function applyAccess(access) {
+    const nav = document.getElementById("main-nav");
+    if (nav) {
+      const current = nav.dataset.page;
+      nav.querySelectorAll("[data-page]").forEach((link) => {
+        const page = link.dataset.page;
+        link.classList.toggle("active", page === current);
+      });
+      nav.querySelectorAll("[data-admin-only]").forEach((el) => {
+        const page = el.dataset.page;
+        const allowed = (page === "add" && access.can_add_copy) || (page === "locations" && access.can_manage_locations);
+        el.classList.toggle("hidden", !allowed);
+        el.setAttribute("aria-hidden", allowed ? "false" : "true");
+        if (!allowed) el.tabIndex = -1;
+      });
+    }
+    document.body.dataset.role = access.role || "guest";
+    return access;
+  }
+
+  async function initAccess() {
+    // Safe default until server confirms role.
+    if (!document.body.dataset.role) document.body.dataset.role = "guest";
+    const access = await loadAccess();
+    applyAccess(access);
+    return access;
+  }
+
   global.Bibliomia = {
     showStatus: showStatus,
     showError: showError,
@@ -211,5 +248,8 @@
     api: api,
     setupScanner: setupScanner,
     loadSummary: loadSummary,
+    loadAccess: loadAccess,
+    applyAccess: applyAccess,
+    initAccess: initAccess,
   };
 })(window);

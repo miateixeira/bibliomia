@@ -1,3 +1,4 @@
+Bibliomia.initAccess();
 const form = document.getElementById("location-form");
 const nameInput = document.getElementById("location-name");
 const codeInput = document.getElementById("location-code");

@@ -1,3 +1,4 @@
+Bibliomia.initAccess();
 const manualForm = document.getElementById("manual-form");
 const manualInput = document.getElementById("manual-input");
 const statusEl = document.getElementById("status");

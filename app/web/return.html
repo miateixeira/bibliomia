@@ -13,12 +13,12 @@
       <h1>Bibliomia</h1>
       <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="true">Light mode</button>
     </div>
-    <nav class="tabs">
-      <a href="./" class="tab">Add copy</a>
-      <a href="checkout" class="tab">Checkout</a>
-      <a href="return" class="tab active">Return</a>
-      <a href="browse" class="tab">Browse</a>
-      <a href="locations" class="tab">Locations</a>
+    <nav class="tabs" id="main-nav" data-page="return">
+      <a href="browse" class="tab" data-page="browse">Browse</a>
+      <a href="checkout" class="tab" data-page="checkout">Checkout</a>
+      <a href="return" class="tab" data-page="return">Return</a>
+      <a href="./" class="tab" data-page="add" data-admin-only>Add copy</a>
+      <a href="locations" class="tab" data-page="locations" data-admin-only>Locations</a>
     </nav>
     <p class="subtitle">Scan the book to check it back in.</p>
     <p id="summary" class="summary"></p>

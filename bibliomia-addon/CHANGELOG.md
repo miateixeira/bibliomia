@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- Capability-based access split: guests can browse/checkout/return; add-copy and location management are admin (HA ingress) only.
+- UI renders nav/actions from access capabilities (layout can change without reworking permissions).
+
 ## 0.1.4
 
 - Add dark/light theme with toggle; default to dark and auto-detect HA theme when embedded in ingress.

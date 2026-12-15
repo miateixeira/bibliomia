@@ -1,3 +1,4 @@
+Bibliomia.initAccess();
 const searchForm = document.getElementById("search-form");
 const searchInput = document.getElementById("search-input");
 const booksList = document.getElementById("books-list");
@@ -56,7 +57,7 @@ function emptyMessage(query) {
     ? "Try a different search."
     : "Add a book with the scanner to see it here.";
   card.appendChild(paragraph);
-  if (!query) {
+  if (!query && document.body.dataset.role === "admin") {
     const link = document.createElement("a");
     link.href = "./";
     link.textContent = "Add a copy";

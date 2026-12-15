@@ -1,6 +1,6 @@
 name: Bibliomia
 slug: bibliomia
-version: "0.1.4"
+version: "0.1.5"
 description: Self-hosted household library catalog and lending, inside Home Assistant.
 url: https://github.com/miateixeira/bibliomia
 arch:
@@ -16,7 +16,7 @@ panel_title: Bibliomia
 ports:
   8000/tcp: null
 ports_description:
-  8000/tcp: "Optional guest checkout/return port (LAN-only). Leave empty to disable direct access."
+  8000/tcp: "Optional guest port (LAN-only, browse/checkout/return). Leave empty to disable direct access."
 map:
   - type: data
     read_only: false

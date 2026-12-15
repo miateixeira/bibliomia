@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router as api_router
@@ -10,13 +10,17 @@ from app.core.settings import get_settings
 WEB_DIR = Path(__file__).resolve().parent / "web"
 STATIC_DIR = WEB_DIR / "static"
 
-# Guest (non-ingress, direct LAN) access is limited to checkout/return flows.
+# Guest (non-ingress, direct LAN) access: browse + checkout/return only.
+# Admin-only actions (add copies, manage locations) are blocked.
 GUEST_ALLOWED_EXACT = {
     "/health",
     "/checkout",
     "/return",
+    "/browse",
     "/favicon.ico",
+    "/v1/access",
     "/v1/books/resolve",
+    "/v1/books",
     "/v1/loans",
     "/v1/loans/active",
     "/v1/summary",
@@ -25,8 +29,12 @@ GUEST_ALLOWED_EXACT = {
 GUEST_ALLOWED_PREFIXES = (
     "/static/",
     "/v1/copies",
+    "/v1/books/",  # GET book detail
 )
 GUEST_ALLOWED_LOAN_RETURN_RE = r"^/v1/loans/\d+/return$"
+
+# Pages that guests should be redirected away from (admin-only).
+GUEST_REDIRECT_PAGES = {"/", "/locations"}
 
 
 def _is_guest_allowed(path: str) -> bool:
@@ -35,8 +43,6 @@ def _is_guest_allowed(path: str) -> bool:
     if path in GUEST_ALLOWED_EXACT:
         return True
     if any(path == p or path.startswith(p) for p in GUEST_ALLOWED_PREFIXES):
-        # /v1/copies and /v1/copies/{id} (GET) are needed for checkout/return; block other /v1/copies* writes by method at route level is overkill,
-        # but guest flow only needs GET/POST create copy is not guest. We restrict method below.
         return True
     if re.match(GUEST_ALLOWED_LOAN_RETURN_RE, path):
         return True
@@ -44,8 +50,15 @@ def _is_guest_allowed(path: str) -> bool:
 
 
 def _is_guest_request(request: Request) -> bool:
-    # HA ingress requests include X-Ingress-Path. Treat them as authenticated/household.
+    # HA ingress requests include X-Ingress-Path. Treat them as authenticated/household admin.
     return "x-ingress-path" not in request.headers
+
+
+def _role_for_request(request: Request) -> str:
+    s = request.app.state.settings
+    if s.guest_access == "checkout_only" and _is_guest_request(request):
+        return "guest"
+    return "admin"
 
 
 def create_app(settings=None) -> FastAPI:
@@ -62,12 +75,17 @@ def create_app(settings=None) -> FastAPI:
             root = (s.root_path or "").rstrip("/")
             if root and path.startswith(root):
                 path = path[len(root):] or "/"
+            if path in GUEST_REDIRECT_PAGES:
+                # Send guests to browse instead of a raw 403.
+                return RedirectResponse(url=(root + "/browse") if root else "browse", status_code=302)
             if not _is_guest_allowed(path):
                 return JSONResponse({"detail": "Not available on guest access."}, status_code=403)
-            # Extra method restriction for guest: only safe methods on some endpoints.
+            # Extra method restriction for guest: read/circulation only.
             if path.startswith("/v1/borrowers") and request.method not in {"GET"}:
                 return JSONResponse({"detail": "Not available on guest access."}, status_code=403)
             if path.startswith("/v1/copies") and request.method not in {"GET"}:
+                return JSONResponse({"detail": "Not available on guest access."}, status_code=403)
+            if path.startswith("/v1/books") and request.method not in {"GET"}:
                 return JSONResponse({"detail": "Not available on guest access."}, status_code=403)
             if path == "/v1/loans" and request.method not in {"GET", "POST"}:
                 return JSONResponse({"detail": "Not available on guest access."}, status_code=403)
@@ -76,6 +94,19 @@ def create_app(settings=None) -> FastAPI:
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/v1/access", tags=["access"])
+    def access_info(request: Request) -> dict[str, object]:
+        role = _role_for_request(request)
+        is_admin = role == "admin"
+        return {
+            "role": role,
+            "can_browse": True,
+            "can_checkout": True,
+            "can_return": True,
+            "can_add_copy": is_admin,
+            "can_manage_locations": is_admin,
+        }
 
     @app.get("/checkout", include_in_schema=False)
     def checkout_page() -> FileResponse:
