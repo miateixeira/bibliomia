@@ -243,9 +243,15 @@ async function loadLocations() {
       saveLocation.appendChild(option);
     }
     saveLocation.disabled = locations.length === 0;
-    locationNote.textContent = locations.length
-      ? ""
-      : "No locations yet — run `uv run bibliomia seed-dev`.";
+    locationNote.replaceChildren();
+    if (!locations.length) {
+      locationNote.append(document.createTextNode("No locations yet. "));
+      const link = document.createElement("a");
+      link.href = "locations";
+      link.textContent = "Add a location";
+      locationNote.appendChild(link);
+      locationNote.append(document.createTextNode(" first."));
+    }
   } catch (err) {
     saveLocation.disabled = true;
     locationNote.textContent = "Could not load locations.";

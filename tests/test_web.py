@@ -74,6 +74,14 @@ def test_browse_js_served(app_client: TestClient) -> None:
     assert "loadBooks" in response.text
 
 
+def test_locations_page_served(app_client: TestClient) -> None:
+    response = app_client.get("/locations")
+
+    assert response.status_code == 200
+    assert 'id="location-form"' in response.text
+    assert 'href="locations"' in response.text
+
+
 def test_nav_links_present(app_client: TestClient) -> None:
     response = app_client.get("/")
 
@@ -81,6 +89,7 @@ def test_nav_links_present(app_client: TestClient) -> None:
     assert 'href="checkout"' in response.text
     assert 'href="return"' in response.text
     assert 'href="browse"' in response.text
+    assert 'href="locations"' in response.text
 
 
 def test_common_js_served(app_client: TestClient) -> None:

@@ -83,9 +83,15 @@
     if (!scannerDiv || !scanButton) {
       return { start: async () => {}, stop: async () => {} };
     }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      scanButton.disabled = true;
-      scanButton.textContent = "Camera unavailable — needs HTTPS or localhost";
+    const secure = window.isSecureContext;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !secure) {
+      scanButton.textContent = "Camera unavailable (use manual entry)";
+      scanButton.title = "Camera scanning requires HTTPS (e.g. Nabu Casa or HTTPS local access). Manual entry works.";
+      scanButton.addEventListener("click", () => {
+        showError("Camera scanning needs a secure HTTPS connection. Use manual ISBN entry below, or access Home Assistant over HTTPS/Nabu Casa.");
+      }, { once: false });
+      // Don't hard-disable; keep manual entry prominent. Also still allow trying on some webviews.
+      // If it's just insecure context, getUserMedia is missing; nothing to start.
       return { start: async () => {}, stop: async () => {} };
     }
     scanner = new Html5Qrcode("scanner");

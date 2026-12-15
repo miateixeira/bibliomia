@@ -148,6 +148,34 @@ def create_location(payload: LocationCreate, db: Annotated[Session, Depends(get_
     return location
 
 
+@router.patch("/locations/{location_id}", response_model=LocationRead, tags=["locations"])
+def update_location(
+    location_id: int,
+    payload: LocationCreate,
+    db: Annotated[Session, Depends(get_db)],
+) -> Location:
+    location = db.get(Location, location_id)
+    if location is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Location not found.")
+    if payload.code != location.code:
+        existing = db.scalar(select(Location).where(Location.code == payload.code))
+        if existing is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Location code already exists.",
+            )
+    if payload.parent_id == location_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Location cannot be its own parent.")
+    if payload.parent_id is not None and db.get(Location, payload.parent_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Parent location not found.")
+
+    for field, value in payload.model_dump().items():
+        setattr(location, field, value)
+    db.commit()
+    db.refresh(location)
+    return location
+
+
 @router.get("/copies", response_model=list[CopyRead], tags=["copies"])
 def list_copies(
     db: Annotated[Session, Depends(get_db)],
