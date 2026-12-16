@@ -1,29 +1,12 @@
+import asyncio
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
 from app.api.schemas import BookBase
+from app.core.genres import normalize_provider_genres
 from app.core.settings import Settings
-
-
-def _normalize_genres(values: list[str] | None) -> list[str]:
-    out: list[str] = []
-    seen: set[str] = set()
-    for value in values or []:
-        if not isinstance(value, str):
-            continue
-        cleaned = " ".join(value.replace("--", " ").split()).strip()
-        if not cleaned:
-            continue
-        key = cleaned.casefold()
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append(cleaned[:80])
-        if len(out) >= 20:
-            break
-    return out
 
 
 @dataclass(frozen=True)
@@ -43,10 +26,28 @@ class MetadataResolver:
         self.transport = transport
 
     async def resolve(self, isbn_13: str) -> MetadataResult | None:
-        open_library = await self._from_open_library(isbn_13)
+        # Query both providers concurrently so Google Books categories can enrich genres
+        # even when Open Library already provided the bibliographic metadata.
+        ol_result, google_result = await asyncio.gather(
+            self._from_open_library(isbn_13),
+            self._from_google_books(isbn_13),
+            return_exceptions=True,
+        )
+        open_library = None if isinstance(ol_result, Exception) else ol_result
+        google_books = None if isinstance(google_result, Exception) else google_result
+
         if open_library is not None:
+            if google_books is not None and google_books.book.genres:
+                merged_genres = normalize_provider_genres(
+                    list(google_books.book.genres) + list(open_library.book.genres)
+                )
+                open_library = MetadataResult(
+                    source=open_library.source,
+                    book=open_library.book.model_copy(update={"genres": merged_genres}),
+                    warnings=open_library.warnings,
+                )
             return open_library
-        return await self._from_google_books(isbn_13)
+        return google_books
 
     async def _from_open_library(self, isbn_13: str) -> MetadataResult | None:
         url = f"https://openlibrary.org/isbn/{isbn_13}.json"
@@ -119,6 +120,13 @@ class MetadataResolver:
         return authors
 
     async def _open_library_genres(self, isbn_13: str, data: dict[str, Any]) -> list[str]:
+        raw_subjects: list[str] = []
+        for subject in data.get("subjects") or []:
+            if isinstance(subject, dict) and isinstance(subject.get("name"), str):
+                raw_subjects.append(subject["name"])
+            elif isinstance(subject, str):
+                raw_subjects.append(subject)
+
         # 1) Try the books data API for subjects (most direct when present).
         try:
             async with httpx.AsyncClient(
@@ -132,14 +140,15 @@ class MetadataResolver:
                 )
                 if not response.is_error:
                     payload = response.json().get(f"ISBN:{isbn_13}", {})
-                    subjects = [s.get("name") for s in (payload.get("subjects") or []) if isinstance(s, dict)]
-                    normalized = _normalize_genres(subjects)
-                    if normalized:
-                        return normalized
+                    raw_subjects.extend(
+                        s.get("name")
+                        for s in (payload.get("subjects") or [])
+                        if isinstance(s, dict) and isinstance(s.get("name"), str)
+                    )
         except (httpx.HTTPError, ValueError):
             pass
 
-        # 2) Fall back to work subjects when the edition links to a work.
+        # 2) Also look at work subjects when the edition links to a work.
         works = data.get("works") or []
         for work in works[:1]:
             key = work.get("key") if isinstance(work, dict) else None
@@ -154,13 +163,12 @@ class MetadataResolver:
                     response = await client.get(f"https://openlibrary.org{key}.json")
                 if response.is_error:
                     continue
-                subjects = response.json().get("subjects") or []
-                normalized = _normalize_genres([s for s in subjects if isinstance(s, str)])
-                if normalized:
-                    return normalized
+                raw_subjects.extend(
+                    s for s in (response.json().get("subjects") or []) if isinstance(s, str)
+                )
             except (httpx.HTTPError, ValueError):
                 continue
-        return []
+        return normalize_provider_genres(raw_subjects)
 
     async def _from_google_books(self, isbn_13: str) -> MetadataResult | None:
         params = {"q": f"isbn:{isbn_13}"}
@@ -196,7 +204,7 @@ class MetadataResolver:
                 title=title,
                 subtitle=volume.get("subtitle"),
                 authors=volume.get("authors") or [],
-                genres=_normalize_genres(categories),
+                genres=normalize_provider_genres(categories),
                 description=volume.get("description"),
                 publisher=volume.get("publisher"),
                 published_date=volume.get("publishedDate"),

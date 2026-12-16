@@ -102,7 +102,7 @@ def test_open_library_extracts_genres_from_books_api() -> None:
     result = _resolve(httpx.MockTransport(handler))
 
     assert result is not None
-    assert result.book.genres == ["Science fiction", "Speculative fiction"]
+    assert result.book.genres == ["Science Fiction"]
 
 
 def test_open_library_falls_back_to_work_subjects() -> None:
@@ -123,7 +123,72 @@ def test_open_library_falls_back_to_work_subjects() -> None:
     result = _resolve(httpx.MockTransport(handler))
 
     assert result is not None
-    assert result.book.genres == ["Fiction", "Science fiction"]
+    assert result.book.genres == ["Fiction", "Science Fiction"]
+
+
+def test_open_library_subjects_are_strictly_filtered() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == OL_ISBN_PATH:
+            return httpx.Response(200, json=OL_JSON)
+        if request.url.path == "/authors/OL123A.json":
+            return httpx.Response(200, json=OL_AUTHOR_JSON)
+        if request.url.path == "/api/books":
+            return httpx.Response(
+                200,
+                json={
+                    f"ISBN:{ISBN}": {
+                        "subjects": [
+                            {"name": "In library"},
+                            {"name": "Protected DAISY"},
+                            {"name": "Science-fiction"},
+                            {"name": "Fiction / Mystery / General"},
+                            {"name": "Mystère"},
+                            {"name": "nyt:hardcover-fiction=2015-01-01"},
+                            {"name": "Speculative fiction"},
+                        ]
+                    }
+                },
+            )
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler))
+
+    assert result is not None
+    assert result.book.genres == ["Science Fiction", "Fiction", "Mystery"]
+
+
+def test_google_categories_enrich_genres_when_open_library_succeeds() -> None:
+    google_json = {
+        "items": [
+            {
+                "volumeInfo": {
+                    "title": "From Google",
+                    "categories": ["Fiction / Science Fiction / General", "Sci-Fi"],
+                }
+            }
+        ]
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == OL_ISBN_PATH:
+            return httpx.Response(200, json=OL_JSON)
+        if request.url.path == "/authors/OL123A.json":
+            return httpx.Response(200, json=OL_AUTHOR_JSON)
+        if request.url.path == "/api/books":
+            return httpx.Response(
+                200,
+                json={f"ISBN:{ISBN}": {"subjects": [{"name": "Fiction"}, {"name": "Fantasy"}]}},
+            )
+        if request.url.path == "/books/v1/volumes":
+            return httpx.Response(200, json=google_json)
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler))
+
+    assert result is not None
+    assert result.source == "open_library"
+    assert result.book.title == "The Left Hand of Darkness"
+    assert result.book.genres == ["Fiction", "Science Fiction", "Fantasy"]
 
 
 def test_google_books_extracts_categories_as_genres() -> None:

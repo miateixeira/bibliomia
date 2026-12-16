@@ -121,6 +121,7 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "loadManageCopies" in response.text
     assert "bulk-move" in response.text
     assert "bulk-delete" in response.text
+    assert "normalize-genres" in response.text
 
 
 def test_locations_page_served(app_client: TestClient) -> None:
@@ -214,6 +215,7 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         assert client.post("/v1/books/1/refresh-metadata").status_code == 403
         assert client.post("/v1/copies/bulk-move", json={"copy_ids": [1], "location_id": 1}).status_code == 403
         assert client.post("/v1/copies/bulk-delete", json={"copy_ids": [1]}).status_code == 403
+        assert client.post("/v1/books/normalize-genres").status_code == 403
 
         # Ingress/admin: full access
         headers = {"X-Ingress-Path": "/api/hassio_ingress/abc"}

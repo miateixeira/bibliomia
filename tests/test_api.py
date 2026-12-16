@@ -335,7 +335,7 @@ def test_book_genres_saved_and_filterable(client: TestClient) -> None:
             "book": {
                 "title": "The Left Hand of Darkness",
                 "authors": ["Ursula K. Le Guin"],
-                "genres": ["Science fiction", "Speculative fiction"],
+                "genres": ["sci-fi", "science fiction", "Custom Genre", "custom genre"],
                 "metadata_source": "manual",
             },
         },
@@ -343,11 +343,36 @@ def test_book_genres_saved_and_filterable(client: TestClient) -> None:
 
     books = client.get("/v1/books", params={"genre": "science"}).json()
     assert len(books) == 1
-    assert books[0]["genres"] == ["Science fiction", "Speculative fiction"]
+    assert books[0]["genres"] == ["Science Fiction", "Custom Genre"]
 
     genres = client.get("/v1/genres").json()
-    assert "Science fiction" in genres
-    assert "Speculative fiction" in genres
+    assert "Science Fiction" in genres
+    assert "Custom Genre" in genres
+
+
+def test_normalize_library_genres_endpoint_cleans_existing_values(client: TestClient) -> None:
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {
+                "title": "The Left Hand of Darkness",
+                "genres": ["Science fiction", "Large type books", "Speculative fiction"],
+                "metadata_source": "manual",
+            },
+        },
+    ).json()
+    book_id = copy["book_id"]
+    assert "Large type books" in client.get(f"/v1/books/{book_id}").json()["genres"]
+
+    response = client.post("/v1/books/normalize-genres")
+
+    assert response.status_code == 200
+    assert response.json() == {"updated_books": 1, "total_books": 1}
+    assert client.get(f"/v1/books/{book_id}").json()["genres"] == ["Science Fiction"]
 
 
 def test_book_sort_by_author(client: TestClient) -> None:
@@ -538,7 +563,7 @@ def test_update_book_metadata_and_genres(client: TestClient) -> None:
     data = response.json()
     assert data["title"] == "New Title"
     assert data["authors"] == ["Ursula K. Le Guin"]
-    assert data["genres"] == ["Science fiction", "Fiction"]
+    assert data["genres"] == ["Science Fiction", "Fiction"]
     assert data["publisher"] == "Ace Books"
 
     books = client.get("/v1/books", params={"genre": "science fiction"}).json()

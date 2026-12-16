@@ -46,6 +46,20 @@ function initLibrary(access) {
   const manageClear = document.getElementById("manage-clear-selected");
   const manageMove = document.getElementById("manage-move-selected");
   const manageRemove = document.getElementById("manage-remove-selected");
+  const normalizeGenresButton = document.getElementById("normalize-genres");
+
+  normalizeGenresButton?.addEventListener("click", async () => {
+    headerMenu?.classList.add("hidden");
+    normalizeGenresButton.disabled = true;
+    const result = await Bibliomia.api("v1/books/normalize-genres", { method: "POST" });
+    normalizeGenresButton.disabled = false;
+    if (!result.ok) { Bibliomia.showError(result.error); return; }
+    Bibliomia.showStatus(
+      "Genres cleaned for " + result.data.updated_books + " of " + result.data.total_books + " book(s)."
+    );
+    await loadGenres();
+    await loadBooks();
+  });
 
   manageCopiesOpen?.addEventListener("click", async () => {
     headerMenu?.classList.add("hidden");
@@ -441,6 +455,16 @@ function initLibrary(access) {
     const subtitleInput = addInput("Subtitle", book.subtitle);
     const authorsInput = addInput("Authors (comma-separated)", (book.authors || []).join(", "));
     const genresInput = addInput("Genres (comma-separated)", (book.genres || []).join(", "));
+    const genreSuggestions = document.createElement("datalist");
+    genreSuggestions.id = "edit-genre-suggestions";
+    genreFilter?.querySelectorAll("option").forEach((o) => {
+      if (!o.value) return;
+      const opt = document.createElement("option");
+      opt.value = o.value;
+      genreSuggestions.appendChild(opt);
+    });
+    genresInput.setAttribute("list", genreSuggestions.id);
+    form.appendChild(genreSuggestions);
     const publisherInput = addInput("Publisher", book.publisher);
     const publishedInput = addInput("Published", book.published_date);
     const coverInput = addInput("Cover URL", book.cover_url);

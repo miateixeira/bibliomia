@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.15
+
+- Normalize provider genres against a curated canonical genre vocabulary; filter Open Library noise, foreign-language subjects, duplicates, and non-genre tags.
+- Query Google Books in parallel with Open Library and use its cleaner categories to enrich genres even when Open Library has a match.
+- Keep custom admin-entered genres, with canonical genre suggestions in Add/Edit forms.
+- Add an admin "Clean genres" action (POST /v1/books/normalize-genres) to normalize existing book genres.
 ## 0.1.14
 
 - Add a per-copy History action showing checkout/return timeline (borrower, dates, notes).

@@ -400,6 +400,21 @@ saveForm.addEventListener("submit", async (event) => {
 });
 
 loadLocations();
+loadGenreSuggestions();
+
+async function loadGenreSuggestions() {
+  const list = document.getElementById("genre-suggestions");
+  if (!list) return;
+  const result = await Bibliomia.api("v1/genres");
+  if (!result.ok) return;
+  list.replaceChildren();
+  for (const genre of (result.data || [])) {
+    const opt = document.createElement("option");
+    opt.value = genre;
+    list.appendChild(opt);
+  }
+}
+
 const params = new URLSearchParams(window.location.search);
 const prefillIsbn = params.get('isbn');
 if (prefillIsbn) {

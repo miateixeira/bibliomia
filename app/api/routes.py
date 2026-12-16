@@ -29,10 +29,12 @@ from app.api.schemas import (
     LocationCreate,
     LocationRead,
     MetadataRefreshResponse,
+    NormalizeGenresResponse,
     ResolveRequest,
     ResolveResponse,
     SummaryRead,
 )
+from app.core.genres import CANONICAL_GENRES, clean_stored_genres, normalize_genres
 from app.core.isbn import BarcodeType, ISBNError, canonicalize_isbn, classify_barcode
 from app.core.settings import Settings, get_settings
 from app.db.models import Book, BookIdentifier, Borrower, Copy, Loan, Location
@@ -259,7 +261,7 @@ def update_book(
     if "authors" in changes:
         book.authors_json = [a.strip() for a in (changes["authors"] or []) if a and a.strip()]
     if "genres" in changes:
-        book.genres_json = _normalize_genres(changes["genres"] or [])
+        book.genres_json = normalize_genres(changes["genres"] or [])
     if "description" in changes:
         book.description = changes["description"]
     if "publisher" in changes:
@@ -322,10 +324,24 @@ async def refresh_book_metadata(
 @router.get("/genres", response_model=list[str], tags=["books"])
 def list_genres(db: Annotated[Session, Depends(get_db)]) -> list[str]:
     books = db.scalars(select(Book).where(Book.genres_json.is_not(None))).all()
-    values: list[str] = []
+    values: set[str] = set(CANONICAL_GENRES)
     for book in books:
-        values.extend(book.genres_json or [])
-    return sorted(set(_normalize_genres(values)), key=str.casefold)
+        values.update(item.strip() for item in (book.genres_json or []) if isinstance(item, str) and item.strip())
+    return sorted(values, key=str.casefold)
+
+
+@router.post("/books/normalize-genres", response_model=NormalizeGenresResponse, tags=["books"])
+def normalize_library_genres(db: Annotated[Session, Depends(get_db)]) -> NormalizeGenresResponse:
+    books = list(db.scalars(select(Book)).all())
+    updated = 0
+    for book in books:
+        old = book.genres_json or []
+        new = clean_stored_genres(old)
+        if new != old:
+            book.genres_json = new
+            updated += 1
+    db.commit()
+    return NormalizeGenresResponse(updated_books=updated, total_books=len(books))
 
 
 @router.get("/locations", response_model=list[LocationRead], tags=["locations"])
@@ -939,31 +955,12 @@ def _resolve_borrower(db: Session, identity: BorrowerIdentity) -> Borrower:
     return borrower
 
 
-def _normalize_genres(values: list[str] | None) -> list[str]:
-    out: list[str] = []
-    seen: set[str] = set()
-    for value in values or []:
-        if not isinstance(value, str):
-            continue
-        cleaned = re.sub(r"\s+", " ", value).strip()
-        if not cleaned:
-            continue
-        key = cleaned.casefold()
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append(cleaned[:80])
-        if len(out) >= 20:
-            break
-    return out
-
-
 def _book_from_create(payload: BookCreate) -> Book:
     return Book(
         title=payload.title,
         subtitle=payload.subtitle,
         authors_json=payload.authors,
-        genres_json=_normalize_genres(payload.genres),
+        genres_json=normalize_genres(payload.genres),
         description=payload.description,
         publisher=payload.publisher,
         published_date=payload.published_date,

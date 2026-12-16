@@ -165,6 +165,11 @@ class MetadataRefreshResponse(BaseModel):
     current_book: BookRead
 
 
+class NormalizeGenresResponse(BaseModel):
+    updated_books: int
+    total_books: int
+
+
 class ResolveRequest(BaseModel):
     isbn: str = Field(min_length=1, max_length=32)
 
