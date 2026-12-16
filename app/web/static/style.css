@@ -462,6 +462,14 @@ textarea:focus {
   margin: 0;
 }
 
+.copy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .copy-info {
   min-width: 0;
 }
@@ -572,6 +580,11 @@ textarea:focus {
     flex-direction: column;
     align-items: stretch;
   }
+  .copy-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+  .copy-actions > button,
   .copy-row > button {
     width: 100%;
   }

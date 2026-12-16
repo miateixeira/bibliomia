@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.10
+
+- Fix missing spacing between copy action buttons (Check out / Move / Remove) in the book detail sheet.
 ## 0.1.9
 
 - Remove the "Add another copy" button from the book detail sheet.
