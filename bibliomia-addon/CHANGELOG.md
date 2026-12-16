@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.13
+
+- Smarter duplicate handling: existing-ISBN lookups show existing copies with a View in Library link; new ISBNs warn about possible duplicates by matching title/author.
+- Add admin Edit details and Refresh metadata (preview then apply) in the book detail sheet, including genres.
+- Support opening a specific book in the Library via `?book=<id>`.
+- Fix the Library genre/sort controls added in 0.1.11 so they are wired to the API.
 ## 0.1.12
 
 - Improve plain-HTTP photo scanning with retry passes (downscale, grayscale/contrast, rotated variants).

@@ -68,6 +68,7 @@ function renderResult(data) {
   if (data.book) {
     renderBook(data);
     showSaveSection(data);
+    renderPossibleDuplicates(data);
     return;
   }
   if (data.warnings && data.warnings.length) {
@@ -143,6 +144,7 @@ function renderBook(data) {
   const fields = [
     ["Publisher", book.publisher],
     ["Published", book.published_date],
+    ["Genres", (book.genres || []).join(", ")],
   ];
   for (const [label, value] of fields) {
     if (!value) continue;
@@ -162,13 +164,42 @@ function renderBook(data) {
     card.appendChild(paragraph);
   }
 
-  if (data.warnings && data.warnings.length) {
+  const otherWarnings = (data.warnings || []).filter((w) => !String(w).startsWith("Possible duplicate"));
+  if (otherWarnings.length) {
     const paragraph = document.createElement("p");
     paragraph.className = "warning-note";
-    paragraph.textContent = data.warnings.join(" ");
+    paragraph.textContent = otherWarnings.join(" ");
     card.appendChild(paragraph);
   }
 
+  resultEl.appendChild(card);
+}
+
+function renderPossibleDuplicates(data) {
+  const duplicates = data.possible_duplicates || [];
+  if (!duplicates.length) return;
+  const card = document.createElement("div");
+  card.className = "card warning";
+  const title = document.createElement("p");
+  title.className = "card-title";
+  title.textContent = "Possible duplicate in your catalog";
+  card.appendChild(title);
+  const note = document.createElement("p");
+  note.textContent = "A book with the same title and author already exists under a different ISBN. Review it before saving.";
+  card.appendChild(note);
+  const list = document.createElement("ul");
+  list.className = "existing-list";
+  for (const book of duplicates) {
+    const item = document.createElement("li");
+    const label = [book.title, (book.authors || []).join(", ")].filter(Boolean).join(" — ");
+    item.appendChild(document.createTextNode(label + " "));
+    const link = document.createElement("a");
+    link.href = "./?book=" + encodeURIComponent(book.id);
+    link.textContent = "View in Library";
+    item.appendChild(link);
+    list.appendChild(item);
+  }
+  card.appendChild(list);
   resultEl.appendChild(card);
 }
 
@@ -198,25 +229,34 @@ function showSaveSection(data) {
   existingCopiesEl.replaceChildren();
   saveSection.classList.remove("hidden");
   if (data.found_existing) {
-    loadExistingCopies(data.isbn_13);
+    loadExistingCopies(data);
   }
 }
 
-async function loadExistingCopies(isbn13) {
-  if (!isbn13) return;
-  let copies;
-  try {
-    const response = await fetch("v1/copies?isbn=" + encodeURIComponent(isbn13));
-    if (!response.ok) return;
-    copies = await response.json();
-  } catch (err) {
-    return;
+async function loadExistingCopies(data) {
+  const isbn13 = data.isbn_13;
+  let copies = data.existing_copies || [];
+  if (!copies.length && isbn13) {
+    try {
+      const response = await fetch("v1/copies?isbn=" + encodeURIComponent(isbn13));
+      if (!response.ok) return;
+      copies = await response.json();
+    } catch (err) {
+      return;
+    }
   }
   existingCopiesEl.replaceChildren();
   if (!copies.length) return;
   const note = document.createElement("p");
   note.className = "existing-note";
   note.textContent = "Already in your catalog — adding another copy.";
+  if (data.book && data.book.id) {
+    note.appendChild(document.createTextNode(" "));
+    const link = document.createElement("a");
+    link.href = "./?book=" + encodeURIComponent(data.book.id);
+    link.textContent = "View in Library";
+    note.appendChild(link);
+  }
   existingCopiesEl.appendChild(note);
   const list = document.createElement("ul");
   list.className = "existing-list";
@@ -224,6 +264,7 @@ async function loadExistingCopies(isbn13) {
     const item = document.createElement("li");
     item.textContent = [
       copy.location ? copy.location.name : "No location",
+      copy.owner_name ? "owner " + copy.owner_name : "",
       copy.inventory_code ? "inventory " + copy.inventory_code : "",
       copy.status,
     ]

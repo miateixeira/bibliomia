@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.api.schemas import (
     BookCreate,
+    BookPatch,
     BookRead,
     BorrowerCreate,
     BorrowerIdentity,
@@ -23,6 +24,7 @@ from app.api.schemas import (
     LoanReturn,
     LocationCreate,
     LocationRead,
+    MetadataRefreshResponse,
     ResolveRequest,
     ResolveResponse,
     SummaryRead,
@@ -34,6 +36,33 @@ from app.db.session import get_db
 from app.services.metadata import MetadataResolver
 
 router = APIRouter()
+
+
+def _normalize_match_text(value: str | None) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (value or "").casefold()).strip()
+
+
+def _possible_duplicate_books(
+    db: Session, title: str | None, authors: list[str] | None
+) -> list[BookRead]:
+    norm_title = _normalize_match_text(title)
+    if not norm_title:
+        return []
+    norm_authors = {_normalize_match_text(a) for a in (authors or []) if _normalize_match_text(a)}
+    matches: list[BookRead] = []
+    candidates = db.scalars(select(Book).options(joinedload(Book.identifiers)).order_by(Book.title)).unique().all()
+    for candidate in candidates:
+        if _normalize_match_text(candidate.title) != norm_title:
+            continue
+        candidate_authors = {
+            _normalize_match_text(a) for a in (candidate.authors_json or []) if _normalize_match_text(a)
+        }
+        if norm_authors and candidate_authors and not (norm_authors & candidate_authors):
+            continue
+        matches.append(BookRead.from_model(candidate))
+        if len(matches) >= 5:
+            break
+    return matches
 
 
 @router.post("/books/resolve", response_model=ResolveResponse, tags=["books"])
@@ -64,6 +93,12 @@ async def resolve_book(
         .where(BookIdentifier.scheme == "isbn_13", BookIdentifier.normalized_value == isbn_13)
     )
     if identifier is not None:
+        existing_copies = db.scalars(
+            select(Copy)
+            .options(joinedload(Copy.book), joinedload(Copy.location))
+            .where(Copy.book_id == identifier.book_id)
+            .order_by(Copy.created_at.desc(), Copy.id.desc())
+        ).all()
         return ResolveResponse(
             isbn_13=isbn_13,
             kind=barcode.kind.value,
@@ -71,6 +106,7 @@ async def resolve_book(
             source="local",
             book=BookRead.from_model(identifier.book),
             candidates=[isbn_13],
+            existing_copies=[CopyRead.from_model(copy) for copy in existing_copies],
         )
 
     result = await MetadataResolver(settings).resolve(isbn_13)
@@ -85,14 +121,23 @@ async def resolve_book(
             candidates=[isbn_13],
         )
 
+    possible_duplicates = _possible_duplicate_books(db, result.book.title, result.book.authors)
+    warnings = list(result.warnings)
+    if possible_duplicates:
+        warnings.append(
+            "Possible duplicate in the library: "
+            + ", ".join(book.title for book in possible_duplicates)
+            + "."
+        )
     return ResolveResponse(
         isbn_13=isbn_13,
         kind=barcode.kind.value,
         found_existing=False,
         source=result.source,
         book=result.book,
-        warnings=result.warnings,
+        warnings=warnings,
         candidates=[isbn_13],
+        possible_duplicates=possible_duplicates,
     )
 
 
@@ -188,6 +233,86 @@ def get_book(book_id: int, db: Annotated[Session, Depends(get_db)]) -> BookRead:
     if book is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found.")
     return BookRead.from_model(book)
+
+
+@router.patch("/books/{book_id}", response_model=BookRead, tags=["books"])
+def update_book(
+    book_id: int,
+    payload: BookPatch,
+    db: Annotated[Session, Depends(get_db)],
+) -> BookRead:
+    book = db.scalar(select(Book).options(joinedload(Book.identifiers)).where(Book.id == book_id))
+    if book is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found.")
+    changes = payload.model_dump(exclude_unset=True)
+    if "title" in changes:
+        title = (changes["title"] or "").strip()
+        if not title:
+            raise HTTPException(status_code=400, detail="Title is required.")
+        book.title = title
+    if "subtitle" in changes:
+        book.subtitle = changes["subtitle"]
+    if "authors" in changes:
+        book.authors_json = [a.strip() for a in (changes["authors"] or []) if a and a.strip()]
+    if "genres" in changes:
+        book.genres_json = _normalize_genres(changes["genres"] or [])
+    if "description" in changes:
+        book.description = changes["description"]
+    if "publisher" in changes:
+        book.publisher = changes["publisher"]
+    if "published_date" in changes:
+        book.published_date = changes["published_date"]
+    if "cover_url" in changes:
+        book.cover_url = changes["cover_url"]
+    if "metadata_source" in changes:
+        book.metadata_source = changes["metadata_source"]
+    db.commit()
+    db.refresh(book)
+    return BookRead.from_model(book)
+
+
+@router.post(
+    "/books/{book_id}/refresh-metadata",
+    response_model=MetadataRefreshResponse,
+    tags=["books"],
+)
+async def refresh_book_metadata(
+    book_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> MetadataRefreshResponse:
+    book = db.scalar(select(Book).options(joinedload(Book.identifiers)).where(Book.id == book_id))
+    if book is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found.")
+    identifier = next(
+        (i for i in book.identifiers if i.scheme == "isbn_13"),
+        book.identifiers[0] if book.identifiers else None,
+    )
+    if identifier is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This book has no ISBN to refresh metadata from.",
+        )
+    try:
+        isbn_13 = canonicalize_isbn(identifier.normalized_value or identifier.value)
+    except ISBNError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    result = await MetadataResolver(settings).resolve(isbn_13)
+    current = BookRead.from_model(book)
+    if result is None:
+        return MetadataRefreshResponse(
+            source=None,
+            proposed_book=None,
+            warnings=["No metadata found from configured providers."],
+            current_book=current,
+        )
+    return MetadataRefreshResponse(
+        source=result.source,
+        proposed_book=result.book,
+        warnings=result.warnings,
+        current_book=current,
+    )
 
 
 @router.get("/genres", response_model=list[str], tags=["books"])

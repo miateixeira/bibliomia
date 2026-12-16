@@ -405,6 +405,147 @@ def test_book_sort_recently_added_and_recent_activity(client: TestClient) -> Non
     assert client.get("/v1/books", params={"sort": "recent_activity"}).json()[0]["title"] == "First Book"
 
 
+def test_update_book_metadata_and_genres(client: TestClient) -> None:
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {"title": "Old Title", "metadata_source": "manual"},
+        },
+    ).json()
+    book_id = copy["book_id"]
+
+    response = client.patch(
+        f"/v1/books/{book_id}",
+        json={
+            "title": "New Title",
+            "authors": ["Ursula K. Le Guin"],
+            "genres": ["Science fiction", "science fiction", "Fiction"],
+            "publisher": "Ace Books",
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["title"] == "New Title"
+    assert data["authors"] == ["Ursula K. Le Guin"]
+    assert data["genres"] == ["Science fiction", "Fiction"]
+    assert data["publisher"] == "Ace Books"
+
+    books = client.get("/v1/books", params={"genre": "science fiction"}).json()
+    assert [book["title"] for book in books] == ["New Title"]
+
+
+def test_resolve_existing_includes_existing_copies(client: TestClient) -> None:
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    )
+
+    response = client.post("/v1/books/resolve", json={"isbn": "9780441478125"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["found_existing"] is True
+    assert len(data["existing_copies"]) == 1
+    copy = data["existing_copies"][0]
+    assert copy["location"]["name"] == "Shelf A"
+    assert copy["owner_name"] == "Mia"
+
+
+def test_resolve_flags_possible_duplicate_under_different_isbn(
+    client: TestClient, monkeypatch
+) -> None:
+    from app.api import routes as routes_module
+    from app.api.schemas import BookBase
+    from app.services.metadata import MetadataResult
+
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    existing = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "9780441478125",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {
+                "title": "The Left Hand of Darkness",
+                "authors": ["Ursula K. Le Guin"],
+                "metadata_source": "manual",
+            },
+        },
+    ).json()
+
+    async def fake_resolve(self, isbn_13: str):
+        return MetadataResult(
+            source="open_library",
+            book=BookBase(
+                title="The Left Hand of Darkness",
+                authors=["Ursula K. Le Guin"],
+                metadata_source="open_library",
+            ),
+            warnings=[],
+        )
+
+    monkeypatch.setattr(routes_module.MetadataResolver, "resolve", fake_resolve)
+    response = client.post("/v1/books/resolve", json={"isbn": "9780553293357"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["found_existing"] is False
+    assert [book["id"] for book in data["possible_duplicates"]] == [existing["book_id"]]
+    assert any("Possible duplicate" in warning for warning in data["warnings"])
+
+
+def test_refresh_book_metadata_previews_provider_result(
+    client: TestClient, monkeypatch
+) -> None:
+    from app.api import routes as routes_module
+    from app.api.schemas import BookBase
+    from app.services.metadata import MetadataResult
+
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "9780441478125",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {"title": "Old Title", "metadata_source": "manual"},
+        },
+    ).json()
+
+    async def fake_resolve(self, isbn_13: str):
+        return MetadataResult(
+            source="open_library",
+            book=BookBase(
+                title="The Left Hand of Darkness",
+                authors=["Ursula K. Le Guin"],
+                genres=["Science fiction"],
+                metadata_source="open_library",
+            ),
+            warnings=[],
+        )
+
+    monkeypatch.setattr(routes_module.MetadataResolver, "resolve", fake_resolve)
+    response = client.post(f"/v1/books/{copy['book_id']}/refresh-metadata")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["source"] == "open_library"
+    assert data["current_book"]["title"] == "Old Title"
+    assert data["proposed_book"]["title"] == "The Left Hand of Darkness"
+    assert data["proposed_book"]["genres"] == ["Science fiction"]
+
+
 def test_resolve_returns_guidance_for_retail_upc(client: TestClient) -> None:
     response = client.post("/v1/books/resolve", json={"isbn": "07980801295"})
 

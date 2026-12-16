@@ -36,7 +36,7 @@ There are no top-level tabs. The **Library** is the home screen for everyone:
 
 - **Search** matches title, subtitle, publisher, author, genre, and ISBN.
 - **Filters** cover **location**, **availability**, **owner**, and **genre**; **Sort by** offers Title, Author, Recently added, and Recent activity. Owner choices come from the configured household members.
-- Tapping a book opens a detail sheet with all stored metadata, copies, availability, and checkout/return actions. Admins can also move a copy to a different location or remove a copy from the sheet.
+- Tapping a book opens a detail sheet with all stored metadata, copies, availability, and checkout/return actions. Admins can also edit book details, refresh metadata from providers, move a copy to a different location, or remove a copy from the sheet.
 - **Scan book** opens a sheet that combines live camera scanning (HTTPS), photo-capture scanning (plain HTTP), and manual ISBN entry. Checkout and return are handled from the resolved book's detail sheet, not separate pages.
 - The header summary shows the **total number of books in the library** in place of the old available/checked-out counts.
 - Admin-only pages/actions: **Add book** (full page with a required owner dropdown), **Manage locations** (header menu), and copy **Move/Remove** actions in the book detail sheet. Guests never see these controls, and the API enforces the same boundary.
@@ -166,7 +166,7 @@ A checkout request should be transactional: reject an already-loaned copy, resol
 
 The web interface is mobile-first and uses browser-camera scanning when available (initially with `html5-qrcode`), with manual ISBN entry as a fallback.
 
-- **Add book:** scan/enter → review/edit metadata → select a required owner and location → save.
+- **Add book:** scan/enter → review/edit metadata → select a required owner and location → save. Existing ISBNs show existing copies; new ISBNs warn about possible duplicates with the same title/author.
 - **Checkout:** Scan book → scan/enter ISBN → open the book detail sheet → choose Check out → enter borrower → confirm.
 - **Return:** Scan book → scan/enter ISBN → open the book detail sheet → choose Return → confirm → see the copy's stored location so you know where to reshelve it.
 - **Duplicates:** an ISBN scan must show all matching available copies with their location and inventory code.

@@ -7,10 +7,11 @@ function initLibrary(access) {
 
   // Reset any form values restored by the browser so the Library always opens unfiltered.
   function resetFilters() {
-    const ids = ["search-input", "filter-location", "filter-availability", "filter-owner"];
+    const ids = ["search-input", "filter-location", "filter-availability", "filter-owner", "filter-genre", "sort-by"];
     for (const id of ids) {
       const el = document.getElementById(id);
-      if (el) el.value = "";
+      if (!el) continue;
+      el.value = id === "sort-by" ? "title" : "";
     }
   }
   resetFilters();
@@ -21,6 +22,8 @@ function initLibrary(access) {
   const locationFilter = document.getElementById("filter-location");
   const availabilityFilter = document.getElementById("filter-availability");
   const ownerFilter = document.getElementById("filter-owner");
+  const genreFilter = document.getElementById("filter-genre");
+  const sortBy = document.getElementById("sort-by");
   const clearFilters = document.getElementById("clear-filters");
   const menuButton = document.getElementById("menu-button");
   const headerMenu = document.getElementById("header-menu");
@@ -74,7 +77,7 @@ function initLibrary(access) {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(loadBooks, 250);
   });
-  [locationFilter, availabilityFilter, ownerFilter].filter(Boolean).forEach((el) => el.addEventListener("change", loadBooks));
+  [locationFilter, availabilityFilter, ownerFilter, genreFilter, sortBy].filter(Boolean).forEach((el) => el.addEventListener("change", loadBooks));
   clearFilters?.addEventListener("click", () => {
     resetFilters();
     loadBooks();
@@ -126,6 +129,8 @@ function initLibrary(access) {
     if (q) params.set("q", q);
     if (locationFilter?.value) params.set("location_id", locationFilter.value);
     if (ownerFilter?.value) params.set("owner", ownerFilter.value);
+    if (genreFilter?.value) params.set("genre", genreFilter.value);
+    if (sortBy?.value) params.set("sort", sortBy.value);
     if (availabilityFilter?.value === "available") params.set("available", "true");
     if (availabilityFilter?.value === "checked_out") params.set("available", "false");
     const qs = params.toString();
@@ -183,6 +188,7 @@ function initLibrary(access) {
     meta.className = "book-card-authors";
     const parts = [];
     if (book.authors && book.authors.length) parts.push(book.authors.join(", "));
+    if (book.genres && book.genres.length) parts.push(book.genres.slice(0, 2).join(", "));
     if (book.publisher) parts.push(book.publisher);
     if (book.published_date) parts.push(book.published_date);
     meta.textContent = parts.join(" · ");
@@ -227,11 +233,34 @@ function initLibrary(access) {
     if (book.authors && book.authors.length) { const p = document.createElement("p"); p.className = "authors"; p.textContent = book.authors.join(", "); meta.appendChild(p); }
     addField(meta, "Publisher", book.publisher);
     addField(meta, "Published", book.published_date);
+    addField(meta, "Genres", (book.genres || []).join(", "));
     const isbn = (book.identifiers || []).find((i) => i.scheme === "isbn_13") || (book.identifiers || [])[0];
     if (isbn) addField(meta, "ISBN", isbn.normalized_value || isbn.value);
     if (book.description) { const p = document.createElement("p"); p.className = "description"; p.textContent = book.description; meta.appendChild(p); }
     top.appendChild(meta);
     bookDetail.appendChild(top);
+
+    const metadataEditor = document.createElement("div");
+    metadataEditor.className = "metadata-editor";
+    if (access.role === "admin") {
+      const adminActions = document.createElement("div");
+      adminActions.className = "row";
+      adminActions.style.marginTop = "0.75rem";
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "secondary";
+      editBtn.textContent = "Edit details";
+      editBtn.addEventListener("click", () => renderEditBookForm(metadataEditor, book, book.id));
+      const refreshBtn = document.createElement("button");
+      refreshBtn.type = "button";
+      refreshBtn.className = "secondary";
+      refreshBtn.textContent = "Refresh metadata";
+      refreshBtn.addEventListener("click", () => renderRefreshMetadata(metadataEditor, book, book.id));
+      adminActions.appendChild(editBtn);
+      adminActions.appendChild(refreshBtn);
+      bookDetail.appendChild(adminActions);
+    }
+    bookDetail.appendChild(metadataEditor);
 
     // copies
     const h = document.createElement("h3");
@@ -251,6 +280,182 @@ function initLibrary(access) {
     }
   }
 
+  function renderEditBookForm(container, book, bookId) {
+    container.replaceChildren();
+    const form = document.createElement("div");
+    form.className = "checkout-form";
+
+    const heading = document.createElement("p");
+    heading.className = "field";
+    const strong = document.createElement("strong");
+    strong.textContent = "Edit book details";
+    heading.appendChild(strong);
+    form.appendChild(heading);
+
+    const addInput = (labelText, value, multiline) => {
+      const label = document.createElement("label");
+      label.className = "form-label";
+      label.textContent = labelText;
+      const input = multiline ? document.createElement("textarea") : document.createElement("input");
+      if (multiline) input.rows = 3;
+      else input.type = "text";
+      input.value = value || "";
+      form.appendChild(label);
+      form.appendChild(input);
+      return input;
+    };
+
+    const titleInput = addInput("Title", book.title);
+    const subtitleInput = addInput("Subtitle", book.subtitle);
+    const authorsInput = addInput("Authors (comma-separated)", (book.authors || []).join(", "));
+    const genresInput = addInput("Genres (comma-separated)", (book.genres || []).join(", "));
+    const publisherInput = addInput("Publisher", book.publisher);
+    const publishedInput = addInput("Published", book.published_date);
+    const coverInput = addInput("Cover URL", book.cover_url);
+    const descriptionInput = addInput("Description", book.description, true);
+
+    const buttons = document.createElement("div");
+    buttons.className = "row";
+    buttons.style.marginTop = "0.75rem";
+    const save = document.createElement("button");
+    save.type = "button";
+    save.textContent = "Save details";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "secondary";
+    cancel.textContent = "Cancel";
+    buttons.appendChild(save);
+    buttons.appendChild(cancel);
+    form.appendChild(buttons);
+    container.appendChild(form);
+
+    const splitList = (value) => value.split(",").map((v) => v.trim()).filter(Boolean);
+    cancel.addEventListener("click", () => container.replaceChildren());
+    save.addEventListener("click", async () => {
+      if (!titleInput.value.trim()) { Bibliomia.showError("Title is required."); return; }
+      const result = await Bibliomia.api("v1/books/" + encodeURIComponent(bookId), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: titleInput.value.trim(),
+          subtitle: subtitleInput.value.trim() || null,
+          authors: splitList(authorsInput.value),
+          genres: splitList(genresInput.value),
+          publisher: publisherInput.value.trim() || null,
+          published_date: publishedInput.value.trim() || null,
+          cover_url: coverInput.value.trim() || null,
+          description: descriptionInput.value.trim() || null,
+        }),
+      });
+      if (!result.ok) { Bibliomia.showError(result.error); return; }
+      Bibliomia.showStatus("Book details updated.");
+      await openBookDetail(bookId);
+      await loadBooks();
+      await loadGenres();
+    });
+  }
+
+  async function renderRefreshMetadata(container, book, bookId) {
+    container.replaceChildren();
+    const loading = document.createElement("p");
+    loading.className = "meta";
+    loading.textContent = "Looking up metadata...";
+    container.appendChild(loading);
+    const result = await Bibliomia.api("v1/books/" + encodeURIComponent(bookId) + "/refresh-metadata", { method: "POST" });
+    if (!result.ok) {
+      container.replaceChildren();
+      const error = document.createElement("p");
+      error.className = "meta";
+      error.textContent = result.error;
+      container.appendChild(error);
+      return;
+    }
+    container.replaceChildren();
+    const data = result.data || {};
+    if (!data.proposed_book) {
+      const none = document.createElement("p");
+      none.className = "meta";
+      none.textContent = (data.warnings || ["No metadata found."]).join(" ");
+      container.appendChild(none);
+      return;
+    }
+    const proposed = data.proposed_book;
+    const box = document.createElement("div");
+    box.className = "checkout-form";
+    const heading = document.createElement("p");
+    heading.className = "field";
+    const strong = document.createElement("strong");
+    strong.textContent = "Proposed metadata from " + (data.source || "provider");
+    heading.appendChild(strong);
+    box.appendChild(heading);
+
+    const list = document.createElement("dl");
+    list.className = "diagnostics-list";
+    const rows = [
+      ["Title", proposed.title || "(none)"],
+      ["Authors", (proposed.authors || []).join(", ") || "(none)"],
+      ["Genres", (proposed.genres || []).join(", ") || "(none)"],
+      ["Publisher", proposed.publisher || "(none)"],
+      ["Published", proposed.published_date || "(none)"],
+      ["Cover", proposed.cover_url || "(none)"],
+    ];
+    for (const [label, value] of rows) {
+      const dt = document.createElement("dt");
+      dt.textContent = label;
+      const dd = document.createElement("dd");
+      dd.textContent = String(value);
+      list.appendChild(dt);
+      list.appendChild(dd);
+    }
+    box.appendChild(list);
+    if (data.warnings && data.warnings.length) {
+      const warn = document.createElement("p");
+      warn.className = "meta";
+      warn.textContent = data.warnings.join(" ");
+      box.appendChild(warn);
+    }
+
+    const buttons = document.createElement("div");
+    buttons.className = "row";
+    buttons.style.marginTop = "0.75rem";
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.textContent = "Apply metadata";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "secondary";
+    cancel.textContent = "Cancel";
+    buttons.appendChild(apply);
+    buttons.appendChild(cancel);
+    box.appendChild(buttons);
+    container.appendChild(box);
+
+    cancel.addEventListener("click", () => container.replaceChildren());
+    apply.addEventListener("click", async () => {
+      const payload = {
+        title: proposed.title,
+        subtitle: proposed.subtitle || null,
+        authors: proposed.authors || [],
+        genres: proposed.genres || [],
+        publisher: proposed.publisher || null,
+        published_date: proposed.published_date || null,
+        cover_url: proposed.cover_url || null,
+        description: proposed.description || null,
+        metadata_source: data.source || proposed.metadata_source || null,
+      };
+      const saved = await Bibliomia.api("v1/books/" + encodeURIComponent(bookId), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!saved.ok) { Bibliomia.showError(saved.error); return; }
+      Bibliomia.showStatus("Metadata updated.");
+      await openBookDetail(bookId);
+      await loadBooks();
+      await loadGenres();
+    });
+  }
+
   function addField(container, label, value) {
     if (!value) return;
     const p = document.createElement("p");
@@ -268,7 +473,9 @@ function initLibrary(access) {
     const info = document.createElement("div");
     info.className = "copy-info";
     const loc = document.createElement("p");
-    loc.textContent = (copy.location ? copy.location.name : "No location") + (copy.inventory_code ? " · " + copy.inventory_code : "");
+    loc.textContent = (copy.location ? copy.location.name : "No location")
+      + (copy.owner_name ? " · " + copy.owner_name : "")
+      + (copy.inventory_code ? " · " + copy.inventory_code : "");
     info.appendChild(loc);
     const status = document.createElement("p");
     status.className = "copy-status";
@@ -626,4 +833,7 @@ function initLibrary(access) {
   loadGenres();
   loadBooks();
   Bibliomia.loadSummary(document.getElementById("summary"));
+
+  const deepBookId = Number(new URLSearchParams(window.location.search).get("book"));
+  if (deepBookId) openBookDetail(deepBookId);
 }

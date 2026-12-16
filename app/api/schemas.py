@@ -126,6 +126,25 @@ class CopyRead(BaseModel):
         )
 
 
+class BookPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=500)
+    subtitle: str | None = Field(default=None, max_length=500)
+    authors: list[str] | None = None
+    genres: list[str] | None = None
+    description: str | None = None
+    publisher: str | None = Field(default=None, max_length=255)
+    published_date: str | None = Field(default=None, max_length=50)
+    cover_url: str | None = Field(default=None, max_length=1000)
+    metadata_source: str | None = Field(default=None, max_length=50)
+
+
+class MetadataRefreshResponse(BaseModel):
+    source: str | None
+    proposed_book: BookBase | None
+    warnings: list[str] = Field(default_factory=list)
+    current_book: BookRead
+
+
 class ResolveRequest(BaseModel):
     isbn: str = Field(min_length=1, max_length=32)
 
@@ -138,6 +157,8 @@ class ResolveResponse(BaseModel):
     kind: str | None = None
     warnings: list[str] = Field(default_factory=list)
     candidates: list[str] = Field(default_factory=list)
+    existing_copies: list[CopyRead] = Field(default_factory=list)
+    possible_duplicates: list[BookRead] = Field(default_factory=list)
 
 
 class BorrowerIdentity(BaseModel):

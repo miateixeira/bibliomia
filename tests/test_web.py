@@ -203,6 +203,8 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         assert client.post("/v1/copies", json={}).status_code == 403
         assert client.patch("/v1/copies/1", json={"location_id": 1}).status_code == 403
         assert client.delete("/v1/copies/1").status_code == 403
+        assert client.patch("/v1/books/1", json={"title": "X"}).status_code == 403
+        assert client.post("/v1/books/1/refresh-metadata").status_code == 403
 
         # Ingress/admin: full access
         headers = {"X-Ingress-Path": "/api/hassio_ingress/abc"}
