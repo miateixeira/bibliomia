@@ -34,8 +34,8 @@ Guest (own phone, home Wi-Fi, scans printed QR)
 
 There are no top-level tabs. The **Library** is the home screen for everyone:
 
-- **Search** matches title, subtitle, publisher, and ISBN.
-- **Filters** are limited to **location**, **availability**, and **owner**. Owner choices come from the configured household members.
+- **Search** matches title, subtitle, publisher, author, genre, and ISBN.
+- **Filters** cover **location**, **availability**, **owner**, and **genre**; **Sort by** offers Title, Author, Recently added, and Recent activity. Owner choices come from the configured household members.
 - Tapping a book opens a detail sheet with all stored metadata, copies, availability, and checkout/return actions. Admins can also move a copy to a different location or remove a copy from the sheet.
 - **Scan book** opens a sheet that combines live camera scanning (HTTPS), photo-capture scanning (plain HTTP), and manual ISBN entry. Checkout and return are handled from the resolved book's detail sheet, not separate pages.
 - The header summary shows the **total number of books in the library** in place of the old available/checked-out counts.
@@ -66,7 +66,7 @@ With `guest_access=checkout_only` (default/recommended), direct (non-ingress) ac
 
 The key design choice is to distinguish bibliographic metadata from owned objects:
 
-- **Book:** shared edition-level metadata, including title, authors, publisher, cover, and identifiers.
+- **Book:** shared edition-level metadata, including title, authors, genres/subjects, publisher, cover, and identifiers.
 - **Copy:** one physical object owned by the household. It has a location, a required owner chosen from the configured household members, an optional internal inventory code, and lending state.
 - **Location:** a hierarchical physical place, such as `Living room / Bookcase A / Shelf 3`.
 - **Borrower:** a household member identified by display name plus a phone or email (at least one required) so contacts deduplicate reliably.

@@ -53,6 +53,7 @@ def test_add_copy_form_present(app_client: TestClient) -> None:
     assert 'id="save-location"' in response.text
     assert '<select id="save-owner" required></select>' in response.text
     assert 'id="book-title"' in response.text
+    assert 'id="book-genres"' in response.text
 
 
 def test_vendor_scanner_served(app_client: TestClient) -> None:
@@ -91,6 +92,8 @@ def test_browse_page_served(app_client: TestClient) -> None:
     assert 'id="filter-location"' in response.text
     assert 'id="filter-availability"' in response.text
     assert 'id="filter-owner"' in response.text
+    assert 'id="filter-genre"' in response.text
+    assert 'id="sort-by"' in response.text
     assert 'id="filter-publisher"' not in response.text
     assert 'id="filter-year"' not in response.text
     assert 'id="book-sheet"' in response.text
@@ -103,6 +106,7 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "loadBooks" in response.text
     assert "openBookDetail" in response.text
     assert "ownerFilter" in response.text
+    assert "genreFilter" in response.text
     assert "publisherFilter" not in response.text
     assert "yearFilter" not in response.text
     assert "resetFilters" in response.text

@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -96,26 +96,55 @@ async def resolve_book(
     )
 
 
+def _book_sort_key(book: Book, sort: str):
+    title = (book.title or "").casefold()
+    authors = book.authors_json or []
+    first_author = (authors[0] if authors else "").casefold()
+    if sort == "author":
+        return (first_author or "~", title)
+    if sort == "recently_added":
+        return ((book.created_at.isoformat() if book.created_at else ""),)
+    if sort == "recent_activity":
+        return (str(getattr(book, "_recent_activity", None) or ""),)
+    return (title, first_author)
+
+
 @router.get("/books", response_model=list[BookRead], tags=["books"])
 def list_books(
     db: Annotated[Session, Depends(get_db)],
     q: str | None = Query(default=None),
     location_id: int | None = Query(default=None),
     owner: str | None = Query(default=None),
+    genre: str | None = Query(default=None),
     available: bool | None = Query(default=None),
+    sort: str = Query(default="title"),
 ) -> list[BookRead]:
-    statement = select(Book).options(joinedload(Book.identifiers)).order_by(Book.title)
+    sort = (sort or "title").strip().lower()
+    allowed_sorts = {"title", "author", "recently_added", "recent_activity"}
+    if sort not in allowed_sorts:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid sort.")
+
+    statement = select(Book).options(joinedload(Book.identifiers))
     if q:
-        pattern = f"%{q.strip()}%"
+        pattern = f"%{q.strip().lower()}%"
+        authors_text = func.lower(func.coalesce(cast(Book.authors_json, String), ""))
+        genres_text = func.lower(func.coalesce(cast(Book.genres_json, String), ""))
         statement = statement.outerjoin(BookIdentifier, BookIdentifier.book_id == Book.id).where(
             or_(
-                Book.title.ilike(pattern),
-                Book.subtitle.ilike(pattern),
-                Book.publisher.ilike(pattern),
-                BookIdentifier.normalized_value.ilike(pattern),
-                BookIdentifier.value.ilike(pattern),
+                func.lower(Book.title).like(pattern),
+                func.lower(func.coalesce(Book.subtitle, "")).like(pattern),
+                func.lower(func.coalesce(Book.publisher, "")).like(pattern),
+                authors_text.like(pattern),
+                genres_text.like(pattern),
+                func.lower(func.coalesce(BookIdentifier.normalized_value, "")).like(pattern),
+                func.lower(func.coalesce(BookIdentifier.value, "")).like(pattern),
             )
         )
+    if genre:
+        g = f"%{genre.strip().lower()}%"
+        genres_text = func.lower(func.coalesce(cast(Book.genres_json, String), ""))
+        statement = statement.where(genres_text.like(g))
+
     if location_id is not None or available is not None or owner:
         statement = statement.join(Copy, Copy.book_id == Book.id)
         if location_id is not None:
@@ -126,8 +155,31 @@ def list_books(
             statement = statement.where(Copy.status == "available")
         elif available is False:
             statement = statement.where(Copy.status != "available")
+
     statement = statement.distinct()
-    return [BookRead.from_model(book) for book in db.scalars(statement).unique().all()]
+    books = list(db.scalars(statement).unique().all())
+
+    if sort == "recent_activity":
+        rows = db.execute(
+            select(Loan.copy_id, func.max(func.coalesce(Loan.returned_at, Loan.checked_out_at)))
+            .group_by(Loan.copy_id)
+        ).all()
+        last_by_copy = {copy_id: ts for copy_id, ts in rows}
+        copy_rows = db.execute(select(Copy.id, Copy.book_id)).all()
+        copies_by_book: dict[int, list[int]] = {}
+        for copy_id, book_id in copy_rows:
+            copies_by_book.setdefault(book_id, []).append(copy_id)
+        for book in books:
+            timestamps = [last_by_copy[cid] for cid in copies_by_book.get(book.id, []) if cid in last_by_copy]
+            book._recent_activity = max(timestamps) if timestamps else None
+
+    reverse = sort in {"recently_added", "recent_activity"}
+    books.sort(key=lambda b: _book_sort_key(b, sort), reverse=reverse)
+    # stable tiebreaker for recency sorts
+    if reverse:
+        books.sort(key=lambda b: (b.title or "").casefold())
+        books.sort(key=lambda b: _book_sort_key(b, sort), reverse=True)
+    return [BookRead.from_model(book) for book in books]
 
 
 @router.get("/books/{book_id}", response_model=BookRead, tags=["books"])
@@ -136,6 +188,15 @@ def get_book(book_id: int, db: Annotated[Session, Depends(get_db)]) -> BookRead:
     if book is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found.")
     return BookRead.from_model(book)
+
+
+@router.get("/genres", response_model=list[str], tags=["books"])
+def list_genres(db: Annotated[Session, Depends(get_db)]) -> list[str]:
+    books = db.scalars(select(Book).where(Book.genres_json.is_not(None))).all()
+    values: list[str] = []
+    for book in books:
+        values.extend(book.genres_json or [])
+    return sorted(set(_normalize_genres(values)), key=str.casefold)
 
 
 @router.get("/locations", response_model=list[LocationRead], tags=["locations"])
@@ -688,11 +749,31 @@ def _resolve_borrower(db: Session, identity: BorrowerIdentity) -> Borrower:
     return borrower
 
 
+def _normalize_genres(values: list[str] | None) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for value in values or []:
+        if not isinstance(value, str):
+            continue
+        cleaned = re.sub(r"\s+", " ", value).strip()
+        if not cleaned:
+            continue
+        key = cleaned.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(cleaned[:80])
+        if len(out) >= 20:
+            break
+    return out
+
+
 def _book_from_create(payload: BookCreate) -> Book:
     return Book(
         title=payload.title,
         subtitle=payload.subtitle,
         authors_json=payload.authors,
+        genres_json=_normalize_genres(payload.genres),
         description=payload.description,
         publisher=payload.publisher,
         published_date=payload.published_date,

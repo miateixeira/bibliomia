@@ -93,6 +93,19 @@ function initLibrary(access) {
     }
   }
 
+  async function loadGenres() {
+    if (!genreFilter) return;
+    const result = await Bibliomia.api("v1/genres");
+    if (!result.ok) return;
+    [...genreFilter.querySelectorAll("option")].slice(1).forEach((o) => o.remove());
+    for (const genre of (result.data || [])) {
+      const opt = document.createElement("option");
+      opt.value = genre;
+      opt.textContent = genre;
+      genreFilter.appendChild(opt);
+    }
+  }
+
   function loadOwners() {
     if (!ownerFilter) return;
     const members = (access.household_members && access.household_members.length)
@@ -610,6 +623,7 @@ function initLibrary(access) {
 
   loadOwners();
   loadLocations();
+  loadGenres();
   loadBooks();
   Bibliomia.loadSummary(document.getElementById("summary"));
 }

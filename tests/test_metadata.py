@@ -78,6 +78,79 @@ def test_open_library_handles_description_dict() -> None:
     assert result.book.description == "Described."
 
 
+def test_open_library_extracts_genres_from_books_api() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == OL_ISBN_PATH:
+            return httpx.Response(200, json=OL_JSON)
+        if request.url.path == "/authors/OL123A.json":
+            return httpx.Response(200, json=OL_AUTHOR_JSON)
+        if request.url.path == "/api/books":
+            return httpx.Response(
+                200,
+                json={
+                    f"ISBN:{ISBN}": {
+                        "subjects": [
+                            {"name": "Science fiction"},
+                            {"name": "science fiction"},
+                            {"name": "Speculative fiction"},
+                        ]
+                    }
+                },
+            )
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler))
+
+    assert result is not None
+    assert result.book.genres == ["Science fiction", "Speculative fiction"]
+
+
+def test_open_library_falls_back_to_work_subjects() -> None:
+    json_with_work = dict(OL_JSON)
+    json_with_work["works"] = [{"key": "/works/OL123W"}]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == OL_ISBN_PATH:
+            return httpx.Response(200, json=json_with_work)
+        if request.url.path == "/authors/OL123A.json":
+            return httpx.Response(200, json=OL_AUTHOR_JSON)
+        if request.url.path == "/api/books":
+            return httpx.Response(200, json={f"ISBN:{ISBN}": {"subjects": []}})
+        if request.url.path == "/works/OL123W.json":
+            return httpx.Response(200, json={"subjects": ["Fiction", "Science fiction"]})
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler))
+
+    assert result is not None
+    assert result.book.genres == ["Fiction", "Science fiction"]
+
+
+def test_google_books_extracts_categories_as_genres() -> None:
+    google_json = {
+        "items": [
+            {
+                "volumeInfo": {
+                    "title": "From Google",
+                    "authors": ["G. Author"],
+                    "categories": ["Fiction", "Science Fiction"],
+                }
+            }
+        ]
+    }
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(404),
+                GOOGLE_PATH: httpx.Response(200, json=google_json),
+            }
+        )
+    )
+
+    assert result is not None
+    assert result.book.genres == ["Fiction", "Science Fiction"]
+
+
 def test_open_library_404_falls_back_to_google() -> None:
     result = _resolve(
         _transport(

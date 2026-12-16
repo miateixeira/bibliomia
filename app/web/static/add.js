@@ -188,6 +188,8 @@ function showSaveSection(data) {
   bookSubtitle.value = book.subtitle || "";
   bookPublisher.value = book.publisher || "";
   bookPublished.value = book.published_date || "";
+  const bookGenres = document.getElementById("book-genres");
+  if (bookGenres) bookGenres.value = (book.genres || []).join(", ");
   bookCover.value = book.cover_url || "";
   bookDescription.value = book.description || "";
   setOwnerDefault();
@@ -310,6 +312,10 @@ saveForm.addEventListener("submit", async (event) => {
     .split(",")
     .map((name) => name.trim())
     .filter(Boolean);
+  const genres = (document.getElementById("book-genres")?.value || "")
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
   const payload = {
     isbn,
     location_id: locationId,
@@ -320,6 +326,7 @@ saveForm.addEventListener("submit", async (event) => {
       title: bookTitle.value.trim(),
       subtitle: bookSubtitle.value.trim() || null,
       authors,
+      genres,
       publisher: bookPublisher.value.trim() || null,
       published_date: bookPublished.value.trim() || null,
       cover_url: bookCover.value.trim() || null,

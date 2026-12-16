@@ -7,6 +7,7 @@ class BookBase(BaseModel):
     title: str = Field(min_length=1, max_length=500)
     subtitle: str | None = Field(default=None, max_length=500)
     authors: list[str] = Field(default_factory=list)
+    genres: list[str] = Field(default_factory=list)
     description: str | None = None
     publisher: str | None = Field(default=None, max_length=255)
     published_date: str | None = Field(default=None, max_length=50)
@@ -47,6 +48,7 @@ class BookRead(BookBase):
             title=book.title,
             subtitle=book.subtitle,
             authors=book.authors_json or [],
+            genres=book.genres_json or [],
             description=book.description,
             publisher=book.publisher,
             published_date=book.published_date,

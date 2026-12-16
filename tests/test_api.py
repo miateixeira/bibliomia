@@ -324,6 +324,86 @@ def test_resolve_rejects_invalid_isbn(client: TestClient) -> None:
 
     assert response.status_code == 400
 
+def test_book_genres_saved_and_filterable(client: TestClient) -> None:
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {
+                "title": "The Left Hand of Darkness",
+                "authors": ["Ursula K. Le Guin"],
+                "genres": ["Science fiction", "Speculative fiction"],
+                "metadata_source": "manual",
+            },
+        },
+    )
+
+    books = client.get("/v1/books", params={"genre": "science"}).json()
+    assert len(books) == 1
+    assert books[0]["genres"] == ["Science fiction", "Speculative fiction"]
+
+    genres = client.get("/v1/genres").json()
+    assert "Science fiction" in genres
+    assert "Speculative fiction" in genres
+
+
+def test_book_sort_by_author(client: TestClient) -> None:
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    for isbn, title, author in [
+        ("0-441-47812-3", "The Left Hand of Darkness", "Ursula K. Le Guin"),
+        ("0-553-29335-4", "Foundation", "Isaac Asimov"),
+    ]:
+        client.post(
+            "/v1/copies",
+            json={
+                "isbn": isbn,
+                "location_id": location["id"],
+                "owner_name": "Mia",
+                "book": {"title": title, "authors": [author], "metadata_source": "manual"},
+            },
+        )
+
+    books = client.get("/v1/books", params={"sort": "author"}).json()
+    assert [b["title"] for b in books] == ["Foundation", "The Left Hand of Darkness"]
+
+def test_book_sort_recently_added_and_recent_activity(client: TestClient) -> None:
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    first = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {"title": "First Book", "metadata_source": "manual"},
+        },
+    ).json()
+    client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-553-29335-4",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {"title": "Second Book", "metadata_source": "manual"},
+        },
+    )
+
+    recently_added = client.get("/v1/books", params={"sort": "recently_added"}).json()
+    assert len(recently_added) == 2
+
+    loan = client.post(
+        "/v1/loans",
+        json={
+            "copy_id": first["id"],
+            "borrower": {"display_name": "Alex Reader", "email": "alex@example.com"},
+        },
+    ).json()
+    assert client.get("/v1/books", params={"sort": "recent_activity"}).json()[0]["title"] == "First Book"
+    assert client.post(f"/v1/loans/{loan['id']}/return", json={}).status_code == 200
+    assert client.get("/v1/books", params={"sort": "recent_activity"}).json()[0]["title"] == "First Book"
+
 
 def test_resolve_returns_guidance_for_retail_upc(client: TestClient) -> None:
     response = client.post("/v1/books/resolve", json={"isbn": "07980801295"})

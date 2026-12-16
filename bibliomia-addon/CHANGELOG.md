@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.11
+
+- Add Library sorting: Title, Author, Recently added, and Recent activity.
+- Add genre/subject metadata: stored on books, editable when adding, shown on cards/details, searchable, and filterable in the Library.
+- Pull genres from Google Books categories and Open Library subjects during metadata lookup.
 ## 0.1.10
 
 - Fix missing spacing between copy action buttons (Check out / Move / Remove) in the book detail sheet.

@@ -7,6 +7,25 @@ from app.api.schemas import BookBase
 from app.core.settings import Settings
 
 
+def _normalize_genres(values: list[str] | None) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for value in values or []:
+        if not isinstance(value, str):
+            continue
+        cleaned = " ".join(value.replace("--", " ").split()).strip()
+        if not cleaned:
+            continue
+        key = cleaned.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(cleaned[:80])
+        if len(out) >= 20:
+            break
+    return out
+
+
 @dataclass(frozen=True)
 class MetadataResult:
     source: str
@@ -61,12 +80,14 @@ class MetadataResolver:
         if covers:
             cover_url = f"https://covers.openlibrary.org/b/id/{covers[0]}-L.jpg"
 
+        genres = await self._open_library_genres(isbn_13, data)
         return MetadataResult(
             source="open_library",
             book=BookBase(
                 title=title,
                 subtitle=data.get("subtitle"),
                 authors=authors,
+                genres=genres,
                 description=_description_text(data.get("description")),
                 publisher=_first(data.get("publishers")),
                 published_date=data.get("publish_date"),
@@ -97,6 +118,50 @@ class MetadataResolver:
                         authors.append(name)
         return authors
 
+    async def _open_library_genres(self, isbn_13: str, data: dict[str, Any]) -> list[str]:
+        # 1) Try the books data API for subjects (most direct when present).
+        try:
+            async with httpx.AsyncClient(
+                timeout=self.settings.metadata_timeout_seconds,
+                follow_redirects=True,
+                transport=self.transport,
+            ) as client:
+                response = await client.get(
+                    "https://openlibrary.org/api/books",
+                    params={"bibkeys": f"ISBN:{isbn_13}", "format": "json", "jscmd": "data"},
+                )
+                if not response.is_error:
+                    payload = response.json().get(f"ISBN:{isbn_13}", {})
+                    subjects = [s.get("name") for s in (payload.get("subjects") or []) if isinstance(s, dict)]
+                    normalized = _normalize_genres(subjects)
+                    if normalized:
+                        return normalized
+        except (httpx.HTTPError, ValueError):
+            pass
+
+        # 2) Fall back to work subjects when the edition links to a work.
+        works = data.get("works") or []
+        for work in works[:1]:
+            key = work.get("key") if isinstance(work, dict) else None
+            if not key:
+                continue
+            try:
+                async with httpx.AsyncClient(
+                    timeout=self.settings.metadata_timeout_seconds,
+                    follow_redirects=True,
+                    transport=self.transport,
+                ) as client:
+                    response = await client.get(f"https://openlibrary.org{key}.json")
+                if response.is_error:
+                    continue
+                subjects = response.json().get("subjects") or []
+                normalized = _normalize_genres([s for s in subjects if isinstance(s, str)])
+                if normalized:
+                    return normalized
+            except (httpx.HTTPError, ValueError):
+                continue
+        return []
+
     async def _from_google_books(self, isbn_13: str) -> MetadataResult | None:
         params = {"q": f"isbn:{isbn_13}"}
         if self.settings.google_books_api_key:
@@ -124,12 +189,14 @@ class MetadataResolver:
             return None
 
         image_links = volume.get("imageLinks") or {}
+        categories = volume.get("categories") or []
         return MetadataResult(
             source="google_books",
             book=BookBase(
                 title=title,
                 subtitle=volume.get("subtitle"),
                 authors=volume.get("authors") or [],
+                genres=_normalize_genres(categories),
                 description=volume.get("description"),
                 publisher=volume.get("publisher"),
                 published_date=volume.get("publishedDate"),
