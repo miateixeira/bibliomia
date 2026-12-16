@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.20
+
+- Pull the Docker Buildx/BuildKit image from the GCR mirror so image publishes don’t fail from Docker Hub rate limits.
+- Includes the 0.1.19 photo barcode decoding improvements (Otsu-binarized variants and auto-detected barcode band crops).
 ## 0.1.19
 
 - Improve photo-capture barcode decoding for phones/WebViews without native BarcodeDetector: retry with Otsu-binarized image variants and auto-detected horizontal barcode band crops.
