@@ -16,6 +16,7 @@ def test_index_page_served(app_client: TestClient) -> None:
     assert response.status_code == 200
     assert "Bibliomia" in response.text
     assert "scan" in response.text.lower()
+    assert "Your household library" not in response.text
 
 
 def test_app_js_served(app_client: TestClient) -> None:
@@ -26,11 +27,12 @@ def test_app_js_served(app_client: TestClient) -> None:
 
 
 def test_add_copy_form_present(app_client: TestClient) -> None:
-    response = app_client.get("/")
+    response = app_client.get("/add")
 
     assert response.status_code == 200
     assert "Save copy" in response.text
     assert 'id="save-location"' in response.text
+    assert '<select id="save-owner" required></select>' in response.text
     assert 'id="book-title"' in response.text
 
 
@@ -45,18 +47,21 @@ def test_api_still_routes_under_v1(app_client: TestClient) -> None:
 
 
 def test_checkout_page_served(app_client: TestClient) -> None:
+    # Legacy route now serves the unified library page.
     response = app_client.get("/checkout")
 
     assert response.status_code == 200
-    assert 'id="borrower-name"' in response.text
-    assert 'id="due-input"' in response.text
+    assert 'id="scan-open-button"' in response.text
+    assert 'id="book-sheet"' in response.text
 
 
 def test_return_page_served(app_client: TestClient) -> None:
+    # Legacy route now serves the unified library page.
     response = app_client.get("/return")
 
     assert response.status_code == 200
-    assert "check it back in" in response.text
+    assert 'id="scan-open-button"' in response.text
+    assert 'id="book-sheet"' in response.text
 
 
 def test_browse_page_served(app_client: TestClient) -> None:
@@ -64,14 +69,23 @@ def test_browse_page_served(app_client: TestClient) -> None:
 
     assert response.status_code == 200
     assert 'id="search-input"' in response.text
-    assert 'href="browse"' in response.text
+    assert 'id="filter-location"' in response.text
+    assert 'id="filter-availability"' in response.text
+    assert 'id="filter-owner"' in response.text
+    assert 'id="filter-publisher"' not in response.text
+    assert 'id="filter-year"' not in response.text
+    assert 'id="book-sheet"' in response.text
 
 
-def test_browse_js_served(app_client: TestClient) -> None:
-    response = app_client.get("/static/browse.js")
+def test_library_js_served(app_client: TestClient) -> None:
+    response = app_client.get("/static/library.js")
 
     assert response.status_code == 200
     assert "loadBooks" in response.text
+    assert "openBookDetail" in response.text
+    assert "ownerFilter" in response.text
+    assert "publisherFilter" not in response.text
+    assert "yearFilter" not in response.text
 
 
 def test_locations_page_served(app_client: TestClient) -> None:
@@ -79,16 +93,15 @@ def test_locations_page_served(app_client: TestClient) -> None:
 
     assert response.status_code == 200
     assert 'id="location-form"' in response.text
-    assert 'href="locations"' in response.text
+    assert 'href="./"' in response.text
 
 
 def test_nav_links_present(app_client: TestClient) -> None:
     response = app_client.get("/")
 
     assert response.status_code == 200
-    assert 'href="checkout"' in response.text
-    assert 'href="return"' in response.text
-    assert 'href="browse"' in response.text
+    assert 'id="scan-open-button"' in response.text
+    assert 'href="add"' in response.text
     assert 'href="locations"' in response.text
 
 
@@ -99,20 +112,22 @@ def test_common_js_served(app_client: TestClient) -> None:
     assert "setupScanner" in response.text
     assert "scanFile" in response.text
     assert "capture" in response.text
+    assert "in the library" in response.text
 
 
-def test_checkout_js_served(app_client: TestClient) -> None:
-    response = app_client.get("/static/checkout.js")
-
-    assert response.status_code == 200
-    assert "checkoutCopy" in response.text
-
-
-def test_return_js_served(app_client: TestClient) -> None:
-    response = app_client.get("/static/return.js")
+def test_add_js_served(app_client: TestClient) -> None:
+    response = app_client.get("/static/add.js")
 
     assert response.status_code == 200
-    assert "returnLoan" in response.text
+    assert "resolveBarcode" in response.text
+    assert "populateOwners" in response.text
+
+
+def test_locations_js_served(app_client: TestClient) -> None:
+    response = app_client.get("/static/locations.js")
+
+    assert response.status_code == 200
+    assert "loadLocations" in response.text
 def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
@@ -142,18 +157,18 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         assert client.get("/browse").status_code == 200
         assert client.get("/health").status_code == 200
         assert client.get("/v1/books").status_code == 200
-        assert client.get("/v1/access").json()["role"] == "guest"
-        assert client.get("/v1/access").json()["can_manage_locations"] is False
+        access = client.get("/v1/access").json()
+        assert access["role"] == "guest"
+        assert access["can_manage_locations"] is False
+        assert "Mia" in access["household_members"]
+        assert client.get("/v1/books", params={"owner": "Mia"}).status_code == 200
 
-        # Guest: admin pages redirect to browse
-        root = client.get("/", follow_redirects=False)
-        assert root.status_code == 302
-        assert root.headers["location"].endswith("browse")
+        # Guest: admin pages redirect / locations mgmt hidden
         loc = client.get("/locations", follow_redirects=False)
         assert loc.status_code == 302
 
-        # Guest: admin/mutating endpoints blocked
-        assert client.get("/v1/locations").status_code == 403
+        # Guest: admin/mutating endpoints blocked (but location read allowed for filters)
+        assert client.get("/v1/locations").status_code == 200
         assert client.post("/v1/locations", json={"name": "X", "code": "x"}).status_code == 403
         assert client.post("/v1/copies", json={}).status_code == 403
 

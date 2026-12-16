@@ -18,15 +18,30 @@ class BookCreate(BookBase):
     pass
 
 
+class IdentifierRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    scheme: str
+    value: str
+    normalized_value: str
+    is_primary: bool
+
+
 class BookRead(BookBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     created_at: datetime
     updated_at: datetime
+    identifiers: list[IdentifierRead] = Field(default_factory=list)
 
     @classmethod
     def from_model(cls, book) -> "BookRead":
+        identifiers = []
+        # Avoid lazy-load surprises outside session by using loaded collection when present.
+        if "identifiers" in getattr(book, "__dict__", {}):
+            identifiers = [IdentifierRead.model_validate(i) for i in book.identifiers]
         return cls(
             id=book.id,
             title=book.title,
@@ -39,17 +54,8 @@ class BookRead(BookBase):
             metadata_source=book.metadata_source,
             created_at=book.created_at,
             updated_at=book.updated_at,
+            identifiers=identifiers,
         )
-
-
-class IdentifierRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    scheme: str
-    value: str
-    normalized_value: str
-    is_primary: bool
 
 
 class LocationCreate(BaseModel):
@@ -71,7 +77,7 @@ class CopyCreate(BaseModel):
     isbn: str = Field(min_length=1, max_length=32)
     book: BookCreate
     location_id: int
-    owner_name: str | None = Field(default=None, max_length=255)
+    owner_name: str = Field(min_length=1, max_length=255)
     inventory_code: str | None = Field(default=None, max_length=100)
     notes: str | None = None
 

@@ -10,21 +10,21 @@
 <body>
   <header>
     <div class="header-row">
-      <h1>Bibliomia</h1>
-      <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="true">Light mode</button>
+      <h1><a class="home-link" href="./">Bibliomia</a></h1>
+      <div class="header-actions">
+        <button id="menu-button" class="icon-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="header-menu">☰</button>
+      </div>
     </div>
-    <nav class="tabs" id="main-nav" data-page="locations">
-      <a href="browse" class="tab" data-page="browse">Browse</a>
-      <a href="checkout" class="tab" data-page="checkout">Checkout</a>
-      <a href="return" class="tab" data-page="return">Return</a>
-      <a href="./" class="tab" data-page="add" data-admin-only>Add copy</a>
-      <a href="locations" class="tab" data-page="locations" data-admin-only>Locations</a>
-    </nav>
-    <p class="subtitle">Manage shelves and places where books live.</p>
+    <p class="subtitle">Manage shelves and places where books live. (Admin)</p>
+    <div id="header-menu" class="menu hidden" aria-label="Menu">
+      <a href="./">Library</a>
+      <a href="add" data-requires="can_add_copy">Add book</a>
+      <button id="theme-toggle" class="menu-button" type="button" aria-pressed="true">Light mode</button>
+    </div>
   </header>
 
   <main>
-    <section class="card">
+    <section class="panel">
       <h2>Add location</h2>
       <form id="location-form">
         <label for="location-name">Name</label>
@@ -39,7 +39,7 @@
 
     <div id="status" class="banner hidden" role="status" aria-live="polite"></div>
 
-    <section>
+    <section class="panel">
       <h2>Existing locations</h2>
       <div id="locations-list" aria-live="polite"></div>
     </section>

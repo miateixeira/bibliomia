@@ -73,10 +73,11 @@
     return { ok: true, data: data, error: null };
   }
 
-  function setupScanner(onDecoded) {
-    const scannerDiv = document.getElementById("scanner");
-    const scanButton = document.getElementById("scan-button");
-    const scanHint = document.getElementById("scan-hint");
+  function setupScanner(onDecoded, options) {
+    options = options || {};
+    const scannerDiv = document.getElementById(options.scannerId || "scanner");
+    const scanButton = document.getElementById(options.buttonId || "scan-button");
+    const scanHint = document.getElementById(options.hintId || "scan-hint");
     let scanner = null;
     let scanning = false;
 
@@ -96,7 +97,7 @@
     scanButton.insertAdjacentElement("afterend", fileInput);
 
     const fileScannerHost = document.createElement("div");
-    fileScannerHost.id = "scanner-file-host";
+    fileScannerHost.id = (options.scannerId || "scanner") + "-file-host";
     fileScannerHost.className = "hidden";
     fileScannerHost.style.display = "none";
     scannerDiv.insertAdjacentElement("afterend", fileScannerHost);
@@ -107,7 +108,7 @@
       showStatus("Scanning photo...");
       scanButton.disabled = true;
       try {
-        const fileScanner = new Html5Qrcode("scanner-file-host", { formatsToSupport: FORMATS, verbose: false });
+        const fileScanner = new Html5Qrcode(fileScannerHost.id, { formatsToSupport: FORMATS, verbose: false });
         const decodedText = await fileScanner.scanFile(file, false);
         try { fileScanner.clear(); } catch (err) { /* best effort */ }
         hideStatus();
@@ -129,8 +130,7 @@
     async function startLive() {
       if (scanning) return;
       scannerDiv.classList.remove("hidden");
-      scanHint.classList.remove("hidden");
-      scanHint.textContent = "Point the barcode inside the frame.";
+      if (scanHint) { scanHint.classList.remove("hidden"); scanHint.textContent = "Point the barcode inside the frame."; }
       scanButton.textContent = "Stop scanning";
       try {
         await scanner.start(
@@ -149,7 +149,7 @@
         scanning = true;
       } catch (err) {
         scannerDiv.classList.add("hidden");
-        scanHint.classList.add("hidden");
+        if (scanHint) scanHint.classList.add("hidden");
         scanButton.textContent = "Scan barcode";
         showError("Could not start the camera: " + err);
       }
@@ -163,13 +163,13 @@
         // best effort
       }
       scannerDiv.classList.add("hidden");
-      scanHint.classList.add("hidden");
+      if (scanHint) scanHint.classList.add("hidden");
       scanButton.textContent = "Scan barcode";
       scanning = false;
     }
 
     if (canLiveScan) {
-      scanner = new Html5Qrcode("scanner");
+      scanner = new Html5Qrcode(scannerDiv.id || "scanner");
       scanButton.textContent = "Scan barcode";
       scanButton.addEventListener("click", () => {
         if (scanning) {
@@ -194,13 +194,8 @@
     const result = await api("v1/summary");
     if (!result.ok || !result.data) return;
     const summary = result.data;
-    const overdue = summary.overdue_loans || 0;
-    const parts = [
-      (summary.available_copies || 0) + " available",
-      (summary.checked_out_copies || 0) + " checked out",
-      overdue ? overdue + " overdue" : null,
-    ].filter(Boolean);
-    element.textContent = parts.join(" · ");
+    const total = summary.copies || 0;
+    element.textContent = total + (total === 1 ? " book" : " books") + " in the library";
   }
 
   async function loadAccess() {
@@ -228,6 +223,12 @@
         if (!allowed) el.tabIndex = -1;
       });
     }
+    // Generic data-access attributes
+    document.querySelectorAll("[data-requires]").forEach((el) => {
+      const key = el.dataset.requires;
+      const allowed = !!access[key];
+      el.classList.toggle("hidden", !allowed);
+    });
     document.body.dataset.role = access.role || "guest";
     return access;
   }
@@ -238,6 +239,37 @@
     const access = await loadAccess();
     applyAccess(access);
     return access;
+  }
+
+  function openSheet(id) {
+    const sheet = document.getElementById(id);
+    if (!sheet) return;
+    sheet.classList.remove("hidden");
+    sheet.setAttribute("aria-hidden", "false");
+    document.body.classList.add("sheet-open");
+  }
+
+  function closeSheet(id) {
+    const sheet = document.getElementById(id);
+    if (!sheet) return;
+    sheet.classList.add("hidden");
+    sheet.setAttribute("aria-hidden", "true");
+    if (!document.querySelector(".sheet:not(.hidden)")) {
+      document.body.classList.remove("sheet-open");
+    }
+  }
+
+  function wireSheet(id) {
+    const sheet = document.getElementById(id);
+    if (!sheet) return;
+    sheet.querySelectorAll("[data-close-sheet]").forEach((btn) => {
+      btn.addEventListener("click", () => closeSheet(id));
+    });
+    const backdrop = sheet.querySelector(".sheet-backdrop");
+    if (backdrop) backdrop.addEventListener("click", () => closeSheet(id));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !sheet.classList.contains("hidden")) closeSheet(id);
+    });
   }
 
   global.Bibliomia = {
@@ -251,5 +283,8 @@
     loadAccess: loadAccess,
     applyAccess: applyAccess,
     initAccess: initAccess,
+    openSheet: openSheet,
+    closeSheet: closeSheet,
+    wireSheet: wireSheet,
   };
 })(window);

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add book — Bibliomia</title>
+  <script src="static/theme.js"></script>
+  <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+  <header>
+    <div class="header-row">
+      <h1><a class="home-link" href="./">Bibliomia</a></h1>
+      <div class="header-actions">
+        <button id="menu-button" class="icon-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="header-menu">☰</button>
+      </div>
+    </div>
+    <p class="subtitle">Add a book to the library.</p>
+    <div id="header-menu" class="menu hidden" aria-label="Menu">
+      <a href="./">Library</a>
+      <a href="locations" data-requires="can_manage_locations">Manage locations</a>
+      <button id="theme-toggle" class="menu-button" type="button" aria-pressed="true">Light mode</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="scan-section" class="panel" aria-label="Scan or enter a barcode">
+      <button id="scan-button" type="button">Scan barcode</button>
+      <div id="scanner" class="hidden"></div>
+      <p id="scan-hint" class="hidden">Point the barcode inside the frame.</p>
+
+      <form id="manual-form">
+        <label for="manual-input">Or type a barcode / ISBN</label>
+        <div class="row">
+          <input id="manual-input" name="isbn" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 9780394743127" required>
+          <button type="submit">Look up</button>
+        </div>
+      </form>
+    </section>
+
+    <div id="status" class="banner hidden" role="status" aria-live="polite"></div>
+    <section id="result" class="hidden" aria-live="polite"></section>
+
+    <section id="save-section" class="hidden">
+      <form id="save-form" class="panel">
+        <input type="hidden" id="save-isbn">
+        <div id="existing-copies"></div>
+        <h3>Add copy</h3>
+        <label for="save-location">Location</label>
+        <select id="save-location" required></select>
+        <p id="location-note" class="location-note"></p>
+        <label for="save-owner">Owner</label>
+        <select id="save-owner" required></select>
+        <label for="save-inventory">Inventory code</label>
+        <input id="save-inventory" type="text" placeholder="Optional">
+        <label for="save-notes">Notes</label>
+        <input id="save-notes" type="text" placeholder="Optional">
+        <fieldset>
+          <legend>Book details</legend>
+          <label for="book-title">Title</label>
+          <input id="book-title" type="text" required>
+          <label for="book-authors">Authors (comma-separated)</label>
+          <input id="book-authors" type="text">
+          <label for="book-subtitle">Subtitle</label>
+          <input id="book-subtitle" type="text">
+          <label for="book-publisher">Publisher</label>
+          <input id="book-publisher" type="text">
+          <label for="book-published">Published</label>
+          <input id="book-published" type="text">
+          <label for="book-cover">Cover URL</label>
+          <input id="book-cover" type="url">
+          <label for="book-description">Description</label>
+          <textarea id="book-description" rows="4"></textarea>
+        </fieldset>
+        <button id="save-submit" type="submit">Save copy</button>
+      </form>
+    </section>
+  </main>
+
+  <script src="static/vendor/html5-qrcode.min.js"></script>
+  <script src="static/common.js"></script>
+  <script src="static/add.js"></script>
+</body>
+</html>

@@ -11,84 +11,107 @@
   <header>
     <div class="header-row">
       <h1>Bibliomia</h1>
-      <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="true">Light mode</button>
+      <div class="header-actions">
+        <button id="scan-open-button" class="primary" type="button">Scan book</button>
+        <button id="menu-button" class="icon-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="header-menu">☰</button>
+      </div>
     </div>
-    <nav class="tabs" id="main-nav" data-page="add">
-      <a href="browse" class="tab" data-page="browse">Browse</a>
-      <a href="checkout" class="tab" data-page="checkout">Checkout</a>
-      <a href="return" class="tab" data-page="return">Return</a>
-      <a href="./" class="tab" data-page="add" data-admin-only>Add copy</a>
-      <a href="locations" class="tab" data-page="locations" data-admin-only>Locations</a>
-    </nav>
-    <p class="subtitle">Scan a book barcode to look it up.</p>
+    <p id="summary" class="summary"></p>
+    <div id="header-menu" class="menu hidden" aria-label="Menu">
+      <a href="add" data-requires="can_add_copy">Add book</a>
+      <a href="locations" data-requires="can_manage_locations">Manage locations</a>
+      <button id="theme-toggle" class="menu-button" type="button" aria-pressed="true">Light mode</button>
+    </div>
   </header>
 
   <main>
-    <section id="scan-section" aria-label="Scan or enter a barcode">
-      <button id="scan-button" type="button">Start camera scan</button>
-      <div id="scanner" class="hidden"></div>
-      <p id="scan-hint" class="hidden">Point the barcode inside the frame.</p>
-
-      <form id="manual-form">
-        <label for="manual-input">Or type a barcode / ISBN</label>
+    <section class="panel">
+      <form id="search-form">
+        <label for="search-input">Search</label>
         <div class="row">
-          <input
-            id="manual-input"
-            name="isbn"
-            type="text"
-            inputmode="text"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="e.g. 9780394743127"
-            required
-          >
-          <button type="submit">Look up</button>
+          <input id="search-input" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="Title, author, ISBN, publisher">
+          <button type="submit">Search</button>
         </div>
       </form>
+      <details id="filters" class="filters">
+        <summary>Filters</summary>
+        <div class="filters-grid">
+          <div>
+            <label for="filter-location">Location</label>
+            <select id="filter-location">
+              <option value="">Any location</option>
+            </select>
+          </div>
+          <div>
+            <label for="filter-availability">Availability</label>
+            <select id="filter-availability">
+              <option value="">Any</option>
+              <option value="available">Available</option>
+              <option value="checked_out">Checked out</option>
+            </select>
+          </div>
+          <div>
+            <label for="filter-owner">Owner</label>
+            <select id="filter-owner">
+              <option value="">Any owner</option>
+            </select>
+          </div>
+        </div>
+        <div class="filter-actions">
+          <button id="clear-filters" type="button" class="secondary">Clear filters</button>
+        </div>
+      </details>
     </section>
 
     <div id="status" class="banner hidden" role="status" aria-live="polite"></div>
 
-    <section id="result" class="hidden" aria-live="polite"></section>
-
-    <section id="save-section" class="hidden">
-      <form id="save-form">
-        <input type="hidden" id="save-isbn">
-        <div id="existing-copies"></div>
-        <h3>Add copy</h3>
-        <label for="save-location">Location</label>
-        <select id="save-location" required></select>
-        <p id="location-note" class="location-note"></p>
-        <label for="save-owner">Owner name</label>
-        <input id="save-owner" type="text" placeholder="Optional — defaults to your configured owner">
-        <label for="save-inventory">Inventory code</label>
-        <input id="save-inventory" type="text" placeholder="Optional">
-        <label for="save-notes">Notes</label>
-        <input id="save-notes" type="text" placeholder="Optional">
-        <fieldset>
-          <legend>Book details</legend>
-          <label for="book-title">Title</label>
-          <input id="book-title" type="text" required>
-          <label for="book-authors">Authors (comma-separated)</label>
-          <input id="book-authors" type="text">
-          <label for="book-subtitle">Subtitle</label>
-          <input id="book-subtitle" type="text">
-          <label for="book-publisher">Publisher</label>
-          <input id="book-publisher" type="text">
-          <label for="book-published">Published</label>
-          <input id="book-published" type="text">
-          <label for="book-cover">Cover URL</label>
-          <input id="book-cover" type="url">
-          <label for="book-description">Description</label>
-          <textarea id="book-description" rows="4"></textarea>
-        </fieldset>
-        <button id="save-submit" type="submit">Save copy</button>
-      </form>
+    <section>
+      <div id="books-list" class="book-grid" aria-live="polite"></div>
     </section>
   </main>
 
+  <!-- Scan sheet -->
+  <div id="scan-sheet" class="sheet hidden" aria-hidden="true">
+    <div class="sheet-backdrop"></div>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Scan book">
+      <div class="sheet-header">
+        <h2>Scan or enter a book</h2>
+        <button type="button" class="icon-button" data-close-sheet aria-label="Close">✕</button>
+      </div>
+      <div class="sheet-body">
+        <p class="meta">Scan a barcode or enter an ISBN to look up a book, check it out, or return it.</p>
+        <button id="scan-button" type="button">Scan barcode</button>
+        <div id="scanner" class="hidden"></div>
+        <p id="scan-hint" class="hidden">Point the barcode inside the frame.</p>
+
+        <form id="manual-form">
+          <label for="manual-input">Or type a barcode / ISBN</label>
+          <div class="row">
+            <input id="manual-input" name="isbn" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 9780394743127" required>
+            <button type="submit">Look up</button>
+          </div>
+        </form>
+        <div id="scan-result" class="hidden" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Book detail sheet -->
+  <div id="book-sheet" class="sheet hidden" aria-hidden="true">
+    <div class="sheet-backdrop"></div>
+    <div class="sheet-panel sheet-panel-wide" role="dialog" aria-modal="true" aria-label="Book details">
+      <div class="sheet-header">
+        <h2 id="book-sheet-title">Book</h2>
+        <button type="button" class="icon-button" data-close-sheet aria-label="Close">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div id="book-detail" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
   <script src="static/vendor/html5-qrcode.min.js"></script>
   <script src="static/common.js"></script>
-  <script src="static/app.js"></script>
+  <script src="static/library.js"></script>
 </body>
 </html>

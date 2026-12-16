@@ -33,7 +33,11 @@ def client(engine, db_session_factory) -> Generator[TestClient]:
             yield session
 
     def override_settings() -> Settings:
-        return Settings(database_url=engine.url.render_as_string(hide_password=False), default_owner_name="Mia")
+        return Settings(
+            database_url=engine.url.render_as_string(hide_password=False),
+            default_owner_name="Mia",
+            household_members=["Mia", "Alex"],
+        )
 
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[get_settings] = override_settings
@@ -63,7 +67,7 @@ def test_create_and_list_location(client: TestClient) -> None:
     assert [item["code"] for item in list_response.json()] == ["test-location"]
 
 
-def test_create_copy_defaults_owner_to_mia(client: TestClient) -> None:
+def test_create_copy_with_owner(client: TestClient) -> None:
     location = client.post(
         "/v1/locations",
         json={"name": "Test Location", "code": "test-location"},
@@ -74,6 +78,7 @@ def test_create_copy_defaults_owner_to_mia(client: TestClient) -> None:
         json={
             "isbn": "0-441-47812-3",
             "location_id": location["id"],
+            "owner_name": "Mia",
             "book": {
                 "title": "The Left Hand of Darkness",
                 "authors": ["Ursula K. Le Guin"],
@@ -88,6 +93,78 @@ def test_create_copy_defaults_owner_to_mia(client: TestClient) -> None:
     assert data["status"] == "available"
     assert data["book"]["title"] == "The Left Hand of Darkness"
     assert data["location"]["code"] == "test-location"
+
+
+def test_create_copy_requires_owner(client: TestClient) -> None:
+    location = client.post(
+        "/v1/locations",
+        json={"name": "Test Location", "code": "test-location"},
+    ).json()
+
+    response = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_copy_rejects_owner_outside_household(client: TestClient) -> None:
+    location = client.post(
+        "/v1/locations",
+        json={"name": "Test Location", "code": "test-location"},
+    ).json()
+
+    response = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "Someone Else",
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    )
+
+    assert response.status_code == 400
+    assert "household members" in response.json()["detail"]
+
+
+def test_list_books_filters_by_owner_location_and_availability(client: TestClient) -> None:
+    location = client.post(
+        "/v1/locations",
+        json={"name": "Test Location", "code": "test-location"},
+    ).json()
+    client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-394-74312-1",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {"title": "Mia's Book", "metadata_source": "manual"},
+        },
+    )
+    client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "Alex",
+            "book": {"title": "Alex's Book", "metadata_source": "manual"},
+        },
+    )
+
+    by_owner = client.get("/v1/books", params={"owner": "Alex"})
+    assert by_owner.status_code == 200
+    assert [book["title"] for book in by_owner.json()] == ["Alex's Book"]
+
+    by_location = client.get(
+        "/v1/books", params={"location_id": location["id"], "available": "true"}
+    )
+    assert [book["title"] for book in by_location.json()] == ["Alex's Book", "Mia's Book"]
 
 
 def test_resolve_rejects_invalid_isbn(client: TestClient) -> None:
@@ -119,6 +196,7 @@ def test_resolve_returns_candidates_for_isbn10(client: TestClient) -> None:
         json={
             "isbn": "0-394-74312-1",
             "location_id": location["id"],
+            "owner_name": "Mia",
             "book": {"title": "Test Book", "metadata_source": "manual"},
         },
     )
@@ -144,6 +222,7 @@ def test_list_copies_filters_by_isbn(client: TestClient) -> None:
         json={
             "isbn": "0-394-74312-1",
             "location_id": location["id"],
+            "owner_name": "Mia",
             "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
         },
     )
@@ -172,6 +251,7 @@ def _create_copy(client: TestClient, isbn: str = "0-394-74312-1") -> dict:
         json={
             "isbn": isbn,
             "location_id": location["id"],
+            "owner_name": "Mia",
             "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
         },
     ).json()
@@ -188,6 +268,7 @@ def test_list_copies_filters_by_book_id(client: TestClient) -> None:
         json={
             "isbn": "0-394-74312-1",
             "location_id": location["id"],
+            "owner_name": "Mia",
             "book": {"title": "Book A", "metadata_source": "manual"},
         },
     ).json()
@@ -196,6 +277,7 @@ def test_list_copies_filters_by_book_id(client: TestClient) -> None:
         json={
             "isbn": "0-441-47812-3",
             "location_id": location["id"],
+            "owner_name": "Mia",
             "book": {"title": "Book B", "metadata_source": "manual"},
         },
     ).json()
@@ -220,6 +302,7 @@ def test_list_books_searches_subtitle(client: TestClient) -> None:
         json={
             "isbn": "0-394-74312-1",
             "location_id": location["id"],
+            "owner_name": "Mia",
             "book": {"title": "A Day", "subtitle": "Winter's Tale", "metadata_source": "manual"},
         },
     )

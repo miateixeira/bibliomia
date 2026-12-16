@@ -98,17 +98,39 @@ async def resolve_book(
 def list_books(
     db: Annotated[Session, Depends(get_db)],
     q: str | None = Query(default=None),
+    location_id: int | None = Query(default=None),
+    owner: str | None = Query(default=None),
+    available: bool | None = Query(default=None),
 ) -> list[BookRead]:
-    statement = select(Book).order_by(Book.title)
+    statement = select(Book).options(joinedload(Book.identifiers)).order_by(Book.title)
     if q:
-        pattern = f"%{q}%"
-        statement = statement.where(or_(Book.title.ilike(pattern), Book.subtitle.ilike(pattern)))
-    return [BookRead.from_model(book) for book in db.scalars(statement).all()]
+        pattern = f"%{q.strip()}%"
+        statement = statement.outerjoin(BookIdentifier, BookIdentifier.book_id == Book.id).where(
+            or_(
+                Book.title.ilike(pattern),
+                Book.subtitle.ilike(pattern),
+                Book.publisher.ilike(pattern),
+                BookIdentifier.normalized_value.ilike(pattern),
+                BookIdentifier.value.ilike(pattern),
+            )
+        )
+    if location_id is not None or available is not None or owner:
+        statement = statement.join(Copy, Copy.book_id == Book.id)
+        if location_id is not None:
+            statement = statement.where(Copy.location_id == location_id)
+        if owner:
+            statement = statement.where(Copy.owner_name == owner.strip())
+        if available is True:
+            statement = statement.where(Copy.status == "available")
+        elif available is False:
+            statement = statement.where(Copy.status != "available")
+    statement = statement.distinct()
+    return [BookRead.from_model(book) for book in db.scalars(statement).unique().all()]
 
 
 @router.get("/books/{book_id}", response_model=BookRead, tags=["books"])
 def get_book(book_id: int, db: Annotated[Session, Depends(get_db)]) -> BookRead:
-    book = db.get(Book, book_id)
+    book = db.scalar(select(Book).options(joinedload(Book.identifiers)).where(Book.id == book_id))
     if book is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found.")
     return BookRead.from_model(book)
@@ -254,10 +276,22 @@ def create_copy(
     else:
         book = identifier.book
 
+    owner_name = payload.owner_name.strip()
+    if not owner_name:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Owner is required.",
+        )
+    allowed = [m.strip() for m in settings.household_members if m and m.strip()]
+    if allowed and owner_name not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Owner must be one of the configured household members.",
+        )
     copy = Copy(
         book=book,
         location=location,
-        owner_name=payload.owner_name or settings.default_owner_name,
+        owner_name=owner_name,
         inventory_code=payload.inventory_code,
         notes=payload.notes,
         status="available",

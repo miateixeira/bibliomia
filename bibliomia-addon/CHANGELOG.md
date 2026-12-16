@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6
+
+- Replace the available/checked-out header counts with the total number of books in the library.
+- Simplify Library filters to location, availability, and owner; remove publisher/year filters.
+- Remove the "Your household library" header text and add spacing between search and book cards.
+- Add a required owner dropdown populated from configured `household_members` when adding a book; owner is also a Library filter.
 ## 0.1.5
 
 - Capability-based access split: guests can browse/checkout/return; add-copy and location management are admin (HA ingress) only.

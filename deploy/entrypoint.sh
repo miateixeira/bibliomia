@@ -4,6 +4,7 @@ set -e
 # When running as a Home Assistant add-on, options are provided in /data/options.json.
 if [ -f /data/options.json ]; then
   export BIBLIOMIA_DEFAULT_OWNER_NAME="${BIBLIOMIA_DEFAULT_OWNER_NAME:-$(python -c 'import json; print(json.load(open("/data/options.json")).get("default_owner_name","Mia"))')}"
+  export BIBLIOMIA_HOUSEHOLD_MEMBERS="${BIBLIOMIA_HOUSEHOLD_MEMBERS:-$(python -c 'import json; print(json.dumps(json.load(open("/data/options.json")).get("household_members", ["Mia"])))')}"
   export BIBLIOMIA_GOOGLE_BOOKS_API_KEY="${BIBLIOMIA_GOOGLE_BOOKS_API_KEY:-$(python -c 'import json; v=json.load(open("/data/options.json")).get("google_books_api_key",""); print(v or "")')}"
   export BIBLIOMIA_METADATA_TIMEOUT_SECONDS="${BIBLIOMIA_METADATA_TIMEOUT_SECONDS:-$(python -c 'import json; print(json.load(open("/data/options.json")).get("metadata_timeout_seconds",5))')}"
   export BIBLIOMIA_GUEST_ACCESS="${BIBLIOMIA_GUEST_ACCESS:-$(python -c 'import json; print(json.load(open("/data/options.json")).get("guest_access","checkout_only"))')}"

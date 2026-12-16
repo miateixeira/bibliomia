@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,6 +9,7 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./bibliomia.db"
     default_owner_name: str = "Mia"
+    household_members: list[str] = Field(default_factory=lambda: ["Mia"])
     google_books_api_key: str | None = None
     metadata_timeout_seconds: float = 5.0
     # When running behind HA ingress, FastAPI can be given a root path.

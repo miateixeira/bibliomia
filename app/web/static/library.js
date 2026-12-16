@@ -1,0 +1,475 @@
+Bibliomia.initAccess().then((access) => {
+  initLibrary(access);
+});
+
+function initLibrary(access) {
+  const searchForm = document.getElementById("search-form");
+  const searchInput = document.getElementById("search-input");
+  const booksList = document.getElementById("books-list");
+  const locationFilter = document.getElementById("filter-location");
+  const availabilityFilter = document.getElementById("filter-availability");
+  const ownerFilter = document.getElementById("filter-owner");
+  const clearFilters = document.getElementById("clear-filters");
+  const menuButton = document.getElementById("menu-button");
+  const headerMenu = document.getElementById("header-menu");
+  const scanOpenButton = document.getElementById("scan-open-button");
+  const manualForm = document.getElementById("manual-form");
+  const manualInput = document.getElementById("manual-input");
+  const scanResult = document.getElementById("scan-result");
+  const bookDetail = document.getElementById("book-detail");
+  const bookSheetTitle = document.getElementById("book-sheet-title");
+
+  Bibliomia.wireSheet("scan-sheet");
+  Bibliomia.wireSheet("book-sheet");
+
+  menuButton.addEventListener("click", () => {
+    const open = headerMenu.classList.toggle("hidden");
+    menuButton.setAttribute("aria-expanded", open ? "false" : "true");
+  });
+  document.addEventListener("click", (e) => {
+    if (!headerMenu.contains(e.target) && e.target !== menuButton) {
+      headerMenu.classList.add("hidden");
+      menuButton.setAttribute("aria-expanded", "false");
+    }
+  });
+
+  scanOpenButton.addEventListener("click", () => {
+    Bibliomia.hideStatus();
+    scanResult.classList.add("hidden");
+    scanResult.replaceChildren();
+    manualInput.value = "";
+    Bibliomia.openSheet("scan-sheet");
+  });
+
+  const { stop: stopScan } = Bibliomia.setupScanner((text) => {
+    processScan(text);
+  });
+
+  manualForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const value = manualInput.value.trim();
+    if (!value) return;
+    processScan(value);
+  });
+
+  let searchTimer = null;
+  searchForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    clearTimeout(searchTimer);
+    loadBooks();
+  });
+  searchInput.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadBooks, 250);
+  });
+  [locationFilter, availabilityFilter, ownerFilter].forEach((el) => el.addEventListener("change", loadBooks));
+  clearFilters.addEventListener("click", () => {
+    locationFilter.value = "";
+    availabilityFilter.value = "";
+    ownerFilter.value = "";
+    loadBooks();
+  });
+
+  async function loadLocations() {
+    const result = await Bibliomia.api("v1/locations");
+    if (!result.ok) return;
+    for (const loc of (result.data || [])) {
+      const opt = document.createElement("option");
+      opt.value = String(loc.id);
+      opt.textContent = loc.name;
+      locationFilter.appendChild(opt);
+    }
+  }
+
+  function loadOwners() {
+    const members = (access.household_members && access.household_members.length)
+      ? access.household_members
+      : (access.default_owner_name ? [access.default_owner_name] : []);
+    for (const name of members) {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      ownerFilter.appendChild(opt);
+    }
+  }
+
+  async function loadBooks() {
+    const params = new URLSearchParams();
+    const q = searchInput.value.trim();
+    if (q) params.set("q", q);
+    if (locationFilter.value) params.set("location_id", locationFilter.value);
+    if (ownerFilter.value) params.set("owner", ownerFilter.value);
+    if (availabilityFilter.value === "available") params.set("available", "true");
+    if (availabilityFilter.value === "checked_out") params.set("available", "false");
+    const qs = params.toString();
+    const result = await Bibliomia.api("v1/books" + (qs ? "?" + qs : ""));
+    if (!result.ok) {
+      Bibliomia.showError(result.error);
+      return;
+    }
+    renderBooks(result.data || []);
+  }
+
+  function renderBooks(books) {
+    booksList.replaceChildren();
+    if (!books.length) {
+      const card = document.createElement("div");
+      card.className = "card";
+      const p = document.createElement("p");
+      p.className = "meta";
+      p.textContent = "No books found. Try a different search or filter.";
+      card.appendChild(p);
+      if (access.can_add_copy) {
+        const a = document.createElement("a");
+        a.href = "add";
+        a.textContent = "Add a book";
+        a.style.display = "inline-block";
+        a.style.marginTop = "0.5rem";
+        card.appendChild(a);
+      }
+      booksList.appendChild(card);
+      return;
+    }
+    for (const book of books) {
+      booksList.appendChild(bookCard(book));
+    }
+  }
+
+  function bookCard(book) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "book-card";
+    if (book.cover_url) {
+      const img = document.createElement("img");
+      img.className = "book-cover";
+      img.alt = "";
+      img.loading = "lazy";
+      img.src = book.cover_url;
+      img.addEventListener("error", () => img.remove());
+      card.appendChild(img);
+    }
+    const title = document.createElement("p");
+    title.className = "book-card-title";
+    title.textContent = book.title;
+    card.appendChild(title);
+    const meta = document.createElement("p");
+    meta.className = "book-card-authors";
+    const parts = [];
+    if (book.authors && book.authors.length) parts.push(book.authors.join(", "));
+    if (book.publisher) parts.push(book.publisher);
+    if (book.published_date) parts.push(book.published_date);
+    meta.textContent = parts.join(" · ");
+    card.appendChild(meta);
+    card.addEventListener("click", () => openBookDetail(book.id));
+    return card;
+  }
+
+  async function openBookDetail(bookId, options) {
+    options = options || {};
+    bookDetail.replaceChildren();
+    bookSheetTitle.textContent = "Book";
+    Bibliomia.openSheet("book-sheet");
+
+    const [bookRes, copiesRes] = await Promise.all([
+      Bibliomia.api("v1/books/" + bookId),
+      Bibliomia.api("v1/copies?book_id=" + bookId),
+    ]);
+    if (!bookRes.ok) { Bibliomia.showError(bookRes.error); return; }
+    const book = bookRes.data;
+    const copies = copiesRes.ok ? (copiesRes.data || []) : [];
+    bookSheetTitle.textContent = book.title;
+
+    // header/meta
+    const top = document.createElement("div");
+    top.className = "book-detail-top";
+    if (book.cover_url) {
+      const img = document.createElement("img");
+      img.className = "cover";
+      img.alt = "Book cover";
+      img.src = book.cover_url;
+      img.addEventListener("error", () => img.remove());
+      top.appendChild(img);
+    }
+    const meta = document.createElement("div");
+    meta.className = "book-detail-meta";
+    const title = document.createElement("h3");
+    title.className = "detail-title";
+    title.textContent = book.title;
+    meta.appendChild(title);
+    if (book.subtitle) { const p = document.createElement("p"); p.className = "meta"; p.textContent = book.subtitle; meta.appendChild(p); }
+    if (book.authors && book.authors.length) { const p = document.createElement("p"); p.className = "authors"; p.textContent = book.authors.join(", "); meta.appendChild(p); }
+    addField(meta, "Publisher", book.publisher);
+    addField(meta, "Published", book.published_date);
+    const isbn = (book.identifiers || []).find((i) => i.scheme === "isbn_13") || (book.identifiers || [])[0];
+    if (isbn) addField(meta, "ISBN", isbn.normalized_value || isbn.value);
+    if (book.description) { const p = document.createElement("p"); p.className = "description"; p.textContent = book.description; meta.appendChild(p); }
+    top.appendChild(meta);
+    bookDetail.appendChild(top);
+
+    // copies
+    const h = document.createElement("h3");
+    h.className = "section-title";
+    h.textContent = "Copies";
+    bookDetail.appendChild(h);
+
+    if (!copies.length) {
+      const p = document.createElement("p");
+      p.className = "meta";
+      p.textContent = "No copies in the library yet.";
+      bookDetail.appendChild(p);
+    }
+
+    for (const copy of copies) {
+      bookDetail.appendChild(copyRow(copy, book, options));
+    }
+
+    if (access.can_add_copy) {
+      const a = document.createElement("a");
+      a.href = "add?isbn=" + encodeURIComponent((isbn && (isbn.normalized_value || isbn.value)) || "");
+      a.className = "inline-link";
+      a.textContent = "Add another copy";
+      bookDetail.appendChild(a);
+    }
+  }
+
+  function addField(container, label, value) {
+    if (!value) return;
+    const p = document.createElement("p");
+    p.className = "field";
+    const strong = document.createElement("strong");
+    strong.textContent = label + ": ";
+    p.appendChild(strong);
+    p.appendChild(document.createTextNode(value));
+    container.appendChild(p);
+  }
+
+  function copyRow(copy, book, options) {
+    const row = document.createElement("div");
+    row.className = "copy-row copy-row-detail";
+    const info = document.createElement("div");
+    info.className = "copy-info";
+    const loc = document.createElement("p");
+    loc.textContent = (copy.location ? copy.location.name : "No location") + (copy.inventory_code ? " · " + copy.inventory_code : "");
+    info.appendChild(loc);
+    const status = document.createElement("p");
+    status.className = "copy-status";
+    status.textContent = "Status: " + copy.status;
+    info.appendChild(status);
+    row.appendChild(info);
+
+    const actions = document.createElement("div");
+    actions.className = "copy-actions";
+    row.appendChild(actions);
+
+    const actionArea = document.createElement("div");
+    actionArea.className = "copy-action-area hidden";
+
+    if (copy.status === "available") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "Check out";
+      btn.addEventListener("click", () => {
+        actionArea.classList.remove("hidden");
+        renderCheckoutForm(actionArea, copy, book);
+      });
+      actions.appendChild(btn);
+      if (options.highlightCopyId === copy.id && options.action === "checkout") {
+        actionArea.classList.remove("hidden");
+        renderCheckoutForm(actionArea, copy, book);
+      }
+    } else if (copy.status === "checked_out") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "Return";
+      btn.addEventListener("click", () => doReturn(copy, book, actionArea));
+      actions.appendChild(btn);
+      if (options.highlightCopyId === copy.id && options.action === "return") {
+        // auto-focus return action
+        setTimeout(() => doReturn(copy, book, actionArea), 0);
+      }
+    } else {
+      const p = document.createElement("p");
+      p.className = "meta";
+      p.textContent = "Not available for checkout.";
+      actions.appendChild(p);
+    }
+
+    const wrap = document.createElement("div");
+    wrap.className = "copy-wrap";
+    wrap.appendChild(row);
+    wrap.appendChild(actionArea);
+    return wrap;
+  }
+
+  function renderCheckoutForm(container, copy, book) {
+    container.replaceChildren();
+    const form = document.createElement("div");
+    form.className = "checkout-form";
+    const title = document.createElement("p");
+    title.className = "field";
+    title.innerHTML = "<strong>Check out this copy</strong>";
+    form.appendChild(title);
+
+    const nameLabel = document.createElement("label"); nameLabel.textContent = "Borrower name"; nameLabel.className = "form-label";
+    const nameInput = document.createElement("input"); nameInput.type = "text"; nameInput.placeholder = "Full name";
+    form.appendChild(nameLabel); form.appendChild(nameInput);
+
+    const contactRow = document.createElement("div"); contactRow.className = "row";
+    const phone = document.createElement("input"); phone.type = "tel"; phone.placeholder = "Phone";
+    const email = document.createElement("input"); email.type = "email"; email.placeholder = "Email";
+    contactRow.appendChild(phone); contactRow.appendChild(email);
+    form.appendChild(contactRow);
+
+    const dueLabel = document.createElement("label"); dueLabel.textContent = "Due date (optional)"; dueLabel.className = "form-label";
+    const due = document.createElement("input"); due.type = "date";
+    form.appendChild(dueLabel); form.appendChild(due);
+
+    const hint = document.createElement("p"); hint.className = "hint"; hint.textContent = "New borrowers need a phone or email.";
+    form.appendChild(hint);
+
+    const buttons = document.createElement("div"); buttons.className = "row"; buttons.style.marginTop = "0.75rem";
+    const submit = document.createElement("button"); submit.type = "button"; submit.textContent = "Confirm checkout";
+    const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "secondary"; cancel.textContent = "Cancel";
+    buttons.appendChild(submit); buttons.appendChild(cancel);
+    form.appendChild(buttons);
+
+    cancel.addEventListener("click", () => { container.classList.add("hidden"); container.replaceChildren(); });
+    submit.addEventListener("click", async () => {
+      const displayName = nameInput.value.trim();
+      if (!displayName) { Bibliomia.showError("Enter the borrower's name."); return; }
+      const result = await Bibliomia.api("v1/loans", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          copy_id: copy.id,
+          borrower: { display_name: displayName, phone: phone.value.trim() || null, email: email.value.trim() || null },
+          due_at: due.value || null,
+        }),
+      });
+      if (!result.ok) { Bibliomia.showError(result.error); return; }
+      Bibliomia.showStatus("Checked out to " + (result.data.borrower ? result.data.borrower.display_name : displayName) + ".");
+      Bibliomia.closeSheet("book-sheet");
+      Bibliomia.loadSummary(document.getElementById("summary"));
+      loadBooks();
+    });
+
+    container.appendChild(form);
+  }
+
+  async function doReturn(copy, book, container) {
+    // find active loan for this copy
+    const loansRes = await Bibliomia.api("v1/loans/active");
+    if (!loansRes.ok) { Bibliomia.showError(loansRes.error); return; }
+    const loan = (loansRes.data || []).find((l) => l.copy_id === copy.id);
+    if (!loan) {
+      Bibliomia.showError("No active loan found for this copy.");
+      return;
+    }
+    container.replaceChildren();
+    container.classList.remove("hidden");
+    const box = document.createElement("div");
+    box.className = "checkout-form";
+    const p = document.createElement("p");
+    p.innerHTML = "<strong>Return this copy?</strong>";
+    box.appendChild(p);
+    const who = document.createElement("p");
+    who.className = "meta";
+    who.textContent = "Borrowed by " + ((loan.borrower && loan.borrower.display_name) || "someone") + ". Reshelve at " + ((copy.location && copy.location.name) || "its location") + ".";
+    box.appendChild(who);
+    const buttons = document.createElement("div"); buttons.className = "row"; buttons.style.marginTop = "0.75rem";
+    const confirm = document.createElement("button"); confirm.type = "button"; confirm.textContent = "Confirm return";
+    const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "secondary"; cancel.textContent = "Cancel";
+    buttons.appendChild(confirm); buttons.appendChild(cancel);
+    box.appendChild(buttons);
+    cancel.addEventListener("click", () => { container.classList.add("hidden"); container.replaceChildren(); });
+    confirm.addEventListener("click", async () => {
+      const result = await Bibliomia.api("v1/loans/" + loan.id + "/return", { method: "POST", headers: {"Content-Type":"application/json"}, body: "{}" });
+      if (!result.ok) { Bibliomia.showError(result.error); return; }
+      Bibliomia.showStatus("Returned. Reshelve at " + ((copy.location && copy.location.name) || "its location") + ".");
+      Bibliomia.closeSheet("book-sheet");
+      Bibliomia.loadSummary(document.getElementById("summary"));
+      loadBooks();
+    });
+    container.appendChild(box);
+  }
+
+  async function processScan(text) {
+    scanResult.classList.add("hidden");
+    scanResult.replaceChildren();
+    manualInput.value = "";
+    const resolved = await Bibliomia.api("v1/books/resolve", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isbn: text }),
+    });
+    if (!resolved.ok) { Bibliomia.showError(resolved.error); return; }
+    const data = resolved.data;
+
+    if (!data.isbn_13) {
+      showScanMessage(data.warnings && data.warnings.length ? data.warnings.join(" ") : "That barcode isn't an ISBN. Enter the ISBN manually.", "warning");
+      return;
+    }
+
+    const copiesRes = await Bibliomia.api("v1/copies?isbn=" + encodeURIComponent(data.isbn_13));
+    if (!copiesRes.ok) { Bibliomia.showError(copiesRes.error); return; }
+    const copies = copiesRes.data || [];
+
+    if (copies.length === 0) {
+      if (data.found_existing && data.book && data.book.id) {
+        openBookDetail(data.book.id);
+        Bibliomia.closeSheet("scan-sheet");
+        return;
+      }
+      showNotFound(data);
+      return;
+    }
+
+    // Known book with copies: open detail and highlight actionable copy.
+    const bookId = copies[0].book_id;
+    const checkedOut = copies.find((c) => c.status === "checked_out");
+    const available = copies.find((c) => c.status === "available");
+    const action = checkedOut ? { action: "return", highlightCopyId: checkedOut.id } : (available ? { action: "checkout", highlightCopyId: available.id } : {});
+    Bibliomia.closeSheet("scan-sheet");
+    openBookDetail(bookId, action);
+  }
+
+  function showNotFound(data) {
+    scanResult.replaceChildren();
+    scanResult.classList.remove("hidden");
+    const card = document.createElement("div");
+    card.className = "card warning";
+    const p = document.createElement("p");
+    p.className = "card-title";
+    p.textContent = "No copies of this book in your library yet.";
+    card.appendChild(p);
+    if (data.book && data.book.title) {
+      const t = document.createElement("p");
+      t.textContent = "Found metadata: " + data.book.title;
+      card.appendChild(t);
+    }
+    if (access.can_add_copy) {
+      const a = document.createElement("a");
+      a.className = "button-link";
+      a.href = "add?isbn=" + encodeURIComponent(data.isbn_13 || "");
+      a.textContent = "Add this book";
+      card.appendChild(a);
+    }
+    scanResult.appendChild(card);
+  }
+
+  function showScanMessage(message, kind) {
+    scanResult.replaceChildren();
+    scanResult.classList.remove("hidden");
+    const card = document.createElement("div");
+    card.className = "card" + (kind === "warning" ? " warning" : "");
+    const p = document.createElement("p");
+    p.textContent = message;
+    card.appendChild(p);
+    scanResult.appendChild(card);
+  }
+
+  loadOwners();
+  loadLocations();
+  loadBooks();
+  Bibliomia.loadSummary(document.getElementById("summary"));
+}

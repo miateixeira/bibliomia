@@ -20,23 +20,34 @@ Household (HA app / local HA URL)
             -> SQLite DB at /data/bibliomia.db (included in HA backups)
 
 Guest (own phone, home Wi-Fi, scans printed QR)
-  -> http://<HA-LAN-IP>:<guest-port>/checkout  (LAN-only, no HA login)
-       -> same add-on, same DB (guest checkout/return only)
+  -> http://<HA-LAN-IP>:<guest-port>/  (LAN-only, no HA login)
+       -> same add-on, same DB (guest browse/filter/checkout/return only)
 ```
 
-- **Household:** open the *Bibliomia* sidebar panel in Home Assistant (works in the HA app or local HA URL). Full UI: add, checkout, return, browse/search, and manage locations. Dark mode is supported (defaults to dark, can follow the HA theme when opened in the HA sidebar, and can be toggled per-browser).
+- **Household:** open the *Bibliomia* sidebar panel in Home Assistant (works in the HA app or local HA URL). The app opens on a single **Library** screen: search/filter, tap a book for details, and use the **Scan book** sheet for checkout/return. Add book and Manage locations live in the header menu. Dark mode is supported (defaults to dark, can follow the HA theme when opened in the HA sidebar, and can be toggled per-browser).
 - **Guests (non-household):** a printed QR can point to a guest checkout/return URL on your LAN (optional). Guests do **not** use the HA app and do not need an HA account. See “Guest checkout”.
 - **Data/backups:** the DB lives in the add-on `/data` volume and is included in Home Assistant backups.
 
 > The old separate-VM + Docker Compose + Caddy/public-URL deployment is still in `deploy/` as a **legacy/optional** path, but it is not the default.
+
+## Web UI
+
+There are no top-level tabs. The **Library** is the home screen for everyone:
+
+- **Search** matches title, subtitle, publisher, and ISBN.
+- **Filters** are limited to **location**, **availability**, and **owner**. Owner choices come from the configured household members.
+- Tapping a book opens a detail sheet with all stored metadata, copies, availability, and checkout/return actions.
+- **Scan book** opens a sheet that combines live camera scanning (HTTPS), photo-capture scanning (plain HTTP), and manual ISBN entry. Checkout and return are handled from the resolved book's detail sheet, not separate pages.
+- The header summary shows the **total number of books in the library** in place of the old available/checked-out counts.
+- Admin-only pages: **Add book** (full page with a required owner dropdown) and **Manage locations** (header menu). Guests never see these links, and the API enforces the same boundary.
 
 ## Guest checkout (QR, home Wi‑Fi)
 
 HA does not provide guest access to add-ons, so guests use a small LAN-exposed checkout/return page served by the same add-on:
 
 1. In the add-on configuration, map a host port for `8000/tcp` (e.g. `8000`) and keep `guest_access` = `checkout_only` (recommended).
-2. Print a QR code pointing to `http://<YOUR-HA-LAN-IP>:<PORT>/checkout` (or `/browse`) (example `http://192.168.1.50:8000/checkout`).
-3. Guests can browse, check out, and return with **manual ISBN entry** (no add/manage access).
+2. Print a QR code pointing to `http://<YOUR-HA-LAN-IP>:<PORT>/` (example `http://192.168.1.50:8000/`). The legacy `/checkout`, `/return`, and `/browse` paths still open the same Library screen.
+3. Guests can browse/search/filter (including by owner and location), view book details, scan/enter an ISBN, check out, and return. Adding books and managing locations are hidden and blocked for guests.
 
 **Camera note:** the scan button uses live camera streaming when Home Assistant is accessed in a secure context (HTTPS, e.g. Nabu Casa). On plain HTTP it automatically falls back to taking a photo and decoding the barcode locally (no HTTPS needed). Manual entry is always available.
 
@@ -47,7 +58,7 @@ With `guest_access=checkout_only` (default/recommended), direct (non-ingress) ac
 The key design choice is to distinguish bibliographic metadata from owned objects:
 
 - **Book:** shared edition-level metadata, including title, authors, publisher, cover, and identifiers.
-- **Copy:** one physical object owned by the household. It has a location, owner name, optional internal inventory code, and lending state.
+- **Copy:** one physical object owned by the household. It has a location, a required owner chosen from the configured household members, an optional internal inventory code, and lending state.
 - **Location:** a hierarchical physical place, such as `Living room / Bookcase A / Shelf 3`.
 - **Borrower:** a household member identified by display name plus a phone or email (at least one required) so contacts deduplicate reliably.
 - **Loan:** one checkout of a single copy, retained after return as history.
@@ -75,7 +86,7 @@ V1 includes:
 - Metadata preview from Open Library, with Google Books as an optional fallback when configured.
 - `books`, `book_identifiers`, `locations`, and `copies`.
 - A development seed location named `Test Location`.
-- Free-text `copies.owner_name`; this can become a separate owners table later if ownership needs more structure.
+- `copies.owner_name` is required and selected from the configured household members; it is also a Library filter.
 
 V1 excludes, but keeps room for:
 
@@ -129,6 +140,7 @@ All JSON endpoints are versioned under `/v1`; the web UI is served at `/` (and u
 | Area | Endpoint examples | Role |
 | --- | --- | --- |
 | Health | `GET /health` | Readiness/liveness monitoring |
+| Access | `GET /v1/access` | Capabilities and household member list for the current UI role |
 | Metadata | `POST /v1/books/resolve` | ISBN validation and metadata preview |
 | Books | `GET /v1/books`, `GET/PATCH /v1/books/{id}` | Browse, search, inspect, edit |
 | Copies | `POST /v1/copies`, `GET/PATCH /v1/copies/{id}` | Catalog, move, retire, inspect |
@@ -145,17 +157,17 @@ A checkout request should be transactional: reject an already-loaned copy, resol
 
 The web interface is mobile-first and uses browser-camera scanning when available (initially with `html5-qrcode`), with manual ISBN entry as a fallback.
 
-- **Add copy:** scan/enter → review/edit metadata → select location → save.
-- **Checkout:** enter borrower → scan/enter book → confirm.
-- **Return:** scan/enter book → confirm return → show the copy's stored location so the user knows where to reshelve it.
+- **Add book:** scan/enter → review/edit metadata → select a required owner and location → save.
+- **Checkout:** Scan book → scan/enter ISBN → open the book detail sheet → choose Check out → enter borrower → confirm.
+- **Return:** Scan book → scan/enter ISBN → open the book detail sheet → choose Return → confirm → see the copy's stored location so you know where to reshelve it.
 - **Duplicates:** an ISBN scan must show all matching available copies with their location and inventory code.
 
-The printed guest QR (optional) points to `http://<HA-LAN-IP>:<guest-port>/checkout` and is for LAN checkout/return only. It never carries an API credential or administrator authority. Shelf locations are stored on each copy for browsing, inventory, and return instructions.
+The printed guest QR (optional) points to `http://<HA-LAN-IP>:<guest-port>/` and is for LAN browse/checkout/return only. It never carries an API credential or administrator authority. Shelf locations are stored on each copy for browsing, inventory, filtering, and return instructions.
 
 ## Security
 
 - **Household (recommended):** access the full app through the Home Assistant ingress panel (HA authentication). No separate public website is required.
-- **Guest checkout (optional):** expose a LAN port and keep `BIBLIOMIA_GUEST_ACCESS=checkout_only` so direct access is limited to checkout/return. Do not expose the guest port publicly.
+- **Guest checkout (optional):** expose a LAN port and keep `BIBLIOMIA_GUEST_ACCESS=checkout_only` so direct access is limited to browse/search/filter, book details, checkout, and return. Do not expose the guest port publicly.
 - **Legacy standalone mode (`deploy/`):** can be run behind Caddy/HTTPS with its own auth model; see `deploy/README.md`. That path is optional/legacy.
 
 Rate-limit/validate inputs as needed for your exposure model. Do not expose the service publicly unless it is behind a deliberate VPN or secure reverse proxy.
@@ -239,11 +251,10 @@ UV_CACHE_DIR=.uv-cache uv run bibliomia seed-dev
 
 Useful local URLs:
 
-- `http://127.0.0.1:8000/` for the add-a-copy / scan page.
-- `http://127.0.0.1:8000/checkout` for checkout.
-- `http://127.0.0.1:8000/return` for returns.
-- `http://127.0.0.1:8000/browse` for browse/search.
-- `http://127.0.0.1:8000/locations` for location management.
+- `http://127.0.0.1:8000/` for the Library (search/filter, book details, scan/checkout/return).
+- `http://127.0.0.1:8000/add` for the admin add-book page.
+- `http://127.0.0.1:8000/locations` for admin location management.
+- `http://127.0.0.1:8000/checkout`, `/return`, and `/browse` are legacy paths that open the same Library screen.
 - `http://127.0.0.1:8000/health` for a basic readiness check.
 - `http://127.0.0.1:8000/docs` for local OpenAPI documentation.
 
@@ -254,7 +265,8 @@ The web UI uses relative asset/API paths so it also works behind a path prefix (
 Settings are read from env vars (prefix `BIBLIOMIA_`) or a local `.env`:
 
 - `BIBLIOMIA_DATABASE_URL` (default `sqlite:///./bibliomia.db`; add-on uses `sqlite:////data/bibliomia.db`)
-- `BIBLIOMIA_DEFAULT_OWNER_NAME`
+- `BIBLIOMIA_DEFAULT_OWNER_NAME` (default selection in the owner dropdown)
+- `BIBLIOMIA_HOUSEHOLD_MEMBERS` (JSON array, e.g. `["Mia","Alex"]`; populates the owner dropdown and Library owner filter)
 - `BIBLIOMIA_GOOGLE_BOOKS_API_KEY` (optional)
 - `BIBLIOMIA_METADATA_TIMEOUT_SECONDS`
 - `BIBLIOMIA_ROOT_PATH` (optional, for reverse-proxy/ingress prefix)

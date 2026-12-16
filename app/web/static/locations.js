@@ -1,4 +1,18 @@
 Bibliomia.initAccess();
+const menuButton = document.getElementById('menu-button');
+const headerMenu = document.getElementById('header-menu');
+if (menuButton && headerMenu) {
+  menuButton.addEventListener('click', () => {
+    const open = headerMenu.classList.toggle('hidden');
+    menuButton.setAttribute('aria-expanded', open ? 'false' : 'true');
+  });
+  document.addEventListener('click', (e) => {
+    if (!headerMenu.contains(e.target) && e.target !== menuButton) {
+      headerMenu.classList.add('hidden');
+      menuButton.setAttribute('aria-expanded', 'false');
+    }
+  });
+}
 const form = document.getElementById("location-form");
 const nameInput = document.getElementById("location-name");
 const codeInput = document.getElementById("location-code");

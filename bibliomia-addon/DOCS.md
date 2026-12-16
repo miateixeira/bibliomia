@@ -1,6 +1,6 @@
 # Bibliomia Home Assistant add-on
 
-Bibliomia runs inside Home Assistant OS as an add-on. The full UI is available in the HA sidebar (ingress).
+Bibliomia runs inside Home Assistant OS as an add-on. The full UI is available in the HA sidebar (ingress). The app opens on a single Library screen (no tabs), with Scan and Book detail sheets and admin-only Add book / Manage locations pages.
 
 ## Install
 
@@ -12,7 +12,8 @@ Data is stored in `/data/bibliomia.db` inside the add-on and is included in Home
 
 ## Options
 
-- `default_owner_name`: default owner for new copies (default `Mia`).
+- `default_owner_name`: owner preselected in the Add book owner dropdown (default `Mia`).
+- `household_members`: list of owners offered in the required Add book dropdown and the Library owner filter (default `["Mia"]`). Add all household members here, e.g. `["Mia", "Alex"]`.
 - `google_books_api_key`: optional Google Books API key used as metadata fallback.
 - `metadata_timeout_seconds`: metadata lookup timeout.
 - `guest_access`: `checkout_only` (recommended) or `full`. Applies to direct (non-ingress) access when a guest port is exposed.
@@ -22,9 +23,11 @@ Data is stored in `/data/bibliomia.db` inside the add-on and is included in Home
 Non-household guests can't use the HA app/panel (HA has no guest mode). To let guests browse, check out, and return books:
 
 1. In the add-on **Configuration**, set a host port mapping for `8000/tcp` (e.g. `8000`). This exposes the service on your HA LAN IP only on your network.
-2. Keep `guest_access` set to `checkout_only` (recommended). This limits direct access to browse/checkout/return and the API endpoints those flows need; add-copy and location management remain HA-only (admin).
-3. Print a QR code that points to: `http://<YOUR-HA-LAN-IP>:<PORT>/browse` or `/checkout` (example: `http://192.168.1.50:8000/browse`).
-4. Guests scan the QR on their own phone and use **manual ISBN entry** when scanning is unavailable.
+2. Keep `guest_access` set to `checkout_only` (recommended). This limits direct access to browse/search/filter, book details, checkout, and return plus the API endpoints those flows need; add-book and location management remain HA-only (admin).
+3. Print a QR code that points to: `http://<YOUR-HA-LAN-IP>:<PORT>/` (example: `http://192.168.1.50:8000/`). The legacy `/browse`, `/checkout`, and `/return` paths also open the Library.
+4. Guests scan the QR on their own phone, can filter by location/availability/owner, and use **manual ISBN entry** when scanning is unavailable.
+
+**UI note:** the Library summary shows the total number of books in the library. Clicking a book opens a detail sheet with stored metadata, copies, availability, and checkout/return actions. Owners are selected from `household_members` when adding a book and can be used as a Library filter.
 
 **Camera scanning note:** the scan button uses live camera on HTTPS and falls back to photo-capture on plain HTTP (no HTTPS required). Manual entry is always available.
 
