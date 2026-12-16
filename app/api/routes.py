@@ -15,6 +15,8 @@ from app.api.schemas import (
     BorrowerPatch,
     BorrowerRead,
     CopyCreate,
+    CopyDeleteResponse,
+    CopyPatch,
     CopyRead,
     LoanCreate,
     LoanRead,
@@ -223,8 +225,7 @@ def list_copies(
     return [CopyRead.from_model(copy) for copy in copies]
 
 
-@router.get("/copies/{copy_id}", response_model=CopyRead, tags=["copies"])
-def get_copy(copy_id: int, db: Annotated[Session, Depends(get_db)]) -> CopyRead:
+def _copy_or_404(db: Session, copy_id: int) -> Copy:
     copy = db.scalar(
         select(Copy)
         .options(joinedload(Copy.book), joinedload(Copy.location))
@@ -232,7 +233,68 @@ def get_copy(copy_id: int, db: Annotated[Session, Depends(get_db)]) -> CopyRead:
     )
     if copy is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Copy not found.")
-    return CopyRead.from_model(copy)
+    return copy
+
+
+def _active_loan_for_copy(db: Session, copy_id: int) -> Loan | None:
+    return db.scalar(select(Loan).where(Loan.copy_id == copy_id, Loan.returned_at.is_(None)))
+
+
+@router.get("/copies/{copy_id}", response_model=CopyRead, tags=["copies"])
+def get_copy(copy_id: int, db: Annotated[Session, Depends(get_db)]) -> CopyRead:
+    return CopyRead.from_model(_copy_or_404(db, copy_id))
+
+
+@router.patch("/copies/{copy_id}", response_model=CopyRead, tags=["copies"])
+def update_copy(
+    copy_id: int,
+    payload: CopyPatch,
+    db: Annotated[Session, Depends(get_db)],
+) -> CopyRead:
+    copy = _copy_or_404(db, copy_id)
+    location = db.get(Location, payload.location_id)
+    if location is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Location not found.")
+    if not location.active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot move a copy to an inactive location.",
+        )
+
+    copy.location = location
+    copy.location_id = location.id
+    db.commit()
+    db.refresh(copy)
+    return CopyRead.from_model(_copy_or_404(db, copy_id))
+
+
+@router.delete("/copies/{copy_id}", response_model=CopyDeleteResponse, tags=["copies"])
+def delete_copy(copy_id: int, db: Annotated[Session, Depends(get_db)]) -> CopyDeleteResponse:
+    copy = _copy_or_404(db, copy_id)
+    if copy.status == "checked_out" or _active_loan_for_copy(db, copy_id) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot remove a checked-out copy. Return it first.",
+        )
+
+    book_id = copy.book_id
+    # Returned loan rows still reference the copy (copy_id is non-null). Since the copy is
+    # not currently checked out, removing the physical copy also removes its loan history.
+    for loan in db.scalars(select(Loan).where(Loan.copy_id == copy_id)).all():
+        db.delete(loan)
+    db.delete(copy)
+    db.flush()
+
+    book_deleted = False
+    remaining = db.scalar(select(func.count()).select_from(Copy).where(Copy.book_id == book_id))
+    if (remaining or 0) == 0:
+        book = db.get(Book, book_id)
+        if book is not None:
+            db.delete(book)
+            book_deleted = True
+
+    db.commit()
+    return CopyDeleteResponse(copy_id=copy_id, book_id=book_id, book_deleted=book_deleted)
 
 
 @router.post("/copies", response_model=CopyRead, status_code=status.HTTP_201_CREATED, tags=["copies"])

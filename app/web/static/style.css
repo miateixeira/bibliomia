@@ -599,6 +599,8 @@ textarea:focus {
 .filter-actions { margin-top: 0.75rem; }
 .secondary { background: transparent; color: var(--ink); border: 1px solid var(--border-strong); }
 .secondary:hover { background: var(--hover-bg); }
+.danger { background: #a93a2b; }
+.danger:hover { background: #8f2f23; }
 
 .book-card { text-align: left; color: var(--ink); }
 .button-link, .inline-link { color: var(--accent-dark); font-weight: 500; }

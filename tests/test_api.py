@@ -134,6 +134,157 @@ def test_create_copy_rejects_owner_outside_household(client: TestClient) -> None
     assert "household members" in response.json()["detail"]
 
 
+def test_move_copy_to_different_location(client: TestClient) -> None:
+    shelf_a = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    shelf_b = client.post("/v1/locations", json={"name": "Shelf B", "code": "shelf-b"}).json()
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": shelf_a["id"],
+            "owner_name": "Mia",
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    ).json()
+
+    response = client.patch(f"/v1/copies/{copy['id']}", json={"location_id": shelf_b["id"]})
+
+    assert response.status_code == 200
+    assert response.json()["location"]["id"] == shelf_b["id"]
+    assert response.json()["location"]["name"] == "Shelf B"
+
+    listed = client.get("/v1/copies", params={"isbn": "9780441478125"}).json()
+    assert listed[0]["location"]["id"] == shelf_b["id"]
+
+
+def test_move_copy_rejects_unknown_location(client: TestClient) -> None:
+    shelf = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": shelf["id"],
+            "owner_name": "Mia",
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    ).json()
+
+    response = client.patch(f"/v1/copies/{copy['id']}", json={"location_id": 999999})
+
+    assert response.status_code == 404
+
+
+def test_delete_copy_removes_book_when_last_copy_removed(client: TestClient) -> None:
+    shelf = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": shelf["id"],
+            "owner_name": "Mia",
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    ).json()
+    book_id = copy["book_id"]
+
+    response = client.delete(f"/v1/copies/{copy['id']}")
+
+    assert response.status_code == 200
+    assert response.json() == {"copy_id": copy["id"], "book_id": book_id, "book_deleted": True}
+    assert client.get("/v1/copies", params={"isbn": "9780441478125"}).json() == []
+    assert client.get(f"/v1/books/{book_id}").status_code == 404
+    assert client.get("/v1/books").json() == []
+
+
+def test_delete_copy_keeps_book_when_other_copies_remain(client: TestClient) -> None:
+    shelf = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    first = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": shelf["id"],
+            "owner_name": "Mia",
+            "inventory_code": "copy-1",
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    ).json()
+    second = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": shelf["id"],
+            "owner_name": "Mia",
+            "inventory_code": "copy-2",
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    ).json()
+
+    response = client.delete(f"/v1/copies/{first['id']}")
+
+    assert response.status_code == 200
+    assert response.json()["book_deleted"] is False
+    assert client.get(f"/v1/books/{first['book_id']}").status_code == 200
+    remaining = client.get("/v1/copies", params={"isbn": "9780441478125"}).json()
+    assert [item["id"] for item in remaining] == [second["id"]]
+
+
+def test_delete_copy_allows_returned_loan_history(client: TestClient) -> None:
+    shelf = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": shelf["id"],
+            "owner_name": "Mia",
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    ).json()
+    loan = client.post(
+        "/v1/loans",
+        json={
+            "copy_id": copy["id"],
+            "borrower": {"display_name": "Alex Reader", "email": "alex@example.com"},
+        },
+    ).json()
+    assert "id" in loan
+    returned = client.post(f"/v1/loans/{loan['id']}/return", json={"return_note": "done"})
+    assert returned.status_code == 200
+
+    response = client.delete(f"/v1/copies/{copy['id']}")
+
+    assert response.status_code == 200
+    assert response.json()["book_deleted"] is True
+    assert client.get(f"/v1/books/{copy['book_id']}").status_code == 404
+
+
+def test_delete_checked_out_copy_is_blocked(client: TestClient) -> None:
+    shelf = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": shelf["id"],
+            "owner_name": "Mia",
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    ).json()
+    loan = client.post(
+        "/v1/loans",
+        json={
+            "copy_id": copy["id"],
+            "borrower": {"display_name": "Alex Reader", "email": "alex@example.com"},
+        },
+    )
+    assert loan.status_code == 201
+
+    response = client.delete(f"/v1/copies/{copy['id']}")
+
+    assert response.status_code == 409
+    assert "checked-out" in response.json()["detail"].lower()
+    assert client.get(f"/v1/books/{copy['book_id']}").status_code == 200
+    assert len(client.get("/v1/copies", params={"isbn": "9780441478125"}).json()) == 1
+
+
 def test_list_books_filters_by_owner_location_and_availability(client: TestClient) -> None:
     location = client.post(
         "/v1/locations",

@@ -106,6 +106,9 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "publisherFilter" not in response.text
     assert "yearFilter" not in response.text
     assert "resetFilters" in response.text
+    assert "Add another copy" not in response.text
+    assert "renderMoveForm" in response.text
+    assert "renderRemoveForm" in response.text
 
 
 def test_locations_page_served(app_client: TestClient) -> None:
@@ -191,6 +194,8 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         assert client.get("/v1/locations").status_code == 200
         assert client.post("/v1/locations", json={"name": "X", "code": "x"}).status_code == 403
         assert client.post("/v1/copies", json={}).status_code == 403
+        assert client.patch("/v1/copies/1", json={"location_id": 1}).status_code == 403
+        assert client.delete("/v1/copies/1").status_code == 403
 
         # Ingress/admin: full access
         headers = {"X-Ingress-Path": "/api/hassio_ingress/abc"}

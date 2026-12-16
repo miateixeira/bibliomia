@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.9
+
+- Remove the "Add another copy" button from the book detail sheet.
+- Add admin-only controls to move a copy to a different location from the book detail sheet.
+- Add admin-only copy removal. Removing a checked-out copy is blocked; removing the last copy also deletes the book record.
 ## 0.1.8
 
 - Stop Home Assistant's app/browser from caching old UI files: all responses now send no-store cache headers.

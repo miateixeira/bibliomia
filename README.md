@@ -36,10 +36,11 @@ There are no top-level tabs. The **Library** is the home screen for everyone:
 
 - **Search** matches title, subtitle, publisher, and ISBN.
 - **Filters** are limited to **location**, **availability**, and **owner**. Owner choices come from the configured household members.
-- Tapping a book opens a detail sheet with all stored metadata, copies, availability, and checkout/return actions.
+- Tapping a book opens a detail sheet with all stored metadata, copies, availability, and checkout/return actions. Admins can also move a copy to a different location or remove a copy from the sheet.
 - **Scan book** opens a sheet that combines live camera scanning (HTTPS), photo-capture scanning (plain HTTP), and manual ISBN entry. Checkout and return are handled from the resolved book's detail sheet, not separate pages.
 - The header summary shows the **total number of books in the library** in place of the old available/checked-out counts.
-- Admin-only pages: **Add book** (full page with a required owner dropdown) and **Manage locations** (header menu). Guests never see these links, and the API enforces the same boundary.
+- Admin-only pages/actions: **Add book** (full page with a required owner dropdown), **Manage locations** (header menu), and copy **Move/Remove** actions in the book detail sheet. Guests never see these controls, and the API enforces the same boundary.
+- Removing a copy is blocked while it is checked out. If the removed copy was the last copy of a book, the book record is removed too.
 - Open the header menu to see the running version (`Bibliomia vX.Y.Z`). Pages and static assets are served with no-store cache headers and versioned asset URLs, so HA's app/browser should not keep an old UI after an update.
 
 ### If the UI looks old after updating

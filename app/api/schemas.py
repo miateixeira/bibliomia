@@ -82,6 +82,16 @@ class CopyCreate(BaseModel):
     notes: str | None = None
 
 
+class CopyPatch(BaseModel):
+    location_id: int
+
+
+class CopyDeleteResponse(BaseModel):
+    copy_id: int
+    book_id: int
+    book_deleted: bool
+
+
 class CopyRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

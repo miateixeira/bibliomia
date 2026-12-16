@@ -3,6 +3,8 @@ Bibliomia.initAccess().then((access) => {
 });
 
 function initLibrary(access) {
+  let locationsCache = [];
+
   // Reset any form values restored by the browser so the Library always opens unfiltered.
   function resetFilters() {
     const ids = ["search-input", "filter-location", "filter-availability", "filter-owner"];
@@ -79,10 +81,11 @@ function initLibrary(access) {
   });
 
   async function loadLocations() {
-    if (!locationFilter) return;
     const result = await Bibliomia.api("v1/locations");
     if (!result.ok) return;
-    for (const loc of (result.data || [])) {
+    locationsCache = result.data || [];
+    if (!locationFilter) return;
+    for (const loc of locationsCache) {
       const opt = document.createElement("option");
       opt.value = String(loc.id);
       opt.textContent = loc.name;
@@ -233,14 +236,6 @@ function initLibrary(access) {
     for (const copy of copies) {
       bookDetail.appendChild(copyRow(copy, book, options));
     }
-
-    if (access.can_add_copy) {
-      const a = document.createElement("a");
-      a.href = "add?isbn=" + encodeURIComponent((isbn && (isbn.normalized_value || isbn.value)) || "");
-      a.className = "inline-link";
-      a.textContent = "Add another copy";
-      bookDetail.appendChild(a);
-    }
   }
 
   function addField(container, label, value) {
@@ -305,11 +300,145 @@ function initLibrary(access) {
       actions.appendChild(p);
     }
 
+    if (access.role === "admin") {
+      const moveBtn = document.createElement("button");
+      moveBtn.type = "button";
+      moveBtn.className = "secondary";
+      moveBtn.textContent = "Move";
+      moveBtn.addEventListener("click", () => {
+        actionArea.classList.remove("hidden");
+        renderMoveForm(actionArea, copy, book);
+      });
+      actions.appendChild(moveBtn);
+
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "danger";
+      removeBtn.textContent = "Remove";
+      removeBtn.addEventListener("click", () => {
+        actionArea.classList.remove("hidden");
+        renderRemoveForm(actionArea, copy, book);
+      });
+      actions.appendChild(removeBtn);
+    }
+
     const wrap = document.createElement("div");
     wrap.className = "copy-wrap";
     wrap.appendChild(row);
     wrap.appendChild(actionArea);
     return wrap;
+  }
+
+  function renderMoveForm(container, copy, book) {
+    container.replaceChildren();
+    const form = document.createElement("div");
+    form.className = "checkout-form";
+    const title = document.createElement("p");
+    title.className = "field";
+    const strong = document.createElement("strong");
+    strong.textContent = "Move this copy";
+    title.appendChild(strong);
+    form.appendChild(title);
+
+    const label = document.createElement("label");
+    label.className = "form-label";
+    label.textContent = "New location";
+    const select = document.createElement("select");
+    for (const loc of locationsCache) {
+      const opt = document.createElement("option");
+      opt.value = String(loc.id);
+      opt.textContent = loc.name;
+      if (copy.location && loc.id === copy.location.id) opt.selected = true;
+      select.appendChild(opt);
+    }
+    if (!locationsCache.length) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "No locations available";
+      select.appendChild(opt);
+      select.disabled = true;
+    }
+    form.appendChild(label);
+    form.appendChild(select);
+
+    const buttons = document.createElement("div");
+    buttons.className = "row";
+    buttons.style.marginTop = "0.75rem";
+    const submit = document.createElement("button");
+    submit.type = "button";
+    submit.textContent = "Save location";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "secondary";
+    cancel.textContent = "Cancel";
+    buttons.appendChild(submit);
+    buttons.appendChild(cancel);
+    form.appendChild(buttons);
+    container.appendChild(form);
+
+    cancel.addEventListener("click", () => { container.classList.add("hidden"); container.replaceChildren(); });
+    submit.addEventListener("click", async () => {
+      const locationId = Number(select.value);
+      if (!locationId) { Bibliomia.showError("Select a location."); return; }
+      const result = await Bibliomia.api("v1/copies/" + encodeURIComponent(copy.id), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ location_id: locationId }),
+      });
+      if (!result.ok) { Bibliomia.showError(result.error); return; }
+      Bibliomia.showStatus("Copy moved.");
+      await openBookDetail(book.id);
+      await loadBooks();
+      Bibliomia.loadSummary();
+    });
+  }
+
+  function renderRemoveForm(container, copy, book) {
+    container.replaceChildren();
+    const form = document.createElement("div");
+    form.className = "checkout-form";
+    const title = document.createElement("p");
+    title.className = "field";
+    const strong = document.createElement("strong");
+    strong.textContent = "Remove this copy?";
+    title.appendChild(strong);
+    form.appendChild(title);
+
+    const note = document.createElement("p");
+    note.className = "meta";
+    note.textContent = "This removes this physical copy from the library. If it is the last copy of this book, the book record will also be removed. This cannot be undone.";
+    form.appendChild(note);
+
+    const buttons = document.createElement("div");
+    buttons.className = "row";
+    buttons.style.marginTop = "0.75rem";
+    const submit = document.createElement("button");
+    submit.type = "button";
+    submit.className = "danger";
+    submit.textContent = "Remove copy";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "secondary";
+    cancel.textContent = "Cancel";
+    buttons.appendChild(submit);
+    buttons.appendChild(cancel);
+    form.appendChild(buttons);
+    container.appendChild(form);
+
+    cancel.addEventListener("click", () => { container.classList.add("hidden"); container.replaceChildren(); });
+    submit.addEventListener("click", async () => {
+      const result = await Bibliomia.api("v1/copies/" + encodeURIComponent(copy.id), { method: "DELETE" });
+      if (!result.ok) { Bibliomia.showError(result.error); return; }
+      if (result.data && result.data.book_deleted) {
+        Bibliomia.closeSheet("book-sheet");
+        Bibliomia.showStatus("Copy removed. The book record was also removed because no copies remain.");
+      } else {
+        Bibliomia.showStatus("Copy removed.");
+        await openBookDetail(book.id);
+      }
+      await loadBooks();
+      Bibliomia.loadSummary();
+    });
   }
 
   function renderCheckoutForm(container, copy, book) {
