@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.16
+
+- Sort Library by author surname instead of first name, including "Last, First" names and surname particles such as "Le Guin".
 ## 0.1.15
 
 - Normalize provider genres against a curated canonical genre vocabulary; filter Open Library noise, foreign-language subjects, duplicates, and non-genre tags.

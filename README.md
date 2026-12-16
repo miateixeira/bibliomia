@@ -35,7 +35,7 @@ Guest (own phone, home Wi-Fi, scans printed QR)
 There are no top-level tabs. The **Library** is the home screen for everyone:
 
 - **Search** matches title, subtitle, publisher, author, genre, and ISBN.
-- **Filters** cover **location**, **availability**, **owner**, and **genre**; **Sort by** offers Title, Author, Recently added, and Recent activity. Owner choices come from the configured household members.
+- **Filters** cover **location**, **availability**, **owner**, and **genre**; **Sort by** offers Title, Author (by surname), Recently added, and Recent activity. Owner choices come from the configured household members.
 - Tapping a book opens a detail sheet with all stored metadata, copies, availability, and checkout/return actions. Each copy has a **History** action showing its loan timeline. Admins can also edit book details, refresh metadata from providers, move a copy to a different location, or remove a copy from the sheet.
 - **Scan book** opens a sheet that combines live camera scanning (HTTPS), photo-capture scanning (plain HTTP), and manual ISBN entry. Checkout and return are handled from the resolved book's detail sheet, not separate pages.
 - The header summary shows the **total number of books in the library** in place of the old available/checked-out counts.

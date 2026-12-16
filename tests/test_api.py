@@ -394,6 +394,34 @@ def test_book_sort_by_author(client: TestClient) -> None:
     books = client.get("/v1/books", params={"sort": "author"}).json()
     assert [b["title"] for b in books] == ["Foundation", "The Left Hand of Darkness"]
 
+def test_book_sort_by_author_uses_surname_not_first_name(client: TestClient) -> None:
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    for isbn, title, author in [
+        ("0-441-47812-3", "Zeller Book", "Alice Zeller"),
+        ("0-553-29335-4", "Adams Book", "Zoe Adams"),
+        ("0-394-74312-1", "Le Guin Comma", "Le Guin, Ursula K."),
+        ("0-14-044913-2", "Le Guin Natural", "Ursula K. Le Guin"),
+    ]:
+        response = client.post(
+            "/v1/copies",
+            json={
+                "isbn": isbn,
+                "location_id": location["id"],
+                "owner_name": "Mia",
+                "book": {"title": title, "authors": [author], "metadata_source": "manual"},
+            },
+        )
+        assert response.status_code == 201, response.text
+
+    books = client.get("/v1/books", params={"sort": "author"}).json()
+    assert [book["title"] for book in books] == [
+        "Adams Book",
+        "Le Guin Comma",
+        "Le Guin Natural",
+        "Zeller Book",
+    ]
+
+
 def test_book_sort_recently_added_and_recent_activity(client: TestClient) -> None:
     location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
     first = client.post(

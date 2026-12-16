@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -147,10 +148,40 @@ async def resolve_book(
     )
 
 
+_SURNAME_PARTICLES = {
+    "al", "bin", "da", "de", "del", "della", "den", "der", "di", "du", "el",
+    "ibn", "la", "le", "st", "ten", "ter", "van", "von",
+}
+
+
+def _fold_sort_text(value: str) -> str:
+    normalized = unicodedata.normalize("NFKD", value)
+    ascii_text = normalized.encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", " ", (ascii_text or value).casefold()).strip()
+
+
+def _author_sort_key(name: str | None) -> str:
+    cleaned = re.sub(r"\s+", " ", (name or "").strip())
+    if not cleaned:
+        return ""
+    # "Last, First" form.
+    if "," in cleaned:
+        surname = cleaned.split(",", 1)[0].strip()
+        return _fold_sort_text(surname)
+    tokens = cleaned.split(" ")
+    surname_tokens = [tokens[-1]]
+    index = len(tokens) - 2
+    while index >= 0 and tokens[index].strip(".").casefold() in _SURNAME_PARTICLES:
+        surname_tokens.insert(0, tokens[index])
+        index -= 1
+    key = _fold_sort_text(" ".join(surname_tokens))
+    return key or _fold_sort_text(tokens[-1])
+
+
 def _book_sort_key(book: Book, sort: str):
-    title = (book.title or "").casefold()
+    title = _fold_sort_text(book.title or "")
     authors = book.authors_json or []
-    first_author = (authors[0] if authors else "").casefold()
+    first_author = _author_sort_key(authors[0] if authors else None)
     if sort == "author":
         return (first_author or "~", title)
     if sort == "recently_added":
