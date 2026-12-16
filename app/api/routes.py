@@ -353,11 +353,14 @@ async def refresh_book_metadata(
 
 
 @router.get("/genres", response_model=list[str], tags=["books"])
-def list_genres(db: Annotated[Session, Depends(get_db)]) -> list[str]:
+def list_genres(
+    db: Annotated[Session, Depends(get_db)],
+    include_canonical: bool = Query(default=False),
+) -> list[str]:
     books = db.scalars(select(Book).where(Book.genres_json.is_not(None))).all()
-    values: set[str] = set(CANONICAL_GENRES)
+    values: set[str] = set(CANONICAL_GENRES) if include_canonical else set()
     for book in books:
-        values.update(item.strip() for item in (book.genres_json or []) if isinstance(item, str) and item.strip())
+        values.update(normalize_genres(book.genres_json or []))
     return sorted(values, key=str.casefold)
 
 

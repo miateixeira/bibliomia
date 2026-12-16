@@ -35,8 +35,8 @@ Guest (own phone, home Wi-Fi, scans printed QR)
 There are no top-level tabs. The **Library** is the home screen for everyone:
 
 - **Search** matches title, subtitle, publisher, author, genre, and ISBN.
-- **Filters** cover **location**, **availability**, **owner**, and **genre**; **Sort by** offers Title, Author (by surname), Recently added, and Recent activity. Owner choices come from the configured household members.
-- Tapping a book opens a detail sheet with all stored metadata, copies, availability, and checkout/return actions. Each copy has a **History** action showing its loan timeline. Admins can also edit book details, refresh metadata from providers, move a copy to a different location, or remove a copy from the sheet.
+- **Filters** cover **location**, **availability**, **owner**, and **genre** (only genres present in the library are shown); **Sort by** offers Title, Author (by surname), Recently added, and Recent activity. Owner choices come from the configured household members.
+- Library cards show only the cover, title, author, and year; tapping a book opens a detail sheet with all stored metadata, copies, availability, and checkout/return actions. Each copy has a **History** action showing its loan timeline. Admins can also edit book details, refresh metadata from providers, move a copy to a different location, or remove a copy from the sheet.
 - **Scan book** opens a sheet that combines live camera scanning (HTTPS), photo-capture scanning (plain HTTP), and manual ISBN entry. Checkout and return are handled from the resolved book's detail sheet, not separate pages.
 - The header summary shows the **total number of books in the library** in place of the old available/checked-out counts.
 - Admin-only pages/actions: **Add book** (full page with a required owner dropdown), **Manage locations** (header menu), copy **Move/Remove** actions in the book detail sheet, and **Manage copies** (header menu) for bulk moving/removing selected copies. Guests never see these controls, and the API enforces the same boundary.
@@ -92,7 +92,7 @@ V1 includes:
 - FastAPI project setup managed with `uv`.
 - SQLite, SQLAlchemy, and Alembic.
 - ISBN normalization and validation, canonicalizing valid ISBN-10 values to ISBN-13 for matching.
-- Metadata preview from Open Library, with Google Books as an optional fallback when configured.
+- Metadata preview from Google Books (primary) with Open Library fallback and field filling; provider descriptions are cleaned to a short 2–3 sentence summary.
 - `books`, `book_identifiers`, `locations`, and `copies`.
 - A development seed location named `Test Location`.
 - `copies.owner_name` is required and selected from the configured household members; it is also a Library filter.
@@ -133,8 +133,8 @@ The first version intentionally stores authors as JSON. Add normalized author, g
 
 1. The scanner/manual entry sends a raw barcode to `POST /v1/books/resolve`.
 2. The API normalizes and validates ISBN-10/ISBN-13 checksums, then searches local records first.
-3. For an unknown ISBN, the metadata service queries Open Library.
-4. If data is unavailable or incomplete, it falls back to Google Books.
+3. For an unknown ISBN, the metadata service queries Google Books and Open Library in parallel.
+4. Google Books is preferred for core metadata and descriptions; Open Library fills missing fields or serves as the fallback when Google is unavailable/rate-limited.
 5. The API returns normalized metadata, source provenance, and warnings for review.
 6. The user confirms or edits it, selects a location, and creates a physical copy.
 

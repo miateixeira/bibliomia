@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.17
+
+- Use Google Books as the primary metadata provider with Open Library as fallback, filling missing fields from Open Library when available.
+- Clean and shorten provider descriptions to a 2-3 sentence summary; prefer Google Books description, then Open Library edition/work description.
+- Simplify Library cards to show only cover, title, author, and year.
+- Genre filter now only lists genres that have books in the library; Add/Edit suggestions still include the canonical vocabulary.
 ## 0.1.16
 
 - Sort Library by author surname instead of first name, including "Last, First" names and surname particles such as "Le Guin".

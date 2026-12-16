@@ -1,4 +1,6 @@
 import asyncio
+import html
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -7,6 +9,69 @@ import httpx
 from app.api.schemas import BookBase
 from app.core.genres import normalize_provider_genres
 from app.core.settings import Settings
+
+_TAG_RE = re.compile(r"<[^>]+>")
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+_SENTENCE_BOUNDARY_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'“‘])")
+
+
+def _description_text(value: Any) -> str | None:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        text = value.get("value")
+        return text if isinstance(text, str) else None
+    return None
+
+
+def _truncate_at_word(text: str, max_chars: int) -> str:
+    if len(text) <= max_chars:
+        return text
+    cut = text[:max_chars].rsplit(" ", 1)[0].rstrip(" ,;:.-")
+    return (cut or text[:max_chars]) + "..."
+
+
+def shorten_description(value: Any, max_sentences: int = 3, max_chars: int = 480) -> str | None:
+    """Clean provider descriptions and keep a short 2-3 sentence summary."""
+    raw = _description_text(value)
+    if not raw:
+        return None
+    text = html.unescape(raw)
+    text = re.sub(r"\r\n?", "\n", text)
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    text = _MD_LINK_RE.sub(r"\1", text)
+    text = _TAG_RE.sub("", text)
+    text = re.sub(r"https?://\S+", "", text)
+    text = text.replace("**", "").replace("__", "").replace("`", "")
+
+    lines: list[str] = []
+    for line in text.split("\n"):
+        line = re.sub(r"^\s*(?:>+|[-*]+)\s*", "", line).strip()
+        if not line:
+            continue
+        if re.fullmatch(
+            r"[\-–—]*\s*\(?(back cover|front cover|first edition jacket|jacket)\)?\s*[\-–—]*",
+            line,
+            flags=re.IGNORECASE,
+        ):
+            continue
+        lines.append(line)
+    text = " ".join(lines)
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        return None
+
+    sentences = [s.strip() for s in _SENTENCE_BOUNDARY_RE.split(text) if s.strip()]
+    if not sentences:
+        sentences = [text]
+    picked: list[str] = []
+    for sentence in sentences[:max_sentences]:
+        picked.append(sentence)
+    result = " ".join(picked).strip()
+    result = _truncate_at_word(result, max_chars)
+    if result and result[-1] not in ".!?\"'”’":
+        result = result.rstrip(" ,;:-") + "..."
+    return result or None
 
 
 @dataclass(frozen=True)
@@ -26,8 +91,8 @@ class MetadataResolver:
         self.transport = transport
 
     async def resolve(self, isbn_13: str) -> MetadataResult | None:
-        # Query both providers concurrently so Google Books categories can enrich genres
-        # even when Open Library already provided the bibliographic metadata.
+        # Query both providers concurrently: Google Books is the primary metadata source,
+        # with Open Library used as a fallback for missing fields and as the fallback result.
         ol_result, google_result = await asyncio.gather(
             self._from_open_library(isbn_13),
             self._from_google_books(isbn_13),
@@ -36,18 +101,32 @@ class MetadataResolver:
         open_library = None if isinstance(ol_result, Exception) else ol_result
         google_books = None if isinstance(google_result, Exception) else google_result
 
-        if open_library is not None:
-            if google_books is not None and google_books.book.genres:
+        if google_books is not None:
+            if open_library is not None:
+                gb_book = google_books.book
+                ol_book = open_library.book
                 merged_genres = normalize_provider_genres(
-                    list(google_books.book.genres) + list(open_library.book.genres)
+                    list(gb_book.genres) + list(ol_book.genres)
                 )
-                open_library = MetadataResult(
-                    source=open_library.source,
-                    book=open_library.book.model_copy(update={"genres": merged_genres}),
-                    warnings=open_library.warnings,
+                updates: dict[str, Any] = {"genres": merged_genres}
+                for field in (
+                    "subtitle",
+                    "authors",
+                    "publisher",
+                    "published_date",
+                    "cover_url",
+                    "description",
+                ):
+                    if not getattr(gb_book, field) and getattr(ol_book, field):
+                        updates[field] = getattr(ol_book, field)
+                merged_book = gb_book.model_copy(update=updates)
+                return MetadataResult(
+                    source="google_books",
+                    book=merged_book,
+                    warnings=list(google_books.warnings),
                 )
-            return open_library
-        return google_books
+            return google_books
+        return open_library
 
     async def _from_open_library(self, isbn_13: str) -> MetadataResult | None:
         url = f"https://openlibrary.org/isbn/{isbn_13}.json"
@@ -70,7 +149,7 @@ class MetadataResolver:
             data = response.json()
         except ValueError:
             return None
-            
+
         title = data.get("title")
         if not title:
             return None
@@ -81,7 +160,11 @@ class MetadataResolver:
         if covers:
             cover_url = f"https://covers.openlibrary.org/b/id/{covers[0]}-L.jpg"
 
-        genres = await self._open_library_genres(isbn_13, data)
+        work_data = await self._open_library_work(data)
+        genres = await self._open_library_genres(isbn_13, data, work_data)
+        edition_description = _description_text(data.get("description"))
+        work_description = _description_text((work_data or {}).get("description"))
+        description = shorten_description(edition_description) or shorten_description(work_description)
         return MetadataResult(
             source="open_library",
             book=BookBase(
@@ -89,7 +172,7 @@ class MetadataResolver:
                 subtitle=data.get("subtitle"),
                 authors=authors,
                 genres=genres,
-                description=_description_text(data.get("description")),
+                description=description,
                 publisher=_first(data.get("publishers")),
                 published_date=data.get("publish_date"),
                 cover_url=cover_url,
@@ -119,7 +202,37 @@ class MetadataResolver:
                         authors.append(name)
         return authors
 
-    async def _open_library_genres(self, isbn_13: str, data: dict[str, Any]) -> list[str]:
+    async def _open_library_work(self, data: dict[str, Any]) -> dict[str, Any] | None:
+        works = data.get("works") or []
+        if not works:
+            return None
+        work = works[0]
+        key = work.get("key") if isinstance(work, dict) else None
+        if not key:
+            return None
+        try:
+            async with httpx.AsyncClient(
+                timeout=self.settings.metadata_timeout_seconds,
+                follow_redirects=True,
+                transport=self.transport,
+            ) as client:
+                response = await client.get(f"https://openlibrary.org{key}.json")
+        except httpx.HTTPError:
+            return None
+        if response.is_error:
+            return None
+        try:
+            payload = response.json()
+        except ValueError:
+            return None
+        return payload if isinstance(payload, dict) else None
+
+    async def _open_library_genres(
+        self,
+        isbn_13: str,
+        data: dict[str, Any],
+        work_data: dict[str, Any] | None = None,
+    ) -> list[str]:
         raw_subjects: list[str] = []
         for subject in data.get("subjects") or []:
             if isinstance(subject, dict) and isinstance(subject.get("name"), str):
@@ -148,26 +261,11 @@ class MetadataResolver:
         except (httpx.HTTPError, ValueError):
             pass
 
-        # 2) Also look at work subjects when the edition links to a work.
-        works = data.get("works") or []
-        for work in works[:1]:
-            key = work.get("key") if isinstance(work, dict) else None
-            if not key:
-                continue
-            try:
-                async with httpx.AsyncClient(
-                    timeout=self.settings.metadata_timeout_seconds,
-                    follow_redirects=True,
-                    transport=self.transport,
-                ) as client:
-                    response = await client.get(f"https://openlibrary.org{key}.json")
-                if response.is_error:
-                    continue
-                raw_subjects.extend(
-                    s for s in (response.json().get("subjects") or []) if isinstance(s, str)
-                )
-            except (httpx.HTTPError, ValueError):
-                continue
+        # 2) Use work subjects when available.
+        if work_data:
+            raw_subjects.extend(
+                s for s in (work_data.get("subjects") or []) if isinstance(s, str)
+            )
         return normalize_provider_genres(raw_subjects)
 
     async def _from_google_books(self, isbn_13: str) -> MetadataResult | None:
@@ -187,7 +285,12 @@ class MetadataResolver:
         if response.is_error:
             return None
 
-        items = response.json().get("items") or []
+        try:
+            payload = response.json()
+        except ValueError:
+            return None
+
+        items = payload.get("items") or []
         if not items:
             return None
 
@@ -205,7 +308,7 @@ class MetadataResolver:
                 subtitle=volume.get("subtitle"),
                 authors=volume.get("authors") or [],
                 genres=normalize_provider_genres(categories),
-                description=volume.get("description"),
+                description=shorten_description(volume.get("description")),
                 publisher=volume.get("publisher"),
                 published_date=volume.get("publishedDate"),
                 cover_url=image_links.get("thumbnail") or image_links.get("smallThumbnail"),
@@ -219,12 +322,3 @@ def _first(values: list[str] | None) -> str | None:
     if not values:
         return None
     return values[0]
-
-
-def _description_text(value: Any) -> str | None:
-    if isinstance(value, str):
-        return value
-    if isinstance(value, dict):
-        text = value.get("value")
-        return text if isinstance(text, str) else None
-    return None

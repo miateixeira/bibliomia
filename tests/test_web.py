@@ -122,6 +122,7 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "bulk-move" in response.text
     assert "bulk-delete" in response.text
     assert "normalize-genres" in response.text
+    assert "bookYear" in response.text
 
 
 def test_locations_page_served(app_client: TestClient) -> None:

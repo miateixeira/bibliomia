@@ -346,8 +346,12 @@ def test_book_genres_saved_and_filterable(client: TestClient) -> None:
     assert books[0]["genres"] == ["Science Fiction", "Custom Genre"]
 
     genres = client.get("/v1/genres").json()
-    assert "Science Fiction" in genres
-    assert "Custom Genre" in genres
+    assert genres == ["Custom Genre", "Science Fiction"]
+    assert "Fantasy" not in genres
+
+    all_genres = client.get("/v1/genres", params={"include_canonical": "true"}).json()
+    assert "Fantasy" in all_genres
+    assert "Custom Genre" in all_genres
 
 
 def test_normalize_library_genres_endpoint_cleans_existing_values(client: TestClient) -> None:

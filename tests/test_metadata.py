@@ -157,7 +157,7 @@ def test_open_library_subjects_are_strictly_filtered() -> None:
     assert result.book.genres == ["Science Fiction", "Fiction", "Mystery"]
 
 
-def test_google_categories_enrich_genres_when_open_library_succeeds() -> None:
+def test_google_books_primary_with_open_library_field_fallback() -> None:
     google_json = {
         "items": [
             {
@@ -186,9 +186,119 @@ def test_google_categories_enrich_genres_when_open_library_succeeds() -> None:
     result = _resolve(httpx.MockTransport(handler))
 
     assert result is not None
+    assert result.source == "google_books"
+    assert result.book.title == "From Google"
+    assert result.book.authors == ["Ursula K. Le Guin"]
+    assert result.book.subtitle == "A novel"
+    assert result.book.publisher == "Ace Books"
+    assert result.book.published_date == "1969"
+    assert result.book.cover_url == "https://covers.openlibrary.org/b/id/8239012-L.jpg"
+    assert result.book.genres == ["Fiction", "Science Fiction", "Fantasy"]
+    assert result.book.metadata_source == "google_books"
+
+
+def test_google_description_is_shortened_and_cleaned() -> None:
+    google_json = {
+        "items": [
+            {
+                "volumeInfo": {
+                    "title": "From Google",
+                    "authors": ["G. Author"],
+                    "description": (
+                        "<b>First sentence.</b> Second sentence! Third sentence? "
+                        "Fourth sentence. Fifth sentence.<br>(back cover)"
+                    ),
+                }
+            }
+        ]
+    }
+
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(404),
+                GOOGLE_PATH: httpx.Response(200, json=google_json),
+            }
+        )
+    )
+
+    assert result is not None
+    assert result.book.description == "First sentence. Second sentence! Third sentence?"
+
+
+def test_google_description_preferred_over_open_library() -> None:
+    google_json = {
+        "items": [
+            {
+                "volumeInfo": {
+                    "title": "From Google",
+                    "description": "Google description. Second sentence.",
+                }
+            }
+        ]
+    }
+
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(200, json=OL_JSON),
+                "/authors/OL123A.json": httpx.Response(200, json=OL_AUTHOR_JSON),
+                "/api/books": httpx.Response(200, json={}),
+                GOOGLE_PATH: httpx.Response(200, json=google_json),
+            }
+        )
+    )
+
+    assert result is not None
+    assert result.source == "google_books"
+    assert result.book.description == "Google description. Second sentence."
+
+
+def test_google_rate_limit_falls_back_to_open_library() -> None:
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(200, json=OL_JSON),
+                "/authors/OL123A.json": httpx.Response(200, json=OL_AUTHOR_JSON),
+                "/api/books": httpx.Response(200, json={}),
+                GOOGLE_PATH: httpx.Response(429, json={"error": {"code": 429}}),
+            }
+        )
+    )
+
+    assert result is not None
     assert result.source == "open_library"
     assert result.book.title == "The Left Hand of Darkness"
-    assert result.book.genres == ["Fiction", "Science Fiction", "Fantasy"]
+    assert result.book.description == "A science fiction novel."
+
+
+def test_open_library_work_description_used_when_edition_has_none() -> None:
+    ol_json = dict(OL_JSON)
+    ol_json.pop("description", None)
+    ol_json["works"] = [{"key": "/works/OL123W"}]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == OL_ISBN_PATH:
+            return httpx.Response(200, json=ol_json)
+        if request.url.path == "/authors/OL123A.json":
+            return httpx.Response(200, json=OL_AUTHOR_JSON)
+        if request.url.path == "/api/books":
+            return httpx.Response(200, json={})
+        if request.url.path == "/works/OL123W.json":
+            return httpx.Response(
+                200,
+                json={
+                    "subjects": ["Fantasy"],
+                    "description": "Work description. More detail here. Third sentence.",
+                },
+            )
+        return httpx.Response(500)
+
+    result = _resolve(httpx.MockTransport(handler))
+
+    assert result is not None
+    assert result.source == "open_library"
+    assert result.book.description == "Work description. More detail here. Third sentence."
 
 
 def test_google_books_extracts_categories_as_genres() -> None:

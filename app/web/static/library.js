@@ -103,6 +103,9 @@ function initLibrary(access) {
     });
     if (!result.ok) { showManageMessage(result.error, true); return; }
     showBulkResult(result.data, "Removed");
+    if (result.data && result.data.deleted_book_ids && result.data.deleted_book_ids.length) {
+      await loadGenres();
+    }
     await loadManageCopies();
     await loadBooks();
     Bibliomia.loadSummary(document.getElementById("summary"));
@@ -244,6 +247,7 @@ function initLibrary(access) {
 
   async function loadGenres() {
     if (!genreFilter) return;
+    const previous = genreFilter.value;
     const result = await Bibliomia.api("v1/genres");
     if (!result.ok) return;
     [...genreFilter.querySelectorAll("option")].slice(1).forEach((o) => o.remove());
@@ -252,6 +256,12 @@ function initLibrary(access) {
       opt.value = genre;
       opt.textContent = genre;
       genreFilter.appendChild(opt);
+    }
+    if (previous && Array.from(genreFilter.options).some((o) => o.value === previous)) {
+      genreFilter.value = previous;
+    } else if (previous) {
+      genreFilter.value = "";
+      loadBooks();
     }
   }
 
@@ -332,15 +342,17 @@ function initLibrary(access) {
     card.appendChild(title);
     const meta = document.createElement("p");
     meta.className = "book-card-authors";
-    const parts = [];
-    if (book.authors && book.authors.length) parts.push(book.authors.join(", "));
-    if (book.genres && book.genres.length) parts.push(book.genres.slice(0, 2).join(", "));
-    if (book.publisher) parts.push(book.publisher);
-    if (book.published_date) parts.push(book.published_date);
-    meta.textContent = parts.join(" · ");
+    const authorsText = (book.authors || []).join(", ");
+    const year = bookYear(book.published_date);
+    meta.textContent = [authorsText, year].filter(Boolean).join(" · ");
     card.appendChild(meta);
     card.addEventListener("click", () => openBookDetail(book.id));
     return card;
+  }
+
+  function bookYear(publishedDate) {
+    const match = String(publishedDate || "").match(/\b(\d{4})\b/);
+    return match ? match[1] : "";
   }
 
   async function openBookDetail(bookId, options) {
@@ -457,14 +469,16 @@ function initLibrary(access) {
     const genresInput = addInput("Genres (comma-separated)", (book.genres || []).join(", "));
     const genreSuggestions = document.createElement("datalist");
     genreSuggestions.id = "edit-genre-suggestions";
-    genreFilter?.querySelectorAll("option").forEach((o) => {
-      if (!o.value) return;
-      const opt = document.createElement("option");
-      opt.value = o.value;
-      genreSuggestions.appendChild(opt);
-    });
     genresInput.setAttribute("list", genreSuggestions.id);
     form.appendChild(genreSuggestions);
+    Bibliomia.api("v1/genres?include_canonical=true").then((result) => {
+      if (!result.ok) return;
+      for (const genre of (result.data || [])) {
+        const opt = document.createElement("option");
+        opt.value = genre;
+        genreSuggestions.appendChild(opt);
+      }
+    });
     const publisherInput = addInput("Publisher", book.publisher);
     const publishedInput = addInput("Published", book.published_date);
     const coverInput = addInput("Cover URL", book.cover_url);
@@ -554,6 +568,7 @@ function initLibrary(access) {
       ["Publisher", proposed.publisher || "(none)"],
       ["Published", proposed.published_date || "(none)"],
       ["Cover", proposed.cover_url || "(none)"],
+      ["Description", proposed.description || "(none)"],
     ];
     for (const [label, value] of rows) {
       const dt = document.createElement("dt");
@@ -877,6 +892,7 @@ function initLibrary(access) {
       if (result.data && result.data.book_deleted) {
         Bibliomia.closeSheet("book-sheet");
         Bibliomia.showStatus("Copy removed. The book record was also removed because no copies remain.");
+        await loadGenres();
       } else {
         Bibliomia.showStatus("Copy removed.");
         await openBookDetail(book.id);

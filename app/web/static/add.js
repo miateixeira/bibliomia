@@ -405,7 +405,7 @@ loadGenreSuggestions();
 async function loadGenreSuggestions() {
   const list = document.getElementById("genre-suggestions");
   if (!list) return;
-  const result = await Bibliomia.api("v1/genres");
+  const result = await Bibliomia.api("v1/genres?include_canonical=true");
   if (!result.ok) return;
   list.replaceChildren();
   for (const genre of (result.data || [])) {
