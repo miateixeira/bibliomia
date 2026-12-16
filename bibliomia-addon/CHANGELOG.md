@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.7
+
+- Fix Library not showing books when the browser restores an old search/filter value.
+- Reset filters on Library load and make the UI tolerant of missing filter elements.
+- Cache-bust static assets so HA app/browser caches pick up the current UI immediately.
 ## 0.1.6
 
 - Replace the available/checked-out header counts with the total number of books in the library.

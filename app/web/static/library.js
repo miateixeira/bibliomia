@@ -3,6 +3,16 @@ Bibliomia.initAccess().then((access) => {
 });
 
 function initLibrary(access) {
+  // Reset any form values restored by the browser so the Library always opens unfiltered.
+  function resetFilters() {
+    const ids = ["search-input", "filter-location", "filter-availability", "filter-owner"];
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    }
+  }
+  resetFilters();
+
   const searchForm = document.getElementById("search-form");
   const searchInput = document.getElementById("search-input");
   const booksList = document.getElementById("books-list");
@@ -22,18 +32,18 @@ function initLibrary(access) {
   Bibliomia.wireSheet("scan-sheet");
   Bibliomia.wireSheet("book-sheet");
 
-  menuButton.addEventListener("click", () => {
+  menuButton?.addEventListener("click", () => {
     const open = headerMenu.classList.toggle("hidden");
     menuButton.setAttribute("aria-expanded", open ? "false" : "true");
   });
   document.addEventListener("click", (e) => {
-    if (!headerMenu.contains(e.target) && e.target !== menuButton) {
+    if (headerMenu && !headerMenu.contains(e.target) && e.target !== menuButton) {
       headerMenu.classList.add("hidden");
-      menuButton.setAttribute("aria-expanded", "false");
+      menuButton?.setAttribute("aria-expanded", "false");
     }
   });
 
-  scanOpenButton.addEventListener("click", () => {
+  scanOpenButton?.addEventListener("click", () => {
     Bibliomia.hideStatus();
     scanResult.classList.add("hidden");
     scanResult.replaceChildren();
@@ -45,32 +55,31 @@ function initLibrary(access) {
     processScan(text);
   });
 
-  manualForm.addEventListener("submit", (e) => {
+  manualForm?.addEventListener("submit", (e) => {
     e.preventDefault();
-    const value = manualInput.value.trim();
+    const value = (manualInput?.value || "").trim();
     if (!value) return;
     processScan(value);
   });
 
   let searchTimer = null;
-  searchForm.addEventListener("submit", (e) => {
+  searchForm?.addEventListener("submit", (e) => {
     e.preventDefault();
     clearTimeout(searchTimer);
     loadBooks();
   });
-  searchInput.addEventListener("input", () => {
+  searchInput?.addEventListener("input", () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(loadBooks, 250);
   });
-  [locationFilter, availabilityFilter, ownerFilter].forEach((el) => el.addEventListener("change", loadBooks));
-  clearFilters.addEventListener("click", () => {
-    locationFilter.value = "";
-    availabilityFilter.value = "";
-    ownerFilter.value = "";
+  [locationFilter, availabilityFilter, ownerFilter].filter(Boolean).forEach((el) => el.addEventListener("change", loadBooks));
+  clearFilters?.addEventListener("click", () => {
+    resetFilters();
     loadBooks();
   });
 
   async function loadLocations() {
+    if (!locationFilter) return;
     const result = await Bibliomia.api("v1/locations");
     if (!result.ok) return;
     for (const loc of (result.data || [])) {
@@ -82,6 +91,7 @@ function initLibrary(access) {
   }
 
   function loadOwners() {
+    if (!ownerFilter) return;
     const members = (access.household_members && access.household_members.length)
       ? access.household_members
       : (access.default_owner_name ? [access.default_owner_name] : []);
@@ -94,13 +104,14 @@ function initLibrary(access) {
   }
 
   async function loadBooks() {
+    if (!booksList) return;
     const params = new URLSearchParams();
-    const q = searchInput.value.trim();
+    const q = (searchInput?.value || "").trim();
     if (q) params.set("q", q);
-    if (locationFilter.value) params.set("location_id", locationFilter.value);
-    if (ownerFilter.value) params.set("owner", ownerFilter.value);
-    if (availabilityFilter.value === "available") params.set("available", "true");
-    if (availabilityFilter.value === "checked_out") params.set("available", "false");
+    if (locationFilter?.value) params.set("location_id", locationFilter.value);
+    if (ownerFilter?.value) params.set("owner", ownerFilter.value);
+    if (availabilityFilter?.value === "available") params.set("available", "true");
+    if (availabilityFilter?.value === "checked_out") params.set("available", "false");
     const qs = params.toString();
     const result = await Bibliomia.api("v1/books" + (qs ? "?" + qs : ""));
     if (!result.ok) {
@@ -396,7 +407,7 @@ function initLibrary(access) {
   async function processScan(text) {
     scanResult.classList.add("hidden");
     scanResult.replaceChildren();
-    manualInput.value = "";
+    if (manualInput) manualInput.value = "";
     const resolved = await Bibliomia.api("v1/books/resolve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

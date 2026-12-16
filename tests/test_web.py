@@ -17,6 +17,7 @@ def test_index_page_served(app_client: TestClient) -> None:
     assert "Bibliomia" in response.text
     assert "scan" in response.text.lower()
     assert "Your household library" not in response.text
+    assert "static/library.js?v=0.1.7" in response.text
 
 
 def test_app_js_served(app_client: TestClient) -> None:
@@ -86,6 +87,7 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "ownerFilter" in response.text
     assert "publisherFilter" not in response.text
     assert "yearFilter" not in response.text
+    assert "resetFilters" in response.text
 
 
 def test_locations_page_served(app_client: TestClient) -> None:

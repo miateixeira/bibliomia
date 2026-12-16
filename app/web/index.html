@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bibliomia</title>
-  <script src="static/theme.js"></script>
-  <link rel="stylesheet" href="static/style.css">
+  <script src="static/theme.js?v=0.1.7"></script>
+  <link rel="stylesheet" href="static/style.css?v=0.1.7">
 </head>
 <body>
   <header>
@@ -26,7 +26,7 @@
 
   <main>
     <section class="panel">
-      <form id="search-form">
+      <form id="search-form" autocomplete="off">
         <label for="search-input">Search</label>
         <div class="row">
           <input id="search-input" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="Title, author, ISBN, publisher">
@@ -84,7 +84,7 @@
         <div id="scanner" class="hidden"></div>
         <p id="scan-hint" class="hidden">Point the barcode inside the frame.</p>
 
-        <form id="manual-form">
+        <form id="manual-form" autocomplete="off">
           <label for="manual-input">Or type a barcode / ISBN</label>
           <div class="row">
             <input id="manual-input" name="isbn" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 9780394743127" required>
@@ -110,8 +110,8 @@
     </div>
   </div>
 
-  <script src="static/vendor/html5-qrcode.min.js"></script>
-  <script src="static/common.js"></script>
-  <script src="static/library.js"></script>
+  <script src="static/vendor/html5-qrcode.min.js?v=0.1.7"></script>
+  <script src="static/common.js?v=0.1.7"></script>
+  <script src="static/library.js?v=0.1.7"></script>
 </body>
 </html>

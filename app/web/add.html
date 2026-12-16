@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Add book — Bibliomia</title>
-  <script src="static/theme.js"></script>
-  <link rel="stylesheet" href="static/style.css">
+  <script src="static/theme.js?v=0.1.7"></script>
+  <link rel="stylesheet" href="static/style.css?v=0.1.7">
 </head>
 <body>
   <header>
@@ -29,7 +29,7 @@
       <div id="scanner" class="hidden"></div>
       <p id="scan-hint" class="hidden">Point the barcode inside the frame.</p>
 
-      <form id="manual-form">
+      <form id="manual-form" autocomplete="off">
         <label for="manual-input">Or type a barcode / ISBN</label>
         <div class="row">
           <input id="manual-input" name="isbn" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 9780394743127" required>
@@ -42,7 +42,7 @@
     <section id="result" class="hidden" aria-live="polite"></section>
 
     <section id="save-section" class="hidden">
-      <form id="save-form" class="panel">
+      <form id="save-form" class="panel" autocomplete="off">
         <input type="hidden" id="save-isbn">
         <div id="existing-copies"></div>
         <h3>Add copy</h3>
@@ -77,8 +77,8 @@
     </section>
   </main>
 
-  <script src="static/vendor/html5-qrcode.min.js"></script>
-  <script src="static/common.js"></script>
-  <script src="static/add.js"></script>
+  <script src="static/vendor/html5-qrcode.min.js?v=0.1.7"></script>
+  <script src="static/common.js?v=0.1.7"></script>
+  <script src="static/add.js?v=0.1.7"></script>
 </body>
 </html>
