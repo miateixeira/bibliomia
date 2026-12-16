@@ -21,6 +21,7 @@
     <div id="header-menu" class="menu hidden" aria-label="Menu">
       <a href="add" data-requires="can_add_copy">Add book</a>
       <a href="locations" data-requires="can_manage_locations">Manage locations</a>
+      <button id="manage-copies-open" class="menu-button" type="button" data-requires="can_manage_copies">Manage copies</button>
       <button id="theme-toggle" class="menu-button" type="button" aria-pressed="true">Light mode</button>
       <span class="version-label">Bibliomia v__BIBLIOMIA_VERSION__</span>
     </div>
@@ -129,6 +130,34 @@
       </div>
       <div class="sheet-body">
         <div id="book-detail" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manage copies sheet (admin) -->
+  <div id="manage-copies-sheet" class="sheet hidden" aria-hidden="true">
+    <div class="sheet-backdrop"></div>
+    <div class="sheet-panel sheet-panel-wide" role="dialog" aria-modal="true" aria-label="Manage copies">
+      <div class="sheet-header">
+        <h2>Manage copies</h2>
+        <button type="button" class="icon-button" data-close-sheet aria-label="Close">✕</button>
+      </div>
+      <div class="sheet-body">
+        <p class="meta">Select copies to move to another location or remove. Checked-out copies can be moved but cannot be removed until returned.</p>
+        <div id="manage-result" class="hidden" aria-live="polite"></div>
+        <div class="row">
+          <button id="manage-select-all" type="button" class="secondary">Select all</button>
+          <button id="manage-clear-selected" type="button" class="secondary">Clear selection</button>
+        </div>
+        <div id="manage-copies-list" class="manage-copies-list"></div>
+        <div class="panel">
+          <label for="manage-copies-location">Move selected to</label>
+          <select id="manage-copies-location"></select>
+          <div class="row" style="margin-top: 0.75rem">
+            <button id="manage-move-selected" type="button">Move selected</button>
+            <button id="manage-remove-selected" type="button" class="danger">Remove selected</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

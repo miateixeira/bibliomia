@@ -36,6 +36,138 @@ function initLibrary(access) {
 
   Bibliomia.wireSheet("scan-sheet");
   Bibliomia.wireSheet("book-sheet");
+  Bibliomia.wireSheet("manage-copies-sheet");
+
+  const manageCopiesOpen = document.getElementById("manage-copies-open");
+  const manageList = document.getElementById("manage-copies-list");
+  const manageLocation = document.getElementById("manage-copies-location");
+  const manageResult = document.getElementById("manage-result");
+  const manageSelectAll = document.getElementById("manage-select-all");
+  const manageClear = document.getElementById("manage-clear-selected");
+  const manageMove = document.getElementById("manage-move-selected");
+  const manageRemove = document.getElementById("manage-remove-selected");
+
+  manageCopiesOpen?.addEventListener("click", async () => {
+    headerMenu?.classList.add("hidden");
+    manageCopiesOpen.setAttribute("aria-expanded", "false");
+    Bibliomia.openSheet("manage-copies-sheet");
+    await loadManageCopies();
+  });
+  manageSelectAll?.addEventListener("click", () => {
+    manageList?.querySelectorAll("input[type=checkbox]").forEach((cb) => { cb.checked = true; });
+  });
+  manageClear?.addEventListener("click", () => {
+    manageList?.querySelectorAll("input[type=checkbox]").forEach((cb) => { cb.checked = false; });
+  });
+  manageMove?.addEventListener("click", async () => {
+    const ids = selectedManageIds();
+    if (!ids.length) { showManageMessage("Select at least one copy.", true); return; }
+    const locationId = Number(manageLocation?.value);
+    if (!locationId) { showManageMessage("Select a location.", true); return; }
+    const result = await Bibliomia.api("v1/copies/bulk-move", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ copy_ids: ids, location_id: locationId }),
+    });
+    if (!result.ok) { showManageMessage(result.error, true); return; }
+    showBulkResult(result.data, "Moved");
+    await loadManageCopies();
+    await loadBooks();
+    Bibliomia.loadSummary(document.getElementById("summary"));
+  });
+  manageRemove?.addEventListener("click", async () => {
+    const ids = selectedManageIds();
+    if (!ids.length) { showManageMessage("Select at least one copy.", true); return; }
+    const ok = window.confirm(
+      "Remove " + ids.length + " selected copy(ies) from the library? Checked-out copies will be skipped. Removing a book's last copy also deletes the book record, and removed copies lose their loan history. This cannot be undone."
+    );
+    if (!ok) return;
+    const result = await Bibliomia.api("v1/copies/bulk-delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ copy_ids: ids }),
+    });
+    if (!result.ok) { showManageMessage(result.error, true); return; }
+    showBulkResult(result.data, "Removed");
+    await loadManageCopies();
+    await loadBooks();
+    Bibliomia.loadSummary(document.getElementById("summary"));
+  });
+
+  function selectedManageIds() {
+    if (!manageList) return [];
+    return [...manageList.querySelectorAll("input[type=checkbox]:checked")].map((cb) => Number(cb.value));
+  }
+
+  function showManageMessage(message, isError) {
+    if (!manageResult) return;
+    manageResult.textContent = message;
+    manageResult.className = "banner" + (isError ? " error" : "");
+    manageResult.classList.remove("hidden");
+  }
+
+  function showBulkResult(data, verb) {
+    const succeeded = (data.succeeded || []).length;
+    const failed = data.failed || [];
+    let message = verb + " " + succeeded + " copy(ies).";
+    if (failed.length) {
+      message += " " + failed.length + " could not be processed: "
+        + failed.map((f) => "#" + f.copy_id + " (" + f.detail + ")").join("; ") + ".";
+    }
+    if (data.deleted_book_ids && data.deleted_book_ids.length) {
+      message += " " + data.deleted_book_ids.length + " book record(s) deleted because no copies remain.";
+    }
+    showManageMessage(message, failed.length > 0);
+  }
+
+  async function loadManageCopies() {
+    if (!manageList) return;
+    const copiesRes = await Bibliomia.api("v1/copies");
+    if (!copiesRes.ok) { showManageMessage(copiesRes.error, true); return; }
+    const copies = copiesRes.data || [];
+    manageList.replaceChildren();
+    if (!copies.length) {
+      const empty = document.createElement("p");
+      empty.className = "meta";
+      empty.textContent = "No copies in the library.";
+      manageList.appendChild(empty);
+    }
+    for (const copy of copies) {
+      const label = document.createElement("label");
+      label.className = "manage-copy-row";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.value = String(copy.id);
+      label.appendChild(cb);
+      const text = document.createElement("span");
+      const title = copy.book ? copy.book.title : "(unknown book)";
+      text.textContent = [
+        title,
+        copy.location ? copy.location.name : "No location",
+        copy.owner_name ? copy.owner_name : "",
+        copy.status,
+      ].filter(Boolean).join(" · ");
+      label.appendChild(text);
+      manageList.appendChild(label);
+    }
+    await loadManageLocations();
+  }
+
+  async function loadManageLocations() {
+    if (!manageLocation) return;
+    const result = await Bibliomia.api("v1/locations");
+    if (!result.ok) return;
+    locationsCache = result.data || [];
+    const previous = manageLocation.value;
+    manageLocation.replaceChildren();
+    for (const loc of locationsCache) {
+      const opt = document.createElement("option");
+      opt.value = String(loc.id);
+      opt.textContent = loc.name;
+      manageLocation.appendChild(opt);
+    }
+    if (previous && locationsCache.some((l) => String(l.id) === previous)) manageLocation.value = previous;
+  }
 
   menuButton?.addEventListener("click", () => {
     const open = headerMenu.classList.toggle("hidden");
@@ -520,6 +652,16 @@ function initLibrary(access) {
       actions.appendChild(p);
     }
 
+    const historyBtn = document.createElement("button");
+    historyBtn.type = "button";
+    historyBtn.className = "secondary";
+    historyBtn.textContent = "History";
+    historyBtn.addEventListener("click", () => {
+      actionArea.classList.remove("hidden");
+      renderCopyHistory(actionArea, copy);
+    });
+    actions.appendChild(historyBtn);
+
     if (access.role === "admin") {
       const moveBtn = document.createElement("button");
       moveBtn.type = "button";
@@ -547,6 +689,65 @@ function initLibrary(access) {
     wrap.appendChild(row);
     wrap.appendChild(actionArea);
     return wrap;
+  }
+
+  function formatHistoryDate(value) {
+    if (!value) return null;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return date.toLocaleString();
+  }
+
+  async function renderCopyHistory(container, copy) {
+    container.replaceChildren();
+    const form = document.createElement("div");
+    form.className = "checkout-form";
+    const heading = document.createElement("p");
+    heading.className = "field";
+    const strong = document.createElement("strong");
+    strong.textContent = "Loan history";
+    heading.appendChild(strong);
+    form.appendChild(heading);
+    container.appendChild(form);
+
+    const result = await Bibliomia.api("v1/loans?copy_id=" + encodeURIComponent(copy.id));
+    if (!result.ok) {
+      const error = document.createElement("p");
+      error.className = "meta";
+      error.textContent = result.error;
+      form.appendChild(error);
+      return;
+    }
+    const loans = result.data || [];
+    if (!loans.length) {
+      const empty = document.createElement("p");
+      empty.className = "meta";
+      empty.textContent = "No loans recorded for this copy.";
+      form.appendChild(empty);
+    } else {
+      const list = document.createElement("ul");
+      list.className = "history-list";
+      for (const loan of loans) {
+        const item = document.createElement("li");
+        const borrowerName = (loan.borrower && loan.borrower.display_name) || "Unknown borrower";
+        const parts = [
+          "Checked out: " + (formatHistoryDate(loan.checked_out_at) || "unknown"),
+          loan.due_at ? "Due: " + formatHistoryDate(loan.due_at) : null,
+          loan.returned_at ? "Returned: " + formatHistoryDate(loan.returned_at) : "Still checked out",
+          loan.checkout_note ? "Checkout note: " + loan.checkout_note : null,
+          loan.return_note ? "Return note: " + loan.return_note : null,
+        ].filter(Boolean);
+        item.textContent = borrowerName + " — " + parts.join(" · ");
+        list.appendChild(item);
+      }
+      form.appendChild(list);
+    }
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "secondary";
+    close.textContent = "Close";
+    close.addEventListener("click", () => { container.classList.add("hidden"); container.replaceChildren(); });
+    form.appendChild(close);
   }
 
   function renderMoveForm(container, copy, book) {

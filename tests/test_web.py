@@ -74,6 +74,9 @@ def test_checkout_page_served(app_client: TestClient) -> None:
     assert 'id="scan-open-button"' in response.text
     assert 'id="book-sheet"' in response.text
     assert 'id="scan-diagnostics"' in response.text
+    assert 'id="manage-copies-sheet"' in response.text
+    assert 'id="manage-copies-list"' in response.text
+    assert 'id="manage-copies-open"' in response.text
 
 
 def test_return_page_served(app_client: TestClient) -> None:
@@ -114,6 +117,10 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "Add another copy" not in response.text
     assert "renderMoveForm" in response.text
     assert "renderRemoveForm" in response.text
+    assert "renderCopyHistory" in response.text
+    assert "loadManageCopies" in response.text
+    assert "bulk-move" in response.text
+    assert "bulk-delete" in response.text
 
 
 def test_locations_page_served(app_client: TestClient) -> None:
@@ -205,6 +212,8 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         assert client.delete("/v1/copies/1").status_code == 403
         assert client.patch("/v1/books/1", json={"title": "X"}).status_code == 403
         assert client.post("/v1/books/1/refresh-metadata").status_code == 403
+        assert client.post("/v1/copies/bulk-move", json={"copy_ids": [1], "location_id": 1}).status_code == 403
+        assert client.post("/v1/copies/bulk-delete", json={"copy_ids": [1]}).status_code == 403
 
         # Ingress/admin: full access
         headers = {"X-Ingress-Path": "/api/hassio_ingress/abc"}
@@ -215,3 +224,4 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         assert access["role"] == "admin"
         assert access["can_add_copy"] is True
         assert access["can_manage_locations"] is True
+        assert access["can_manage_copies"] is True

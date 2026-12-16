@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.14
+
+- Add a per-copy History action showing checkout/return timeline (borrower, dates, notes).
+- Add admin Manage copies sheet with copy selection to bulk move to a location or bulk remove; checked-out copies are skipped for removal and removing a book's last copy deletes the book record.
 ## 0.1.13
 
 - Smarter duplicate handling: existing-ISBN lookups show existing copies with a View in Library link; new ISBNs warn about possible duplicates by matching title/author.

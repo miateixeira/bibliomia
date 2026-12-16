@@ -128,6 +128,7 @@ def create_app(settings=None) -> FastAPI:
             "can_return": True,
             "can_add_copy": is_admin,
             "can_manage_locations": is_admin,
+            "can_manage_copies": is_admin,
             "household_members": request.app.state.settings.household_members,
             "default_owner_name": request.app.state.settings.default_owner_name,
         }

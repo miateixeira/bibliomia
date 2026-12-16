@@ -15,6 +15,10 @@ from app.api.schemas import (
     BorrowerIdentity,
     BorrowerPatch,
     BorrowerRead,
+    BulkCopyDelete,
+    BulkCopyMove,
+    BulkCopyResponse,
+    BulkFailure,
     CopyCreate,
     CopyDeleteResponse,
     CopyPatch,
@@ -429,6 +433,67 @@ def _active_loan_for_copy(db: Session, copy_id: int) -> Loan | None:
 @router.get("/copies/{copy_id}", response_model=CopyRead, tags=["copies"])
 def get_copy(copy_id: int, db: Annotated[Session, Depends(get_db)]) -> CopyRead:
     return CopyRead.from_model(_copy_or_404(db, copy_id))
+
+
+@router.post("/copies/bulk-move", response_model=BulkCopyResponse, tags=["copies"])
+def bulk_move_copies(payload: BulkCopyMove, db: Annotated[Session, Depends(get_db)]) -> BulkCopyResponse:
+    location = db.get(Location, payload.location_id)
+    if location is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Location not found.")
+    if not location.active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot move copies to an inactive location.",
+        )
+    response = BulkCopyResponse()
+    seen: set[int] = set()
+    for copy_id in payload.copy_ids:
+        if copy_id in seen:
+            continue
+        seen.add(copy_id)
+        copy = db.get(Copy, copy_id)
+        if copy is None:
+            response.failed.append(BulkFailure(copy_id=copy_id, detail="Copy not found."))
+            continue
+        copy.location = location
+        copy.location_id = location.id
+        response.succeeded.append(copy_id)
+    db.commit()
+    return response
+
+
+@router.post("/copies/bulk-delete", response_model=BulkCopyResponse, tags=["copies"])
+def bulk_delete_copies(payload: BulkCopyDelete, db: Annotated[Session, Depends(get_db)]) -> BulkCopyResponse:
+    response = BulkCopyResponse()
+    seen: set[int] = set()
+    for copy_id in payload.copy_ids:
+        if copy_id in seen:
+            continue
+        seen.add(copy_id)
+        copy = db.get(Copy, copy_id)
+        if copy is None:
+            response.failed.append(BulkFailure(copy_id=copy_id, detail="Copy not found."))
+            continue
+        if copy.status == "checked_out" or _active_loan_for_copy(db, copy_id) is not None:
+            response.failed.append(
+                BulkFailure(copy_id=copy_id, detail="Cannot remove a checked-out copy. Return it first.")
+            )
+            continue
+        book_id = copy.book_id
+        for loan in db.scalars(select(Loan).where(Loan.copy_id == copy_id)).all():
+            db.delete(loan)
+        db.delete(copy)
+        db.flush()
+        remaining = db.scalar(select(func.count()).select_from(Copy).where(Copy.book_id == book_id))
+        if (remaining or 0) == 0:
+            book = db.get(Book, book_id)
+            if book is not None:
+                db.delete(book)
+                if book_id not in response.deleted_book_ids:
+                    response.deleted_book_ids.append(book_id)
+        response.succeeded.append(copy_id)
+    db.commit()
+    return response
 
 
 @router.patch("/copies/{copy_id}", response_model=CopyRead, tags=["copies"])

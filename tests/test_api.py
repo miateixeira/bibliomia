@@ -405,6 +405,112 @@ def test_book_sort_recently_added_and_recent_activity(client: TestClient) -> Non
     assert client.get("/v1/books", params={"sort": "recent_activity"}).json()[0]["title"] == "First Book"
 
 
+def test_loan_history_query_by_copy(client: TestClient) -> None:
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    ).json()
+    loan = client.post(
+        "/v1/loans",
+        json={
+            "copy_id": copy["id"],
+            "borrower": {"display_name": "Alex Reader", "email": "alex@example.com"},
+        },
+    ).json()
+    assert client.post(f"/v1/loans/{loan['id']}/return", json={"return_note": "fine"}).status_code == 200
+
+    history = client.get("/v1/loans", params={"copy_id": copy["id"]})
+    assert history.status_code == 200
+    items = history.json()
+    assert len(items) == 1
+    assert items[0]["borrower"]["display_name"] == "Alex Reader"
+    assert items[0]["returned_at"] is not None
+    assert items[0]["return_note"] == "fine"
+
+
+def test_bulk_move_copies(client: TestClient) -> None:
+    shelf_a = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    shelf_b = client.post("/v1/locations", json={"name": "Shelf B", "code": "shelf-b"}).json()
+    copy_ids = []
+    for isbn, title in [
+        ("0-441-47812-3", "Book One"),
+        ("0-553-29335-4", "Book Two"),
+    ]:
+        copy = client.post(
+            "/v1/copies",
+            json={
+                "isbn": isbn,
+                "location_id": shelf_a["id"],
+                "owner_name": "Mia",
+                "book": {"title": title, "metadata_source": "manual"},
+            },
+        ).json()
+        copy_ids.append(copy["id"])
+
+    response = client.post(
+        "/v1/copies/bulk-move",
+        json={"copy_ids": copy_ids + [999999], "location_id": shelf_b["id"]},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["succeeded"] == copy_ids
+    assert data["failed"] == [{"copy_id": 999999, "detail": "Copy not found."}]
+    for copy_id in copy_ids:
+        assert client.get(f"/v1/copies/{copy_id}").json()["location"]["id"] == shelf_b["id"]
+
+
+def test_bulk_delete_copies_skips_checked_out_and_deletes_orphan_books(client: TestClient) -> None:
+    shelf = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    available = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": shelf["id"],
+            "owner_name": "Mia",
+            "book": {"title": "Available Book", "metadata_source": "manual"},
+        },
+    ).json()
+    checked_out = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-553-29335-4",
+            "location_id": shelf["id"],
+            "owner_name": "Mia",
+            "book": {"title": "Checked Out Book", "metadata_source": "manual"},
+        },
+    ).json()
+    loan = client.post(
+        "/v1/loans",
+        json={
+            "copy_id": checked_out["id"],
+            "borrower": {"display_name": "Alex Reader", "email": "alex@example.com"},
+        },
+    )
+    assert loan.status_code == 201
+
+    response = client.post(
+        "/v1/copies/bulk-delete",
+        json={"copy_ids": [available["id"], checked_out["id"]]},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["succeeded"] == [available["id"]]
+    assert data["failed"][0]["copy_id"] == checked_out["id"]
+    assert "checked-out" in data["failed"][0]["detail"].lower()
+    assert data["deleted_book_ids"] == [available["book_id"]]
+    assert client.get(f"/v1/books/{available['book_id']}").status_code == 404
+    assert client.get(f"/v1/books/{checked_out['book_id']}").status_code == 200
+    assert len(client.get("/v1/loans", params={"copy_id": checked_out["id"]}).json()) == 1
+
+
 def test_update_book_metadata_and_genres(client: TestClient) -> None:
     location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
     copy = client.post(

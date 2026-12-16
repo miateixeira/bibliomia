@@ -413,7 +413,7 @@
     const result = await api("v1/access");
     if (!result.ok || !result.data) {
       // Safe default: assume guest/limited.
-      return { role: "guest", can_browse: true, can_checkout: true, can_return: true, can_add_copy: false, can_manage_locations: false };
+      return { role: "guest", can_browse: true, can_checkout: true, can_return: true, can_add_copy: false, can_manage_locations: false, can_manage_copies: false };
     }
     return result.data;
   }

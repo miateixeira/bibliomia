@@ -94,6 +94,26 @@ class CopyDeleteResponse(BaseModel):
     book_deleted: bool
 
 
+class BulkCopyMove(BaseModel):
+    copy_ids: list[int] = Field(min_length=1)
+    location_id: int
+
+
+class BulkCopyDelete(BaseModel):
+    copy_ids: list[int] = Field(min_length=1)
+
+
+class BulkFailure(BaseModel):
+    copy_id: int
+    detail: str
+
+
+class BulkCopyResponse(BaseModel):
+    succeeded: list[int] = Field(default_factory=list)
+    failed: list[BulkFailure] = Field(default_factory=list)
+    deleted_book_ids: list[int] = Field(default_factory=list)
+
+
 class CopyRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
