@@ -73,6 +73,7 @@ def test_checkout_page_served(app_client: TestClient) -> None:
     assert response.status_code == 200
     assert 'id="scan-open-button"' in response.text
     assert 'id="book-sheet"' in response.text
+    assert 'id="scan-diagnostics"' in response.text
 
 
 def test_return_page_served(app_client: TestClient) -> None:
@@ -140,6 +141,8 @@ def test_common_js_served(app_client: TestClient) -> None:
     assert "scanFile" in response.text
     assert "capture" in response.text
     assert "in the library" in response.text
+    assert "decodePhotoWithVariants" in response.text
+    assert "getDiagnostics" in response.text
 
 
 def test_add_js_served(app_client: TestClient) -> None:

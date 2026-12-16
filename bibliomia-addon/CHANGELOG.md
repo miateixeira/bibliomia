@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.12
+
+- Improve plain-HTTP photo scanning with retry passes (downscale, grayscale/contrast, rotated variants).
+- Add scan diagnostics (secure context, camera APIs, permission, mode, decode attempts, last error/value) with a Copy diagnostics button.
 ## 0.1.11
 
 - Add Library sorting: Title, Author, Recently added, and Recent activity.

@@ -628,6 +628,13 @@ textarea:focus {
 .sheet-body { padding: 1rem; }
 body.sheet-open { overflow: hidden; }
 
+.diagnostics { margin-top: 1rem; font-size: 0.85rem; color: var(--muted); }
+.diagnostics summary { cursor: pointer; font-weight: 500; }
+.diagnostics-list { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 0.75rem; margin: 0.75rem 0; }
+.diagnostics-list dt { font-weight: 500; }
+.diagnostics-list dd { margin: 0; word-break: break-word; }
+.diagnostics button { margin-top: 0.5rem; }
+
 @media (min-width: 800px) {
   .sheet-panel { left: 50%; right: auto; top: 5vh; bottom: auto; width: min(760px, calc(100vw - 2rem)); transform: translateX(-50%); border-radius: 16px; max-height: 90vh; }
   .sheet-panel-wide { width: min(900px, calc(100vw - 2rem)); }

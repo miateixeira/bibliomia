@@ -78,14 +78,89 @@
     const scannerDiv = document.getElementById(options.scannerId || "scanner");
     const scanButton = document.getElementById(options.buttonId || "scan-button");
     const scanHint = document.getElementById(options.hintId || "scan-hint");
+    const diagnosticsEl = document.getElementById(options.diagnosticsId || "scan-diagnostics");
     let scanner = null;
     let scanning = false;
 
-    if (!scannerDiv || !scanButton) {
-      return { start: async () => {}, stop: async () => {} };
+    const diagnostics = {
+      secureContext: !!window.isSecureContext,
+      mediaDevices: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+      html5qrcode: typeof Html5Qrcode !== "undefined",
+      mode: "none",
+      permission: "unknown",
+      lastAttempt: null,
+      lastError: null,
+      lastDecoded: null,
+      lastDecodedAt: null,
+      attempts: 0,
+    };
+
+    function updateDiagnostics() {
+      if (!diagnosticsEl) return;
+      diagnosticsEl.replaceChildren();
+      const lines = [
+        ["Mode", diagnostics.mode],
+        ["Secure context (live camera)", diagnostics.secureContext ? "yes" : "no"],
+        ["Camera API available", diagnostics.mediaDevices ? "yes" : "no"],
+        ["Decoder loaded", diagnostics.html5qrcode ? "yes" : "no"],
+        ["Camera permission", diagnostics.permission],
+        ["Photo decode attempts", String(diagnostics.attempts)],
+        ["Last attempt", diagnostics.lastAttempt || "none"],
+        ["Last error", diagnostics.lastError || "none"],
+        ["Last decoded value", diagnostics.lastDecoded || "none"],
+      ];
+      const list = document.createElement("dl");
+      list.className = "diagnostics-list";
+      for (const [label, value] of lines) {
+        const dt = document.createElement("dt");
+        dt.textContent = label;
+        const dd = document.createElement("dd");
+        dd.textContent = value;
+        list.appendChild(dt);
+        list.appendChild(dd);
+      }
+      diagnosticsEl.appendChild(list);
     }
 
-    const canLiveScan = !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof Html5Qrcode !== "undefined");
+    const copyDiagnosticsButton = document.getElementById(options.copyDiagnosticsButtonId || "copy-scan-diagnostics");
+    if (copyDiagnosticsButton) {
+      copyDiagnosticsButton.addEventListener("click", async () => {
+        const payload = JSON.stringify(diagnostics, null, 2);
+        try {
+          await navigator.clipboard.writeText(payload);
+          copyDiagnosticsButton.textContent = "Copied";
+          setTimeout(() => { copyDiagnosticsButton.textContent = "Copy diagnostics"; }, 1500);
+        } catch (err) {
+          diagnostics.lastError = "Clipboard unavailable: " + String(err);
+          updateDiagnostics();
+        }
+      });
+    }
+
+    function refreshPermission() {
+      if (!navigator.permissions || !navigator.permissions.query) return;
+      try {
+        navigator.permissions.query({ name: "camera" }).then((status) => {
+          diagnostics.permission = status.state || "unknown";
+          updateDiagnostics();
+        }).catch(() => {});
+      } catch (err) {
+        // best effort
+      }
+    }
+
+    if (!scannerDiv || !scanButton) {
+      return {
+        start: async () => {},
+        stop: async () => {},
+        getDiagnostics: () => ({ ...diagnostics }),
+      };
+    }
+
+    const canLiveScan = !!(diagnostics.secureContext && diagnostics.mediaDevices && diagnostics.html5qrcode);
+    diagnostics.mode = canLiveScan ? "live camera" : "photo capture";
+    refreshPermission();
+    updateDiagnostics();
 
     // Fallback for plain HTTP (no getUserMedia secure context): take a still photo and decode it locally.
     const fileInput = document.createElement("input");
@@ -102,18 +177,138 @@
     fileScannerHost.style.display = "none";
     scannerDiv.insertAdjacentElement("afterend", fileScannerHost);
 
+    function loadImage(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          resolve(img);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error("Could not load image."));
+        };
+        img.src = url;
+      });
+    }
+
+    function canvasToFile(canvas) {
+      return new Promise((resolve) => {
+        canvas.toBlob((blob) => {
+          if (!blob) {
+            resolve(null);
+            return;
+          }
+          resolve(new File([blob], "scan.jpg", { type: "image/jpeg", lastModified: Date.now() }));
+        }, "image/jpeg", 0.92);
+      });
+    }
+
+    function makeVariant(img, spec) {
+      const scale = spec.scale || 1;
+      const rotate = spec.rotate || 0;
+      let width = Math.max(1, Math.round(img.naturalWidth * scale));
+      let height = Math.max(1, Math.round(img.naturalHeight * scale));
+      if (rotate === 90 || rotate === 270) {
+        [width, height] = [height, width];
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return Promise.resolve(null);
+      ctx.translate(width / 2, height / 2);
+      ctx.rotate((rotate * Math.PI) / 180);
+      const drawW = Math.max(1, Math.round(img.naturalWidth * scale));
+      const drawH = Math.max(1, Math.round(img.naturalHeight * scale));
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+      if (spec.grayscale) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        const data = ctx.getImageData(0, 0, width, height);
+        const pixels = data.data;
+        const contrast = spec.contrast || 1;
+        for (let i = 0; i < pixels.length; i += 4) {
+          let gray = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+          gray = (gray - 128) * contrast + 128;
+          gray = Math.max(0, Math.min(255, gray));
+          pixels[i] = gray;
+          pixels[i + 1] = gray;
+          pixels[i + 2] = gray;
+        }
+        ctx.putImageData(data, 0, 0);
+      }
+      return canvasToFile(canvas);
+    }
+
+    async function decodeFile(file) {
+      if (typeof Html5Qrcode === "undefined") {
+        throw new Error("Barcode decoder is not loaded.");
+      }
+      const attempt = new Html5Qrcode(fileScannerHost.id, { formatsToSupport: FORMATS, verbose: false });
+      try {
+        return await attempt.scanFile(file, false);
+      } finally {
+        try { attempt.clear(); } catch (err) { /* best effort */ }
+      }
+    }
+
+    async function decodePhotoWithVariants(file) {
+      const maxDim = 2200;
+      const img = await loadImage(file);
+      const baseScale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+      const variants = [
+        { label: "original", file },
+      ];
+      const pushVariant = async (label, spec) => {
+        const variant = await makeVariant(img, spec);
+        if (variant) variants.push({ label, file: variant });
+      };
+      if (baseScale < 1) {
+        await pushVariant("downscaled", { scale: baseScale });
+      }
+      await pushVariant("grayscale+contrast", { scale: baseScale, grayscale: true, contrast: 1.6 });
+      await pushVariant("rotate 90 grayscale", { scale: baseScale, rotate: 90, grayscale: true, contrast: 1.4 });
+      await pushVariant("rotate 270 grayscale", { scale: baseScale, rotate: 270, grayscale: true, contrast: 1.4 });
+      await pushVariant("rotate 180 grayscale", { scale: baseScale, rotate: 180, grayscale: true, contrast: 1.4 });
+
+      let lastError = null;
+      for (const variant of variants) {
+        diagnostics.attempts += 1;
+        diagnostics.lastAttempt = variant.label;
+        updateDiagnostics();
+        try {
+          const text = await decodeFile(variant.file);
+          diagnostics.lastError = null;
+          return { text, variant: variant.label };
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      diagnostics.lastError = lastError ? String(lastError.message || lastError) : "No barcode found.";
+      throw lastError || new Error("No barcode found.");
+    }
+
     async function scanPhotoFile(file) {
       if (!file) return;
       hideStatus();
       showStatus("Scanning photo...");
       scanButton.disabled = true;
+      diagnostics.attempts = 0;
+      diagnostics.lastError = null;
+      diagnostics.lastAttempt = null;
+      updateDiagnostics();
       try {
-        const fileScanner = new Html5Qrcode(fileScannerHost.id, { formatsToSupport: FORMATS, verbose: false });
-        const decodedText = await fileScanner.scanFile(file, false);
-        try { fileScanner.clear(); } catch (err) { /* best effort */ }
+        const decoded = await decodePhotoWithVariants(file);
+        const decodedText = decoded.text;
+        diagnostics.lastAttempt = decoded.variant;
+        diagnostics.lastDecoded = decodedText;
+        diagnostics.lastDecodedAt = new Date().toISOString();
+        updateDiagnostics();
         hideStatus();
         onDecoded(decodedText);
       } catch (err) {
+        updateDiagnostics();
         hideStatus();
         showError("Could not read a barcode from that photo. Try again with the barcode clearly in frame, or enter the ISBN manually.");
       } finally {
@@ -141,6 +336,11 @@
             formatsToSupport: FORMATS,
           },
           (decodedText) => {
+            diagnostics.lastDecoded = decodedText;
+            diagnostics.lastDecodedAt = new Date().toISOString();
+            diagnostics.lastError = null;
+            diagnostics.lastAttempt = "live camera";
+            updateDiagnostics();
             stopLive();
             onDecoded(decodedText);
           },
@@ -151,6 +351,9 @@
         scannerDiv.classList.add("hidden");
         if (scanHint) scanHint.classList.add("hidden");
         scanButton.textContent = "Scan barcode";
+        diagnostics.lastError = String(err && err.message ? err.message : err);
+        diagnostics.lastAttempt = "live camera";
+        updateDiagnostics();
         showError("Could not start the camera: " + err);
       }
     }
@@ -178,7 +381,11 @@
           startLive();
         }
       });
-      return { start: startLive, stop: stopLive };
+      return {
+        start: startLive,
+        stop: stopLive,
+        getDiagnostics: () => ({ ...diagnostics }),
+      };
     }
 
     // Plain-HTTP fallback: single button opens native camera/photo capture.
@@ -186,7 +393,11 @@
     scanButton.addEventListener("click", () => {
       fileInput.click();
     });
-    return { start: async () => fileInput.click(), stop: async () => {} };
+    return {
+      start: async () => fileInput.click(),
+      stop: async () => {},
+      getDiagnostics: () => ({ ...diagnostics }),
+    };
   }
 
   async function loadSummary(element) {

@@ -29,7 +29,7 @@ Non-household guests can't use the HA app/panel (HA has no guest mode). To let g
 
 **UI note:** the Library summary shows the total number of books in the library. Clicking a book opens a detail sheet with stored metadata, copies, availability, and checkout/return actions. Admins can move a copy to a different location or remove a copy from this sheet; removing a checked-out copy is blocked, and removing the last copy also deletes the book record. Owners are selected from `household_members` when adding a book and can be used as a Library filter. Genres are populated from Google Books categories / Open Library subjects, can be edited when adding a book, and can be used to search and filter the Library, which also supports sorting by Title, Author, Recently added, or Recent activity. Open the header menu to see the running version (`Bibliomia vX.Y.Z`).
 
-**Camera scanning note:** the scan button uses live camera on HTTPS and falls back to photo-capture on plain HTTP (no HTTPS required). Manual entry is always available.
+**Camera scanning note:** the scan button uses live camera on HTTPS and falls back to photo-capture on plain HTTP (no HTTPS required), retrying with preprocessed/rotated image variants. Open **Scan diagnostics** in the scan sheet to see camera support, decode attempts, last error/value, and copy the details for troubleshooting. Manual entry is always available.
 
 ## If the UI still looks old after updating
 
