@@ -158,6 +158,9 @@ def test_common_js_served(app_client: TestClient) -> None:
     assert "isPlausibleIsbnBarcode" in response.text
     assert "FORMATS_EAN13" in response.text
     assert "non-ISBN barcode" in response.text
+    assert "binarizedVariantsForCrop" in response.text
+    assert "detectBarcodeBands" in response.text
+    assert "computeOtsuThreshold" in response.text
 
 
 def test_add_js_served(app_client: TestClient) -> None:

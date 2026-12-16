@@ -228,15 +228,18 @@
       });
     }
 
-    function canvasToFile(canvas) {
+    function canvasToFile(canvas, mimeType, quality) {
+      const type = mimeType || "image/jpeg";
+      const q = quality == null ? 0.92 : quality;
+      const ext = type === "image/png" ? "png" : "jpg";
       return new Promise((resolve) => {
         canvas.toBlob((blob) => {
           if (!blob) {
             resolve(null);
             return;
           }
-          resolve(new File([blob], "scan.jpg", { type: "image/jpeg", lastModified: Date.now() }));
-        }, "image/jpeg", 0.92);
+          resolve(new File([blob], "scan." + ext, { type, lastModified: Date.now() }));
+        }, type, q);
       });
     }
 
@@ -274,6 +277,180 @@
         ctx.putImageData(data, 0, 0);
       }
       return canvasToFile(canvas);
+    }
+
+    function drawCropCanvas(img, crop, maxDim) {
+      const sx = Math.max(0, Math.round(crop.x || 0));
+      const sy = Math.max(0, Math.round(crop.y || 0));
+      const sw = Math.min(img.naturalWidth - sx, Math.max(1, Math.round(crop.width || img.naturalWidth)));
+      const sh = Math.min(img.naturalHeight - sy, Math.max(1, Math.round(crop.height || img.naturalHeight)));
+      if (sw <= 0 || sh <= 0) return null;
+      let scale = 1;
+      if (maxDim) {
+        scale = Math.min(1, maxDim / Math.max(sw, sh));
+      }
+      const cw = Math.max(1, Math.round(sw * scale));
+      const ch = Math.max(1, Math.round(sh * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
+      return canvas;
+    }
+
+    function computeOtsuThreshold(canvas) {
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return 128;
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const hist = new Array(256).fill(0);
+      const total = canvas.width * canvas.height;
+      for (let i = 0; i < data.length; i += 4) {
+        const g = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+        hist[g] += 1;
+      }
+      let sum = 0;
+      for (let i = 0; i < 256; i++) sum += i * hist[i];
+      let sumB = 0;
+      let weightB = 0;
+      let maxVariance = -1;
+      let threshold = 128;
+      for (let t = 0; t < 256; t++) {
+        weightB += hist[t];
+        if (!weightB) continue;
+        const weightF = total - weightB;
+        if (!weightF) break;
+        sumB += t * hist[t];
+        const meanB = sumB / weightB;
+        const meanF = (sum - sumB) / weightF;
+        const between = weightB * weightF * (meanB - meanF) * (meanB - meanF);
+        if (between > maxVariance) {
+          maxVariance = between;
+          threshold = t;
+        }
+      }
+      return threshold;
+    }
+
+    function applyThreshold(canvas, threshold) {
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const pixels = data.data;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const gray = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+        const value = gray < threshold ? 0 : 255;
+        pixels[i] = value;
+        pixels[i + 1] = value;
+        pixels[i + 2] = value;
+        pixels[i + 3] = 255;
+      }
+      ctx.putImageData(data, 0, 0);
+    }
+
+    async function binarizedVariantsForCrop(img, crop, labelPrefix, maxDim) {
+      const sample = drawCropCanvas(img, crop, maxDim);
+      if (!sample) return [];
+      const otsu = computeOtsuThreshold(sample);
+      const thresholds = Array.from(new Set([
+        Math.max(20, Math.round(otsu * 0.8)),
+        Math.max(20, Math.round(otsu)),
+        Math.min(245, Math.round(otsu * 1.25)),
+      ])).filter((value) => value > 0 && value < 255);
+      const out = [];
+      for (const threshold of thresholds) {
+        const canvas = drawCropCanvas(img, crop, maxDim);
+        if (!canvas) continue;
+        applyThreshold(canvas, threshold);
+        const file = await canvasToFile(canvas, "image/png");
+        if (file) out.push({ label: labelPrefix + " threshold " + threshold, file });
+      }
+      return out;
+    }
+
+    function detectBarcodeBands(img) {
+      const analysisWidth = 360;
+      const scale = Math.min(1, analysisWidth / Math.max(1, img.naturalWidth));
+      const aw = Math.max(1, Math.round(img.naturalWidth * scale));
+      const ah = Math.max(1, Math.round(img.naturalHeight * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = aw;
+      canvas.height = ah;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return [];
+      ctx.drawImage(img, 0, 0, aw, ah);
+      let data;
+      try {
+        data = ctx.getImageData(0, 0, aw, ah).data;
+      } catch (err) {
+        return [];
+      }
+      const rowScores = new Array(ah).fill(0);
+      for (let y = 0; y < ah; y++) {
+        let transitions = 0;
+        let rowStart = y * aw * 4;
+        let prev = 0.299 * data[rowStart] + 0.587 * data[rowStart + 1] + 0.114 * data[rowStart + 2];
+        for (let x = 1; x < aw; x++) {
+          const i = rowStart + x * 4;
+          const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          if (Math.abs(lum - prev) >= 26) transitions += 1;
+          prev = lum;
+        }
+        rowScores[y] = transitions;
+      }
+      const smooth = rowScores.map((_, y) => {
+        let sum = 0;
+        let count = 0;
+        for (let d = -2; d <= 2; d++) {
+          const yy = y + d;
+          if (yy >= 0 && yy < ah) {
+            sum += rowScores[yy];
+            count += 1;
+          }
+        }
+        return sum / count;
+      });
+      const maxScore = Math.max(...smooth);
+      if (!Number.isFinite(maxScore) || maxScore < 6) return [];
+      const threshold = Math.max(6, maxScore * 0.55);
+      const runs = [];
+      let start = -1;
+      let last = -1;
+      for (let y = 0; y < ah; y++) {
+        if (smooth[y] >= threshold) {
+          if (start < 0) start = y;
+          last = y;
+        } else if (start >= 0 && y - last > 2) {
+          runs.push({ y0: start, y1: last });
+          start = -1;
+          last = -1;
+        }
+      }
+      if (start >= 0) runs.push({ y0: start, y1: last });
+
+      const bands = runs
+        .filter((run) => run.y1 - run.y0 + 1 >= 3)
+        .map((run) => {
+          const length = run.y1 - run.y0 + 1;
+          let sum = 0;
+          for (let y = run.y0; y <= run.y1; y++) sum += smooth[y];
+          const avg = sum / length;
+          return { ...run, length, avg, score: avg * Math.sqrt(length) };
+        })
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 2);
+
+      const bandsPx = [];
+      for (const run of bands) {
+        const pad = Math.max(Math.round(run.length * 0.35), Math.round(ah * 0.015));
+        const y0 = Math.max(0, Math.round((run.y0 - pad) * img.naturalHeight / ah));
+        const y1 = Math.min(img.naturalHeight, Math.round((run.y1 + pad) * img.naturalHeight / ah));
+        if (y1 > y0) {
+          bandsPx.push({ x: 0, y: y0, width: img.naturalWidth, height: y1 - y0 });
+        }
+      }
+      return bandsPx;
     }
 
     async function decodeFileWithFormats(file, formats) {
@@ -337,6 +514,33 @@
       for (const variant of variants) {
         const text = await tryDecode(variant, ean13Formats, " (EAN-13)");
         if (text) return { text, variant: variant.label };
+      }
+
+      // Second pass: binarized full image (helps dark backgrounds and uneven lighting).
+      const fullBinary = await binarizedVariantsForCrop(
+        img,
+        { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight },
+        "binarized full",
+        2200
+      );
+      for (const variant of fullBinary) {
+        const text = await tryDecode(variant, ean13Formats, "");
+        if (text) return { text, variant: variant.label };
+      }
+
+      // Third pass: detect high-transition horizontal bands (barcode area) and decode thresholded crops.
+      const bands = detectBarcodeBands(img);
+      for (let index = 0; index < bands.length; index++) {
+        const bandVariants = await binarizedVariantsForCrop(
+          img,
+          bands[index],
+          "barcode band " + (index + 1),
+          2200
+        );
+        for (const variant of bandVariants) {
+          const text = await tryDecode(variant, ean13Formats, "");
+          if (text) return { text, variant: variant.label };
+        }
       }
 
       // Fallback pass on the main image variants to detect non-ISBN barcodes for guidance.

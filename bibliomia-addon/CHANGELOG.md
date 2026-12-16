@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.19
+
+- Improve photo-capture barcode decoding for phones/WebViews without native BarcodeDetector: retry with Otsu-binarized image variants and auto-detected horizontal barcode band crops.
 ## 0.1.18
 
 - Scan ISBNs using EAN-13 first and ignore short non-ISBN add-on/price barcodes (e.g. 5-digit codes) while continuing live scanning.
