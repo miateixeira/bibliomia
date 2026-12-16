@@ -40,6 +40,14 @@ There are no top-level tabs. The **Library** is the home screen for everyone:
 - **Scan book** opens a sheet that combines live camera scanning (HTTPS), photo-capture scanning (plain HTTP), and manual ISBN entry. Checkout and return are handled from the resolved book's detail sheet, not separate pages.
 - The header summary shows the **total number of books in the library** in place of the old available/checked-out counts.
 - Admin-only pages: **Add book** (full page with a required owner dropdown) and **Manage locations** (header menu). Guests never see these links, and the API enforces the same boundary.
+- Open the header menu to see the running version (`Bibliomia vX.Y.Z`). Pages and static assets are served with no-store cache headers and versioned asset URLs, so HA's app/browser should not keep an old UI after an update.
+
+### If the UI looks old after updating
+
+The add-on store showing a new version does not guarantee the HA app's WebView has fetched the new page. Check the version in Bibliomia's header menu:
+
+- If it shows an older version, reload the repository in HA, reinstall/update the add-on, and restart it. The running version is also returned by `GET /health` and `GET /v1/access` and logged at startup.
+- If it shows the current version but the layout is old, the WebView is using a cached page from before no-store headers were added. Clear the HA app cache (or open the panel in a normal browser once) and reopen the sidebar panel.
 
 ## Guest checkout (QR, home Wi‑Fi)
 

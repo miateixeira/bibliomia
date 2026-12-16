@@ -9,6 +9,7 @@ from app.core.settings import Settings, get_settings
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import create_app
+from app.version import APP_VERSION
 
 
 @pytest.fixture
@@ -50,7 +51,7 @@ def test_health(client: TestClient) -> None:
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "version": APP_VERSION}
 
 
 def test_create_and_list_location(client: TestClient) -> None:

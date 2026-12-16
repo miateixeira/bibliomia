@@ -27,9 +27,16 @@ Non-household guests can't use the HA app/panel (HA has no guest mode). To let g
 3. Print a QR code that points to: `http://<YOUR-HA-LAN-IP>:<PORT>/` (example: `http://192.168.1.50:8000/`). The legacy `/browse`, `/checkout`, and `/return` paths also open the Library.
 4. Guests scan the QR on their own phone, can filter by location/availability/owner, and use **manual ISBN entry** when scanning is unavailable.
 
-**UI note:** the Library summary shows the total number of books in the library. Clicking a book opens a detail sheet with stored metadata, copies, availability, and checkout/return actions. Owners are selected from `household_members` when adding a book and can be used as a Library filter.
+**UI note:** the Library summary shows the total number of books in the library. Clicking a book opens a detail sheet with stored metadata, copies, availability, and checkout/return actions. Owners are selected from `household_members` when adding a book and can be used as a Library filter. Open the header menu to see the running version (`Bibliomia vX.Y.Z`).
 
 **Camera scanning note:** the scan button uses live camera on HTTPS and falls back to photo-capture on plain HTTP (no HTTPS required). Manual entry is always available.
+
+## If the UI still looks old after updating
+
+The add-on store version can be current while the Home Assistant app's WebView keeps serving an old cached `index.html`.
+
+1. Open the Bibliomia sidebar panel and the header menu. If it shows an older `Bibliomia vX.Y.Z`, update/reinstall the add-on and restart it. The same version is in `GET /health`, `GET /v1/access`, and the add-on startup log.
+2. If it shows the current version but the old tabbed layout remains, clear the HA app cache or open the panel in a normal browser once, then reopen the sidebar panel. From 0.1.8 onward, all responses use no-store cache headers and asset URLs are tied to the running version, so this should not recur.
 
 ## Migration from the old standalone deployment
 

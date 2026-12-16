@@ -588,6 +588,7 @@ textarea:focus {
 .menu { margin-top: 0.75rem; padding: 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
 .menu a { color: var(--accent-dark); text-decoration: none; font-weight: 500; }
 .menu-button { background: transparent; color: var(--muted); border: 1px solid var(--border-strong); padding: 0.35rem 0.7rem; font-size: 0.85rem; }
+.version-label { margin-left: auto; color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
 
 .panel { margin-top: 1rem; padding: 1rem 1.1rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
 .panel h2 { margin: 0 0 0.75rem; font-size: 1.1rem; font-weight: 500; }

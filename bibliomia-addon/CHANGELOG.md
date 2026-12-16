@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.8
+
+- Stop Home Assistant's app/browser from caching old UI files: all responses now send no-store cache headers.
+- Inject the running version into every page; open the header menu to see `Bibliomia v0.1.8`.
+- Add version to `/health` and `/v1/access`, and log it at startup, so an old container is easy to spot.
+- Asset URLs now use the running version automatically instead of a hand-maintained query string.
+- Remove the advertised `armv7` architecture because published images only cover `amd64` and `aarch64`.
 ## 0.1.7
 
 - Fix Library not showing books when the browser restores an old search/filter value.

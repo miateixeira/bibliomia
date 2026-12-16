@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from app.version import APP_VERSION
 
 
 @pytest.fixture
@@ -17,7 +18,24 @@ def test_index_page_served(app_client: TestClient) -> None:
     assert "Bibliomia" in response.text
     assert "scan" in response.text.lower()
     assert "Your household library" not in response.text
-    assert "static/library.js?v=0.1.7" in response.text
+    assert f"static/library.js?v={APP_VERSION}" in response.text
+    assert f'content="{APP_VERSION}"' in response.text
+    assert f"Bibliomia v{APP_VERSION}" in response.text
+    assert "no-store" in response.headers["cache-control"]
+
+
+def test_no_store_headers_on_pages_and_static(app_client: TestClient) -> None:
+    for path in ("/", "/add", "/browse", "/static/library.js", "/v1/access"):
+        response = app_client.get(path)
+        assert response.status_code == 200, path
+        assert "no-store" in response.headers["cache-control"], path
+
+
+def test_access_reports_running_version(app_client: TestClient) -> None:
+    response = app_client.get("/v1/access")
+
+    assert response.status_code == 200
+    assert response.json()["version"] == APP_VERSION
 
 
 def test_app_js_served(app_client: TestClient) -> None:
