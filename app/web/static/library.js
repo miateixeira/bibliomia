@@ -31,6 +31,7 @@ function initLibrary(access) {
   const manualForm = document.getElementById("manual-form");
   const manualInput = document.getElementById("manual-input");
   const scanResult = document.getElementById("scan-result");
+  const scanStatus = document.getElementById("scan-status");
   const bookDetail = document.getElementById("book-detail");
   const bookSheetTitle = document.getElementById("book-sheet-title");
 
@@ -197,8 +198,20 @@ function initLibrary(access) {
     }
   });
 
+  function clearScanStatus() {
+    if (scanStatus) scanStatus.classList.add("hidden");
+  }
+
+  function showScanError(message) {
+    if (!scanStatus) return;
+    scanStatus.textContent = message;
+    scanStatus.className = "banner error";
+    scanStatus.classList.remove("hidden");
+  }
+
   scanOpenButton?.addEventListener("click", () => {
     Bibliomia.hideStatus();
+    clearScanStatus();
     scanResult.classList.add("hidden");
     scanResult.replaceChildren();
     manualInput.value = "";
@@ -207,7 +220,7 @@ function initLibrary(access) {
 
   const { stop: stopScan } = Bibliomia.setupScanner((text) => {
     processScan(text);
-  });
+  }, { statusId: "scan-status" });
 
   manualForm?.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -995,6 +1008,7 @@ function initLibrary(access) {
   }
 
   async function processScan(text) {
+    clearScanStatus();
     scanResult.classList.add("hidden");
     scanResult.replaceChildren();
     if (manualInput) manualInput.value = "";
@@ -1003,7 +1017,7 @@ function initLibrary(access) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isbn: text }),
     });
-    if (!resolved.ok) { Bibliomia.showError(resolved.error); return; }
+    if (!resolved.ok) { showScanError(resolved.error); return; }
     const data = resolved.data;
 
     if (!data.isbn_13) {
@@ -1012,11 +1026,12 @@ function initLibrary(access) {
     }
 
     const copiesRes = await Bibliomia.api("v1/copies?isbn=" + encodeURIComponent(data.isbn_13));
-    if (!copiesRes.ok) { Bibliomia.showError(copiesRes.error); return; }
+    if (!copiesRes.ok) { showScanError(copiesRes.error); return; }
     const copies = copiesRes.data || [];
 
     if (copies.length === 0) {
       if (data.found_existing && data.book && data.book.id) {
+        clearScanStatus();
         openBookDetail(data.book.id);
         Bibliomia.closeSheet("scan-sheet");
         return;
@@ -1030,6 +1045,7 @@ function initLibrary(access) {
     const checkedOut = copies.find((c) => c.status === "checked_out");
     const available = copies.find((c) => c.status === "available");
     const action = checkedOut ? { action: "return", highlightCopyId: checkedOut.id } : (available ? { action: "checkout", highlightCopyId: available.id } : {});
+    clearScanStatus();
     Bibliomia.closeSheet("scan-sheet");
     openBookDetail(bookId, action);
   }

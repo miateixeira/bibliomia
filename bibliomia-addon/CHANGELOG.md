@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.18
+
+- Scan ISBNs using EAN-13 first and ignore short non-ISBN add-on/price barcodes (e.g. 5-digit codes) while continuing live scanning.
+- Photo capture decode now skips non-ISBN results and shows a clearer message when only a shorter add-on barcode is detected.
+- Scanner errors, hints, and progress messages now appear inside the Scan book sheet instead of the Library banner below the search bar.
+- Track ignored/rejected barcodes in scan diagnostics.
 ## 0.1.17
 
 - Use Google Books as the primary metadata provider with Open Library as fallback, filling missing fields from Open Library when available.

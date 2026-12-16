@@ -74,6 +74,7 @@ def test_checkout_page_served(app_client: TestClient) -> None:
     assert 'id="scan-open-button"' in response.text
     assert 'id="book-sheet"' in response.text
     assert 'id="scan-diagnostics"' in response.text
+    assert 'id="scan-status"' in response.text
     assert 'id="manage-copies-sheet"' in response.text
     assert 'id="manage-copies-list"' in response.text
     assert 'id="manage-copies-open"' in response.text
@@ -123,6 +124,8 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "bulk-delete" in response.text
     assert "normalize-genres" in response.text
     assert "bookYear" in response.text
+    assert "showScanError" in response.text
+    assert "statusId: \"scan-status\"" in response.text
 
 
 def test_locations_page_served(app_client: TestClient) -> None:
@@ -152,6 +155,9 @@ def test_common_js_served(app_client: TestClient) -> None:
     assert "in the library" in response.text
     assert "decodePhotoWithVariants" in response.text
     assert "getDiagnostics" in response.text
+    assert "isPlausibleIsbnBarcode" in response.text
+    assert "FORMATS_EAN13" in response.text
+    assert "non-ISBN barcode" in response.text
 
 
 def test_add_js_served(app_client: TestClient) -> None:

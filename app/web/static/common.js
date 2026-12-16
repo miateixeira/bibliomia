@@ -73,14 +73,47 @@
     return { ok: true, data: data, error: null };
   }
 
+  const FORMATS_EAN13 = typeof Html5QrcodeSupportedFormats !== "undefined"
+    ? [Html5QrcodeSupportedFormats.EAN_13]
+    : [];
+
+  function isPlausibleIsbnBarcode(value) {
+    const compact = String(value ?? "")
+      .replace(/[\s-]/g, "")
+      .toUpperCase()
+      .replace(/^ISBN(?:-1[03])?:?/, "");
+    return /^\d{9}[\dX]$/.test(compact) || /^\d{13}$/.test(compact);
+  }
+
   function setupScanner(onDecoded, options) {
     options = options || {};
     const scannerDiv = document.getElementById(options.scannerId || "scanner");
     const scanButton = document.getElementById(options.buttonId || "scan-button");
     const scanHint = document.getElementById(options.hintId || "scan-hint");
     const diagnosticsEl = document.getElementById(options.diagnosticsId || "scan-diagnostics");
+    const statusEl = document.getElementById(options.statusId || "status");
     let scanner = null;
     let scanning = false;
+    let lastIgnoredAt = 0;
+    let lastRejectedNotice = null;
+
+    function setScanStatus(message) {
+      if (!statusEl) return;
+      statusEl.textContent = message;
+      statusEl.className = "banner";
+      statusEl.classList.remove("hidden");
+    }
+
+    function setScanError(message) {
+      if (!statusEl) return;
+      statusEl.textContent = message;
+      statusEl.className = "banner error";
+      statusEl.classList.remove("hidden");
+    }
+
+    function clearScanStatus() {
+      if (statusEl) statusEl.classList.add("hidden");
+    }
 
     const diagnostics = {
       secureContext: !!window.isSecureContext,
@@ -92,6 +125,7 @@
       lastError: null,
       lastDecoded: null,
       lastDecodedAt: null,
+      lastRejected: null,
       attempts: 0,
     };
 
@@ -108,6 +142,7 @@
         ["Last attempt", diagnostics.lastAttempt || "none"],
         ["Last error", diagnostics.lastError || "none"],
         ["Last decoded value", diagnostics.lastDecoded || "none"],
+        ["Last ignored/rejected barcode", diagnostics.lastRejected || "none"],
       ];
       const list = document.createElement("dl");
       list.className = "diagnostics-list";
@@ -207,10 +242,10 @@
 
     function makeVariant(img, spec) {
       const scale = spec.scale || 1;
-      const rotate = spec.rotate || 0;
+      const normalizedRotate = spec.rotate || 0;
       let width = Math.max(1, Math.round(img.naturalWidth * scale));
       let height = Math.max(1, Math.round(img.naturalHeight * scale));
-      if (rotate === 90 || rotate === 270) {
+      if (normalizedRotate === 90 || normalizedRotate === 270) {
         [width, height] = [height, width];
       }
       const canvas = document.createElement("canvas");
@@ -219,7 +254,7 @@
       const ctx = canvas.getContext("2d");
       if (!ctx) return Promise.resolve(null);
       ctx.translate(width / 2, height / 2);
-      ctx.rotate((rotate * Math.PI) / 180);
+      ctx.rotate((normalizedRotate * Math.PI) / 180);
       const drawW = Math.max(1, Math.round(img.naturalWidth * scale));
       const drawH = Math.max(1, Math.round(img.naturalHeight * scale));
       ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
@@ -241,11 +276,11 @@
       return canvasToFile(canvas);
     }
 
-    async function decodeFile(file) {
+    async function decodeFileWithFormats(file, formats) {
       if (typeof Html5Qrcode === "undefined") {
         throw new Error("Barcode decoder is not loaded.");
       }
-      const attempt = new Html5Qrcode(fileScannerHost.id, { formatsToSupport: FORMATS, verbose: false });
+      const attempt = new Html5Qrcode(fileScannerHost.id, { formatsToSupport: formats, verbose: false });
       try {
         return await attempt.scanFile(file, false);
       } finally {
@@ -272,31 +307,66 @@
       await pushVariant("rotate 270 grayscale", { scale: baseScale, rotate: 270, grayscale: true, contrast: 1.4 });
       await pushVariant("rotate 180 grayscale", { scale: baseScale, rotate: 180, grayscale: true, contrast: 1.4 });
 
+      const ean13Formats = FORMATS_EAN13.length ? FORMATS_EAN13 : FORMATS;
       let lastError = null;
-      for (const variant of variants) {
+      let rejected = null;
+
+      async function tryDecode(variant, formats, labelSuffix) {
         diagnostics.attempts += 1;
-        diagnostics.lastAttempt = variant.label;
+        diagnostics.lastAttempt = variant.label + labelSuffix;
         updateDiagnostics();
         try {
-          const text = await decodeFile(variant.file);
+          const text = await decodeFileWithFormats(variant.file, formats);
+          if (isPlausibleIsbnBarcode(text)) {
+            diagnostics.lastError = null;
+            return text;
+          }
+          rejected = text;
+          diagnostics.lastRejected = text;
           diagnostics.lastError = null;
-          return { text, variant: variant.label };
+          updateDiagnostics();
+          return null;
         } catch (err) {
           lastError = err;
+          return null;
         }
       }
+
+      // First pass: ISBN barcodes are EAN-13. Ignoring other formats avoids locking onto
+      // the short 5-digit price/add-on barcode printed next to the ISBN.
+      for (const variant of variants) {
+        const text = await tryDecode(variant, ean13Formats, " (EAN-13)");
+        if (text) return { text, variant: variant.label };
+      }
+
+      // Fallback pass on the main image variants to detect non-ISBN barcodes for guidance.
+      for (const variant of variants.slice(0, 2)) {
+        const text = await tryDecode(variant, FORMATS, " (fallback formats)");
+        if (text) return { text, variant: variant.label };
+      }
+
+      if (rejected) {
+        diagnostics.lastError = "Only non-ISBN barcode detected: " + rejected;
+        updateDiagnostics();
+        const error = new Error("Only a non-ISBN barcode was detected.");
+        error.code = "NON_ISBN";
+        error.value = rejected;
+        throw error;
+      }
       diagnostics.lastError = lastError ? String(lastError.message || lastError) : "No barcode found.";
+      updateDiagnostics();
       throw lastError || new Error("No barcode found.");
     }
 
     async function scanPhotoFile(file) {
       if (!file) return;
-      hideStatus();
-      showStatus("Scanning photo...");
+      clearScanStatus();
+      setScanStatus("Scanning photo...");
       scanButton.disabled = true;
       diagnostics.attempts = 0;
       diagnostics.lastError = null;
       diagnostics.lastAttempt = null;
+      diagnostics.lastRejected = null;
       updateDiagnostics();
       try {
         const decoded = await decodePhotoWithVariants(file);
@@ -305,12 +375,18 @@
         diagnostics.lastDecoded = decodedText;
         diagnostics.lastDecodedAt = new Date().toISOString();
         updateDiagnostics();
-        hideStatus();
+        clearScanStatus();
         onDecoded(decodedText);
       } catch (err) {
         updateDiagnostics();
-        hideStatus();
-        showError("Could not read a barcode from that photo. Try again with the barcode clearly in frame, or enter the ISBN manually.");
+        if (err && err.code === "NON_ISBN") {
+          setScanError(
+            "Only a shorter non-ISBN barcode was detected (" + err.value
+            + "). Frame the longer ISBN barcode and try again, or enter the ISBN manually."
+          );
+        } else {
+          setScanError("Could not read a barcode from that photo. Try again with the barcode clearly in frame, or enter the ISBN manually.");
+        }
       } finally {
         scanButton.disabled = false;
         fileInput.value = "";
@@ -324,37 +400,66 @@
 
     async function startLive() {
       if (scanning) return;
+      clearScanStatus();
       scannerDiv.classList.remove("hidden");
-      if (scanHint) { scanHint.classList.remove("hidden"); scanHint.textContent = "Point the barcode inside the frame."; }
+      if (scanHint) {
+        scanHint.classList.remove("hidden");
+        scanHint.textContent = "Center the longer ISBN barcode inside the frame (ignore the short add-on barcode).";
+      }
       scanButton.textContent = "Stop scanning";
+      scanning = true;
       try {
         await scanner.start(
           { facingMode: "environment" },
           {
             fps: 10,
-            qrbox: { width: 260, height: 100 },
-            formatsToSupport: FORMATS,
+            qrbox: (viewfinderWidth, viewfinderHeight) => {
+              const width = Math.max(120, Math.floor(viewfinderWidth * 0.9));
+              const height = Math.max(60, Math.floor(Math.min(viewfinderHeight * 0.35, width * 0.35)));
+              return {
+                width: Math.min(width, viewfinderWidth),
+                height: Math.min(height, viewfinderHeight),
+              };
+            },
+            formatsToSupport: FORMATS_EAN13.length ? FORMATS_EAN13 : FORMATS,
           },
           (decodedText) => {
             diagnostics.lastDecoded = decodedText;
             diagnostics.lastDecodedAt = new Date().toISOString();
+            if (!isPlausibleIsbnBarcode(decodedText)) {
+              diagnostics.lastRejected = decodedText;
+              diagnostics.lastAttempt = "live camera (ignored non-ISBN)";
+              diagnostics.lastError = "Ignored non-ISBN barcode: " + decodedText;
+              updateDiagnostics();
+              const now = Date.now();
+              if (now - lastIgnoredAt > 1500 || lastRejectedNotice !== decodedText) {
+                lastIgnoredAt = now;
+                lastRejectedNotice = decodedText;
+                setScanStatus(
+                  "Ignored a shorter non-ISBN barcode (" + decodedText
+                  + "). Keep the longer ISBN barcode in the frame."
+                );
+              }
+              return;
+            }
             diagnostics.lastError = null;
             diagnostics.lastAttempt = "live camera";
             updateDiagnostics();
+            clearScanStatus();
             stopLive();
             onDecoded(decodedText);
           },
           () => {}
         );
-        scanning = true;
       } catch (err) {
+        scanning = false;
         scannerDiv.classList.add("hidden");
         if (scanHint) scanHint.classList.add("hidden");
         scanButton.textContent = "Scan barcode";
         diagnostics.lastError = String(err && err.message ? err.message : err);
         diagnostics.lastAttempt = "live camera";
         updateDiagnostics();
-        showError("Could not start the camera: " + err);
+        setScanError("Could not start the camera: " + err);
       }
     }
 
@@ -490,6 +595,7 @@
     escapeHtml: escapeHtml,
     api: api,
     setupScanner: setupScanner,
+    isPlausibleIsbnBarcode: isPlausibleIsbnBarcode,
     loadSummary: loadSummary,
     loadAccess: loadAccess,
     applyAccess: applyAccess,
