@@ -59,11 +59,63 @@ class MetadataResolver:
         if not results:
             return None
 
+        prepared = []  # (source, direct_series, parsed_series, adjusted_result)
+        for result in results:
+            original_series = (result.book.series_name, result.book.series_position)
+            book = result.book
+            parsed_series = None
+            if book.subtitle:
+                cleaned_subtitle, parsed_name, parsed_position = _parse_series_from_subtitle(book.subtitle)
+                if parsed_name:
+                    parsed_series = (parsed_name, parsed_position)
+                    updates = {"subtitle": cleaned_subtitle}
+                    if not book.series_name:
+                        updates["series_name"] = parsed_name
+                        updates["series_position"] = book.series_position or parsed_position
+                    book = book.model_copy(update=updates)
+            if book is not result.book:
+                result = MetadataResult(
+                    source=result.source,
+                    book=book,
+                    warnings=result.warnings,
+                    description_candidates=result.description_candidates,
+                )
+            prepared.append((result.source, original_series, parsed_series, result))
+
+        results = [entry[3] for entry in prepared]
         primary = results[0]
         candidates: list[DescriptionCandidate] = []
         for result in results:
             candidates.extend(result.description_candidates)
         chosen_description, _ = choose_summary(candidates)
+
+        # Series has its own priority (Hardcover -> Open Library -> other direct -> parsed subtitle).
+        series_name, series_position = None, None
+        for source_priority in ("hardcover", "open_library"):
+            for source, direct, _parsed, _result in prepared:
+                if source == source_priority and direct[0]:
+                    series_name, series_position = direct
+                    break
+            if series_name:
+                break
+        if not series_name:
+            for _source, direct, _parsed, _result in prepared:
+                if direct[0]:
+                    series_name, series_position = direct
+                    break
+        if not series_name:
+            for _source, _direct, parsed, _result in prepared:
+                if parsed and parsed[0]:
+                    series_name, series_position = parsed
+                    break
+        if series_name and not series_position:
+            for _source, direct, parsed, _result in prepared:
+                if direct[0] and direct[0].casefold() == series_name.casefold() and direct[1]:
+                    series_position = direct[1]
+                    break
+                if parsed and parsed[0].casefold() == series_name.casefold() and parsed[1]:
+                    series_position = parsed[1]
+                    break
 
         merged_genres = normalize_provider_genres(
             [genre for result in results for genre in result.book.genres]
@@ -71,6 +123,8 @@ class MetadataResolver:
         updates: dict[str, Any] = {
             "genres": merged_genres,
             "description": chosen_description,
+            "series_name": series_name,
+            "series_position": series_position,
         }
         for field_name in ("subtitle", "authors", "publisher", "published_date", "cover_url"):
             if getattr(primary.book, field_name):
@@ -188,11 +242,19 @@ class MetadataResolver:
                     except (ISBNError, TypeError):
                         continue
             links = volume.get("imageLinks") or {}
+            subtitle = volume.get("subtitle")
+            series_name, series_position = None, None
+            if subtitle:
+                cleaned_subtitle, parsed_name, parsed_position = _parse_series_from_subtitle(subtitle)
+                if parsed_name:
+                    subtitle, series_name, series_position = cleaned_subtitle, parsed_name, parsed_position
             out.append(
                 BookSearchResult(
                     source="google_books",
                     title=title_value.strip(),
-                    subtitle=volume.get("subtitle"),
+                    subtitle=subtitle,
+                    series_name=series_name,
+                    series_position=series_position,
                     authors=volume.get("authors") or [],
                     genres=normalize_provider_genres(volume.get("categories") or []),
                     description=self._clean_search_description(volume.get("description"), "google_books"),
@@ -247,18 +309,23 @@ class MetadataResolver:
             publisher = publishers[0] if isinstance(publishers, list) and publishers else None
             year = doc.get("first_publish_year")
             series_name, series_position = _parse_series(_first_text(doc.get("series")))
+            subtitle = doc.get("subtitle")
+            if subtitle and not series_name:
+                cleaned_subtitle, parsed_name, parsed_position = _parse_series_from_subtitle(subtitle)
+                if parsed_name:
+                    subtitle, series_name, series_position = cleaned_subtitle, parsed_name, parsed_position
             out.append(
                 BookSearchResult(
                     source="open_library",
                     title=title_value.strip(),
-                    subtitle=doc.get("subtitle"),
+                    subtitle=subtitle,
+                    series_name=series_name,
+                    series_position=series_position,
                     authors=[a for a in (doc.get("author_name") or []) if isinstance(a, str)],
                     genres=normalize_provider_genres(doc.get("subject") or []),
                     publisher=publisher if isinstance(publisher, str) else None,
                     published_date=str(year) if year else None,
                     cover_url=cover_url,
-                    series_name=series_name,
-                    series_position=series_position,
                     isbn_13=isbn_value,
                     metadata_source="open_library",
                 )
@@ -979,12 +1046,70 @@ def _openalex_abstract(inverted: Any) -> str | None:
     return re.sub(r"\s+([.,;:!?])", r"\1", text).strip()
 
 
+_NUMBER_WORDS = {
+    "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
+    "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+    "eleven": "11", "twelve": "12", "thirteen": "13", "fourteen": "14",
+    "fifteen": "15", "sixteen": "16", "seventeen": "17", "eighteen": "18",
+    "nineteen": "19", "twenty": "20",
+    "first": "1", "second": "2", "third": "3", "fourth": "4", "fifth": "5",
+    "sixth": "6", "seventh": "7", "eighth": "8", "ninth": "9", "tenth": "10",
+}
+
+
+def _number_value(value: str | None) -> str | None:
+    if not value:
+        return None
+    text = value.strip().casefold().lstrip("#")
+    if re.fullmatch(r"\d+(?:\.\d+)?", text):
+        return text
+    return _NUMBER_WORDS.get(text)
+
+
+def _clean_series_name(value: str) -> str:
+    name = value.strip(" ,;:#-()")
+    match = re.match(r"^(the|a|an)\s+(.+)$", name, re.IGNORECASE)
+    if match and match.group(1)[0].islower():
+        name = match.group(1).capitalize() + " " + match.group(2)
+    return name
+
+
 def _parse_series(value: str | None) -> tuple[str | None, str | None]:
     if not value or not str(value).strip():
         return None, None
     text = " ".join(str(value).split()).strip()
-    # Common forms: "Discworld ; 4", "Discworld #4", "Discworld, 4", "Discworld 4"
-    match = re.match(r"^(.*?)\s*(?:[;#,]\s*|\s+)(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+)?)\s*$", text)
-    if match and match.group(1).strip():
-        return match.group(1).strip(" ,;:#-"), match.group(2).strip()
+    patterns = [
+        r"^(.*?)\s*\(\s*#?\s*(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+)?)\s*\)$",
+        r"^(.*?)\s*#\s*(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+)?)$",
+        r"^(.*?)\s*[,;:]\s*(?:book\s+)?#?\s*(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+)?)$",
+        r"^(.*?)\s+(?:book\s+)?#?(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+)?)$",
+    ]
+    for pattern in patterns:
+        match = re.match(pattern, text, re.IGNORECASE)
+        if match and match.group(1).strip(" ,;:#-()"):
+            return _clean_series_name(match.group(1)), match.group(2).strip()
     return text, None
+
+
+def _parse_series_from_subtitle(value: str | None) -> tuple[str | None, str | None, str | None]:
+    """Return (cleaned_subtitle, series_name, series_position) for series-like subtitles."""
+    if not value or not str(value).strip():
+        return value, None, None
+    original = " ".join(str(value).split()).strip()
+    # "Book One of the Stormlight Archive"
+    match = re.match(r"^book\s+([a-z0-9]+(?:\.[0-9]+)?)\s+of\s+(.+)$", original, re.IGNORECASE)
+    if match:
+        position = _number_value(match.group(1))
+        if position and match.group(2).strip():
+            return None, _clean_series_name(match.group(2)), position
+    # "The Stormlight Archive, Book 2" / "Series Book 2"
+    match = re.match(r"^(.+?)[,\s]+book\s+([a-z0-9]+(?:\.[0-9]+)?)$", original, re.IGNORECASE)
+    if match:
+        position = _number_value(match.group(2))
+        if position and match.group(1).strip():
+            return None, _clean_series_name(match.group(1)), position
+    # "Wayfarers, #1", "The Empyrean (#1)", "Discworld ; 4"
+    series_name, position = _parse_series(original)
+    if series_name and position:
+        return None, series_name, position
+    return value, None, None

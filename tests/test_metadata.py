@@ -763,6 +763,9 @@ def test_hardcover_provider_uses_token_and_reads_edition() -> None:
                                     "contributions": [
                                         {"author": {"name": "Hardcover Author"}}
                                     ],
+                                    "book_series": [
+                                        {"series": {"name": "Hardcover Series"}, "position": 2}
+                                    ],
                                 },
                             }
                         ]
@@ -782,5 +785,71 @@ def test_hardcover_provider_uses_token_and_reads_edition() -> None:
     assert result.book.publisher == "Hardcover Press"
     assert result.book.published_date == "2020"
     assert result.book.cover_url == "https://example.com/cover.jpg"
+    assert result.book.series_name == "Hardcover Series"
+    assert result.book.series_position == "2"
     assert result.book.description is not None
     assert result.book.description.startswith("A detective follows")
+
+
+def test_google_series_subtitle_parsed_into_series_fields() -> None:
+    google_json = {
+        "items": [
+            {
+                "volumeInfo": {
+                    "title": "The Way of Kings",
+                    "subtitle": "Book One of the Stormlight Archive",
+                    "authors": ["Brandon Sanderson"],
+                }
+            }
+        ]
+    }
+
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(404),
+                GOOGLE_PATH: httpx.Response(200, json=google_json),
+            }
+        )
+    )
+
+    assert result is not None
+    assert result.book.title == "The Way of Kings"
+    assert result.book.subtitle is None
+    assert result.book.series_name == "The Stormlight Archive"
+    assert result.book.series_position == "1"
+
+
+def test_open_library_series_preferred_over_google_subtitle_with_position_fill() -> None:
+    ol_json = dict(OL_JSON)
+    ol_json["subtitle"] = None
+    ol_json["series"] = ["Wayfarers"]
+    google_json = {
+        "items": [
+            {
+                "volumeInfo": {
+                    "title": "The Long Way to a Small, Angry Planet",
+                    "subtitle": "Wayfarers, #1",
+                }
+            }
+        ]
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == OL_ISBN_PATH:
+            return httpx.Response(200, json=ol_json)
+        if request.url.path == "/authors/OL123A.json":
+            return httpx.Response(200, json=OL_AUTHOR_JSON)
+        if request.url.path == "/api/books":
+            return httpx.Response(200, json={})
+        if request.url.path == GOOGLE_PATH:
+            return httpx.Response(200, json=google_json)
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler))
+
+    assert result is not None
+    assert result.source == "google_books"
+    assert result.book.series_name == "Wayfarers"
+    assert result.book.series_position == "1"
+    assert result.book.subtitle is None

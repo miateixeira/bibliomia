@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.33
+
+- Merge series metadata with dedicated priority (Hardcover → Open Library → other direct → parsed subtitle) instead of dropping lower-priority series when Google Books is primary.
+- Parse series-like subtitles (`Book One of the Stormlight Archive`, `Wayfarers, #1`, `The Empyrean (#1)`, etc.) into series fields and strip that text from the subtitle.
 ## 0.1.32
 
 - Add book series metadata (`series_name`, `series_position`) with migration, provider extraction (Open Library, Hardcover), Add/Edit fields, and refresh preview.
