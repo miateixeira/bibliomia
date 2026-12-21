@@ -222,6 +222,71 @@ def test_google_books_primary_with_open_library_field_fallback() -> None:
     assert result.book.metadata_source == "google_books"
 
 
+def test_open_library_review_rejected_in_favor_of_google_summary() -> None:
+    ol_json = dict(OL_JSON)
+    ol_json["description"] = (
+        "[Comment by Reviewer](https://example.com/review): One of my favorite novels. "
+        "I've been recommending this book for years."
+    )
+    google_json = {
+        "items": [
+            {
+                "volumeInfo": {
+                    "title": "From Google",
+                    "description": (
+                        "A lone envoy travels to an icy world to study a society with no fixed gender. "
+                        "His mission becomes a dangerous journey across the ice."
+                    ),
+                }
+            }
+        ]
+    }
+
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(200, json=ol_json),
+                "/authors/OL123A.json": httpx.Response(200, json=OL_AUTHOR_JSON),
+                "/api/books": httpx.Response(200, json={}),
+                GOOGLE_PATH: httpx.Response(200, json=google_json),
+            }
+        )
+    )
+
+    assert result is not None
+    assert result.book.description.startswith("A lone envoy travels")
+
+
+def test_google_marketing_copy_rejected_in_favor_of_open_library_summary() -> None:
+    google_json = {
+        "items": [
+            {
+                "volumeInfo": {
+                    "title": "From Google",
+                    "description": (
+                        "Celebrating 75 years with an all new trade paperback edition. "
+                        "Repackaged with new cover art. 500,000 first printing."
+                    ),
+                }
+            }
+        ]
+    }
+
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(200, json=OL_JSON),
+                "/authors/OL123A.json": httpx.Response(200, json=OL_AUTHOR_JSON),
+                "/api/books": httpx.Response(200, json={}),
+                GOOGLE_PATH: httpx.Response(200, json=google_json),
+            }
+        )
+    )
+
+    assert result is not None
+    assert result.book.description == "A science fiction novel."
+
+
 def test_google_description_is_shortened_and_cleaned() -> None:
     google_json = {
         "items": [

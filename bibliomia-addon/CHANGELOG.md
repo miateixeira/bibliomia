@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.25
+
+- Score description candidates from Google Books and Open Library edition/work and select a summary-like description, rejecting reviews, commentary, first-person opinions, links, and edition/marketing copy.
 ## 0.1.24
 
 - Store and display only the 4-digit publication year in book metadata instead of full publication dates.

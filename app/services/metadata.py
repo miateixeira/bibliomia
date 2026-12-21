@@ -1,19 +1,14 @@
 import asyncio
-import html
-import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 
 from app.api.schemas import BookBase
+from app.core.descriptions import DescriptionCandidate, choose_summary
 from app.core.genres import normalize_provider_genres
 from app.core.publication import publication_year
 from app.core.settings import Settings
-
-_TAG_RE = re.compile(r"<[^>]+>")
-_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
-_SENTENCE_BOUNDARY_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'“‘])")
 
 
 def _description_text(value: Any) -> str | None:
@@ -25,61 +20,12 @@ def _description_text(value: Any) -> str | None:
     return None
 
 
-def _truncate_at_word(text: str, max_chars: int) -> str:
-    if len(text) <= max_chars:
-        return text
-    cut = text[:max_chars].rsplit(" ", 1)[0].rstrip(" ,;:.-")
-    return (cut or text[:max_chars]) + "..."
-
-
-def shorten_description(value: Any, max_sentences: int = 3, max_chars: int = 480) -> str | None:
-    """Clean provider descriptions and keep a short 2-3 sentence summary."""
-    raw = _description_text(value)
-    if not raw:
-        return None
-    text = html.unescape(raw)
-    text = re.sub(r"\r\n?", "\n", text)
-    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
-    text = _MD_LINK_RE.sub(r"\1", text)
-    text = _TAG_RE.sub("", text)
-    text = re.sub(r"https?://\S+", "", text)
-    text = text.replace("**", "").replace("__", "").replace("`", "")
-
-    lines: list[str] = []
-    for line in text.split("\n"):
-        line = re.sub(r"^\s*(?:>+|[-*]+)\s*", "", line).strip()
-        if not line:
-            continue
-        if re.fullmatch(
-            r"[\-–—]*\s*\(?(back cover|front cover|first edition jacket|jacket)\)?\s*[\-–—]*",
-            line,
-            flags=re.IGNORECASE,
-        ):
-            continue
-        lines.append(line)
-    text = " ".join(lines)
-    text = re.sub(r"\s+", " ", text).strip()
-    if not text:
-        return None
-
-    sentences = [s.strip() for s in _SENTENCE_BOUNDARY_RE.split(text) if s.strip()]
-    if not sentences:
-        sentences = [text]
-    picked: list[str] = []
-    for sentence in sentences[:max_sentences]:
-        picked.append(sentence)
-    result = " ".join(picked).strip()
-    result = _truncate_at_word(result, max_chars)
-    if result and result[-1] not in ".!?\"'”’":
-        result = result.rstrip(" ,;:-") + "..."
-    return result or None
-
-
 @dataclass(frozen=True)
 class MetadataResult:
     source: str
     book: BookBase
     warnings: list[str]
+    description_candidates: list[DescriptionCandidate] = field(default_factory=list)
 
 
 class MetadataResolver:
@@ -102,6 +48,13 @@ class MetadataResolver:
         open_library = None if isinstance(ol_result, Exception) else ol_result
         google_books = None if isinstance(google_result, Exception) else google_result
 
+        candidates: list[DescriptionCandidate] = []
+        if google_books is not None:
+            candidates.extend(google_books.description_candidates)
+        if open_library is not None:
+            candidates.extend(open_library.description_candidates)
+        chosen_description, _ = choose_summary(candidates)
+
         if google_books is not None:
             if open_library is not None:
                 gb_book = google_books.book
@@ -109,14 +62,16 @@ class MetadataResolver:
                 merged_genres = normalize_provider_genres(
                     list(gb_book.genres) + list(ol_book.genres)
                 )
-                updates: dict[str, Any] = {"genres": merged_genres}
+                updates: dict[str, Any] = {
+                    "genres": merged_genres,
+                    "description": chosen_description,
+                }
                 for field in (
                     "subtitle",
                     "authors",
                     "publisher",
                     "published_date",
                     "cover_url",
-                    "description",
                 ):
                     if not getattr(gb_book, field) and getattr(ol_book, field):
                         updates[field] = getattr(ol_book, field)
@@ -125,9 +80,22 @@ class MetadataResolver:
                     source="google_books",
                     book=merged_book,
                     warnings=list(google_books.warnings),
+                    description_candidates=candidates,
                 )
-            return google_books
-        return open_library
+            return MetadataResult(
+                source=google_books.source,
+                book=google_books.book.model_copy(update={"description": chosen_description}),
+                warnings=list(google_books.warnings),
+                description_candidates=candidates,
+            )
+        if open_library is not None:
+            return MetadataResult(
+                source=open_library.source,
+                book=open_library.book.model_copy(update={"description": chosen_description}),
+                warnings=list(open_library.warnings),
+                description_candidates=candidates,
+            )
+        return None
 
     async def _from_open_library(self, isbn_13: str) -> MetadataResult | None:
         url = f"https://openlibrary.org/isbn/{isbn_13}.json"
@@ -163,9 +131,26 @@ class MetadataResolver:
 
         work_data = await self._open_library_work(data)
         genres = await self._open_library_genres(isbn_13, data, work_data)
+        description_candidates: list[DescriptionCandidate] = []
         edition_description = _description_text(data.get("description"))
+        if edition_description and edition_description.strip():
+            description_candidates.append(
+                DescriptionCandidate(
+                    text=edition_description,
+                    source="open_library",
+                    label="Open Library edition",
+                )
+            )
         work_description = _description_text((work_data or {}).get("description"))
-        description = shorten_description(edition_description) or shorten_description(work_description)
+        if work_description and work_description.strip():
+            description_candidates.append(
+                DescriptionCandidate(
+                    text=work_description,
+                    source="open_library",
+                    label="Open Library work",
+                )
+            )
+        description, _ = choose_summary(description_candidates)
         return MetadataResult(
             source="open_library",
             book=BookBase(
@@ -180,6 +165,7 @@ class MetadataResolver:
                 metadata_source="open_library",
             ),
             warnings=[],
+            description_candidates=description_candidates,
         )
 
     async def _open_library_authors(self, data: dict[str, Any]) -> list[str]:
@@ -302,6 +288,17 @@ class MetadataResolver:
 
         image_links = volume.get("imageLinks") or {}
         categories = volume.get("categories") or []
+        description_candidates: list[DescriptionCandidate] = []
+        raw_description = _description_text(volume.get("description"))
+        if raw_description and raw_description.strip():
+            description_candidates.append(
+                DescriptionCandidate(
+                    text=raw_description,
+                    source="google_books",
+                    label="Google Books",
+                )
+            )
+        description, _ = choose_summary(description_candidates)
         return MetadataResult(
             source="google_books",
             book=BookBase(
@@ -309,13 +306,14 @@ class MetadataResolver:
                 subtitle=volume.get("subtitle"),
                 authors=volume.get("authors") or [],
                 genres=normalize_provider_genres(categories),
-                description=shorten_description(volume.get("description")),
+                description=description,
                 publisher=volume.get("publisher"),
                 published_date=publication_year(volume.get("publishedDate")),
                 cover_url=image_links.get("thumbnail") or image_links.get("smallThumbnail"),
                 metadata_source="google_books",
             ),
             warnings=[],
+            description_candidates=description_candidates,
         )
 
 

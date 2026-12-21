@@ -92,7 +92,7 @@ V1 includes:
 - FastAPI project setup managed with `uv`.
 - SQLite, SQLAlchemy, and Alembic.
 - ISBN normalization and validation, canonicalizing valid ISBN-10 values to ISBN-13 for matching.
-- Metadata preview from Google Books (primary) with Open Library fallback and field filling; provider descriptions are cleaned to a short 2–3 sentence summary.
+- Metadata preview from Google Books (primary) with Open Library fallback and field filling; provider descriptions are scored so review/commentary/marketing text is rejected and a short 2–3 sentence summary-like description is chosen.
 - `books`, `book_identifiers`, `locations`, and `copies`.
 - A development seed location named `Test Location`.
 - `copies.owner_name` is required and selected from the configured household members; it is also a Library filter.
