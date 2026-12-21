@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.22
+
+- Rework photo barcode capture for speed and reliability: decode directly from canvas ImageData with native BarcodeDetector then vendored zxing-wasm (no more repeated blob/Html5Qrcode round-trips).
+- Downscale once, try direct wasm decode first, then prioritized color-normalized, binarized, and barcode-band ROI variants with a 5-second total budget.
+- Add per-attempt timings to Scan diagnostics.
 ## 0.1.21
 
 - Improve photo barcode decoding for color-tinted/flat-contrast photos with max-color-channel and luminance histogram-stretched variants, including stretched barcode-band crops.

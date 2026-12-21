@@ -19,6 +19,7 @@ def test_index_page_served(app_client: TestClient) -> None:
     assert "scan" in response.text.lower()
     assert "Your household library" not in response.text
     assert f"static/library.js?v={APP_VERSION}" in response.text
+    assert f"static/vendor/zxing-wasm-reader.js?v={APP_VERSION}" in response.text
     assert f'content="{APP_VERSION}"' in response.text
     assert f"Bibliomia v{APP_VERSION}" in response.text
     assert "no-store" in response.headers["cache-control"]
@@ -60,6 +61,16 @@ def test_vendor_scanner_served(app_client: TestClient) -> None:
     response = app_client.get("/static/vendor/html5-qrcode.min.js")
 
     assert response.status_code == 200
+
+
+def test_vendor_zxing_wasm_served(app_client: TestClient) -> None:
+    script = app_client.get("/static/vendor/zxing-wasm-reader.js")
+    wasm = app_client.get("/static/vendor/zxing_reader.wasm")
+
+    assert script.status_code == 200
+    assert "ZXingWASM" in script.text
+    assert wasm.status_code == 200
+    assert wasm.content[:4] == b"\x00asm"
 
 
 def test_api_still_routes_under_v1(app_client: TestClient) -> None:
@@ -150,18 +161,21 @@ def test_common_js_served(app_client: TestClient) -> None:
 
     assert response.status_code == 200
     assert "setupScanner" in response.text
-    assert "scanFile" in response.text
     assert "capture" in response.text
     assert "in the library" in response.text
-    assert "decodePhotoWithVariants" in response.text
+    assert "decodePhotoFile" in response.text
+    assert "decodeWithZXingWasm" in response.text
+    assert "decodeWithNativeDetector" in response.text
     assert "getDiagnostics" in response.text
     assert "isPlausibleIsbnBarcode" in response.text
     assert "FORMATS_EAN13" in response.text
     assert "non-ISBN barcode" in response.text
-    assert "binarizedVariantsForCrop" in response.text
+    assert "stretchImageData" in response.text
+    assert "binarizeImageData" in response.text
     assert "detectBarcodeBands" in response.text
     assert "computeOtsuThreshold" in response.text
-    assert "channelStretchedVariant" in response.text
+    assert "photoDeadline" in response.text
+    assert "Attempt timings" in response.text
 
 
 def test_add_js_served(app_client: TestClient) -> None:

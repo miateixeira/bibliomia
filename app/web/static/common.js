@@ -115,10 +115,18 @@
       if (statusEl) statusEl.classList.add("hidden");
     }
 
+    let zxingConfigured = false;
+    let nativeDetector = null;
+    let nativeDetectorChecked = false;
+    let photoDeadline = 0;
+    let lastPhotoRejected = null;
+
     const diagnostics = {
       secureContext: !!window.isSecureContext,
       mediaDevices: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
       html5qrcode: typeof Html5Qrcode !== "undefined",
+      nativeDetector: typeof global.BarcodeDetector !== "undefined",
+      zxingWasm: !!(global.ZXingWASM && typeof global.ZXingWASM.readBarcodes === "function"),
       mode: "none",
       permission: "unknown",
       lastAttempt: null,
@@ -127,18 +135,25 @@
       lastDecodedAt: null,
       lastRejected: null,
       attempts: 0,
+      attemptLog: [],
     };
 
     function updateDiagnostics() {
       if (!diagnosticsEl) return;
       diagnosticsEl.replaceChildren();
+      const photoDecoders = [
+        diagnostics.nativeDetector ? "native BarcodeDetector" : null,
+        diagnostics.zxingWasm ? "zxing-wasm" : null,
+      ].filter(Boolean).join(" + ") || "none";
       const lines = [
         ["Mode", diagnostics.mode],
         ["Secure context (live camera)", diagnostics.secureContext ? "yes" : "no"],
         ["Camera API available", diagnostics.mediaDevices ? "yes" : "no"],
-        ["Decoder loaded", diagnostics.html5qrcode ? "yes" : "no"],
+        ["Live scanner loaded", diagnostics.html5qrcode ? "yes" : "no"],
+        ["Photo decoders", photoDecoders],
         ["Camera permission", diagnostics.permission],
         ["Photo decode attempts", String(diagnostics.attempts)],
+        ["Attempt timings", diagnostics.attemptLog.length ? diagnostics.attemptLog.slice(-10).join("; ") : "none"],
         ["Last attempt", diagnostics.lastAttempt || "none"],
         ["Last error", diagnostics.lastError || "none"],
         ["Last decoded value", diagnostics.lastDecoded || "none"],
@@ -206,12 +221,6 @@
     fileInput.style.display = "none";
     scanButton.insertAdjacentElement("afterend", fileInput);
 
-    const fileScannerHost = document.createElement("div");
-    fileScannerHost.id = (options.scannerId || "scanner") + "-file-host";
-    fileScannerHost.className = "hidden";
-    fileScannerHost.style.display = "none";
-    scannerDiv.insertAdjacentElement("afterend", fileScannerHost);
-
     function loadImage(file) {
       return new Promise((resolve, reject) => {
         const url = URL.createObjectURL(file);
@@ -228,87 +237,172 @@
       });
     }
 
-    function canvasToFile(canvas, mimeType, quality) {
-      const type = mimeType || "image/jpeg";
-      const q = quality == null ? 0.92 : quality;
-      const ext = type === "image/png" ? "png" : "jpg";
-      return new Promise((resolve) => {
-        canvas.toBlob((blob) => {
-          if (!blob) {
-            resolve(null);
-            return;
-          }
-          resolve(new File([blob], "scan." + ext, { type, lastModified: Date.now() }));
-        }, type, q);
-      });
-    }
-
-    function makeVariant(img, spec) {
-      const scale = spec.scale || 1;
-      const normalizedRotate = spec.rotate || 0;
-      let width = Math.max(1, Math.round(img.naturalWidth * scale));
-      let height = Math.max(1, Math.round(img.naturalHeight * scale));
-      if (normalizedRotate === 90 || normalizedRotate === 270) {
-        [width, height] = [height, width];
-      }
+    function makeScaledCanvas(img, maxDim) {
+      const scale = Math.min(1, maxDim / Math.max(1, img.naturalWidth, img.naturalHeight));
+      const width = Math.max(1, Math.round(img.naturalWidth * scale));
+      const height = Math.max(1, Math.round(img.naturalHeight * scale));
       const canvas = document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
       const ctx = canvas.getContext("2d");
-      if (!ctx) return Promise.resolve(null);
-      ctx.translate(width / 2, height / 2);
-      ctx.rotate((normalizedRotate * Math.PI) / 180);
-      const drawW = Math.max(1, Math.round(img.naturalWidth * scale));
-      const drawH = Math.max(1, Math.round(img.naturalHeight * scale));
-      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
-      if (spec.grayscale) {
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        const data = ctx.getImageData(0, 0, width, height);
-        const pixels = data.data;
-        const contrast = spec.contrast || 1;
-        for (let i = 0; i < pixels.length; i += 4) {
-          let gray = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
-          gray = (gray - 128) * contrast + 128;
-          gray = Math.max(0, Math.min(255, gray));
-          pixels[i] = gray;
-          pixels[i + 1] = gray;
-          pixels[i + 2] = gray;
-        }
-        ctx.putImageData(data, 0, 0);
-      }
-      return canvasToFile(canvas);
-    }
-
-    function drawCropCanvas(img, crop, maxDim) {
-      const sx = Math.max(0, Math.round(crop.x || 0));
-      const sy = Math.max(0, Math.round(crop.y || 0));
-      const sw = Math.min(img.naturalWidth - sx, Math.max(1, Math.round(crop.width || img.naturalWidth)));
-      const sh = Math.min(img.naturalHeight - sy, Math.max(1, Math.round(crop.height || img.naturalHeight)));
-      if (sw <= 0 || sh <= 0) return null;
-      let scale = 1;
-      if (maxDim) {
-        scale = Math.min(1, maxDim / Math.max(sw, sh));
-      }
-      const cw = Math.max(1, Math.round(sw * scale));
-      const ch = Math.max(1, Math.round(sh * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = cw;
-      canvas.height = ch;
-      const ctx = canvas.getContext("2d");
       if (!ctx) return null;
-      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
+      ctx.imageSmoothingEnabled = true;
+      if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, 0, 0, width, height);
       return canvas;
     }
 
-    function computeOtsuThreshold(canvas) {
+    function canvasImageData(canvas) {
       const ctx = canvas.getContext("2d");
-      if (!ctx) return 128;
-      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      if (!ctx) return null;
+      try {
+        return ctx.getImageData(0, 0, canvas.width, canvas.height);
+      } catch (err) {
+        return null;
+      }
+    }
+
+    function cloneImageData(imageData) {
+      return new ImageData(new Uint8ClampedArray(imageData.data), imageData.width, imageData.height);
+    }
+
+    function ensureZXingWasm() {
+      const lib = global.ZXingWASM;
+      if (!lib || typeof lib.readBarcodes !== "function") return false;
+      if (!zxingConfigured && typeof lib.prepareZXingModule === "function") {
+        const script = document.querySelector('script[src*="zxing-wasm-reader.js"]');
+        const base = script ? new URL(".", script.src).href : new URL("static/vendor/", document.baseURI).href;
+        lib.prepareZXingModule({
+          overrides: {
+            locateFile: (path, prefix) => (path.endsWith(".wasm") ? base + path : prefix + path),
+          },
+        });
+        zxingConfigured = true;
+      }
+      return true;
+    }
+
+    function outOfTime() {
+      return photoDeadline > 0 && performance.now() > photoDeadline;
+    }
+
+    async function decodeWithNativeDetector(canvas, label) {
+      const Detector = global.BarcodeDetector;
+      if (typeof Detector === "undefined") return null;
+      try {
+        if (!nativeDetectorChecked) {
+          nativeDetectorChecked = true;
+          if (typeof Detector.getSupportedFormats === "function") {
+            const supported = await Detector.getSupportedFormats();
+            if (!supported || !supported.includes("ean_13")) {
+              nativeDetector = null;
+              diagnostics.nativeDetector = false;
+              return null;
+            }
+          }
+          nativeDetector = new Detector({ formats: ["ean_13"] });
+        }
+        if (!nativeDetector) return null;
+        diagnostics.attempts += 1;
+        diagnostics.lastAttempt = label;
+        const t0 = performance.now();
+        const results = await nativeDetector.detect(canvas);
+        const ms = Math.round(performance.now() - t0);
+        diagnostics.attemptLog.push(label + " " + ms + "ms");
+        if (diagnostics.attemptLog.length > 20) diagnostics.attemptLog.shift();
+        diagnostics.lastAttempt = label + " (" + ms + "ms)";
+        updateDiagnostics();
+        for (const result of results || []) {
+          const text = String(result.rawValue || "");
+          if (isPlausibleIsbnBarcode(text)) return text;
+          if (text) {
+            lastPhotoRejected = text;
+            diagnostics.lastRejected = text;
+          }
+        }
+      } catch (err) {
+        diagnostics.lastError = "Native detector error: " + String(err && err.message ? err.message : err);
+        nativeDetector = null;
+      }
+      return null;
+    }
+
+    async function decodeWithZXingWasm(imageData, label, options) {
+      options = options || {};
+      if (!ensureZXingWasm()) {
+        diagnostics.lastError = "ZXing WASM decoder is not loaded.";
+        updateDiagnostics();
+        return null;
+      }
+      if (outOfTime()) return null;
+      diagnostics.attempts += 1;
+      diagnostics.lastAttempt = label;
+      const t0 = performance.now();
+      let results = [];
+      try {
+        results = await global.ZXingWASM.readBarcodes(imageData, {
+          formats: options.formats || ["EAN13"],
+          maxNumberOfSymbols: 1,
+          tryHarder: !!options.tryHarder,
+          tryRotate: true,
+          tryInvert: true,
+          eanAddOnSymbol: "Ignore",
+          binarizer: options.binarizer || "LocalAverage",
+        });
+      } catch (err) {
+        diagnostics.lastError = String(err && err.message ? err.message : err);
+      }
+      const ms = Math.round(performance.now() - t0);
+      diagnostics.attemptLog.push(label + " " + ms + "ms");
+      if (diagnostics.attemptLog.length > 20) diagnostics.attemptLog.shift();
+      diagnostics.lastAttempt = label + " (" + ms + "ms)";
+      updateDiagnostics();
+      for (const result of results || []) {
+        if (!result || !result.isValid) continue;
+        const text = String(result.text || "");
+        if (isPlausibleIsbnBarcode(text)) return text;
+        if (text) {
+          lastPhotoRejected = text;
+          diagnostics.lastRejected = text;
+        }
+      }
+      return null;
+    }
+
+    function stretchImageData(imageData, mode) {
+      const out = cloneImageData(imageData);
+      const pixels = out.data;
+      const count = out.width * out.height;
+      const gray = new Uint8ClampedArray(count);
+      let min = 255;
+      let max = 0;
+      for (let i = 0, j = 0; i < pixels.length; i += 4, j++) {
+        const value = mode === "max"
+          ? Math.max(pixels[i], pixels[i + 1], pixels[i + 2])
+          : 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+        const rounded = Math.round(value);
+        gray[j] = rounded;
+        if (rounded < min) min = rounded;
+        if (rounded > max) max = rounded;
+      }
+      const range = Math.max(1, max - min);
+      for (let i = 0, j = 0; i < pixels.length; i += 4, j++) {
+        const value = Math.round(((gray[j] - min) * 255) / range);
+        pixels[i] = value;
+        pixels[i + 1] = value;
+        pixels[i + 2] = value;
+        pixels[i + 3] = 255;
+      }
+      return out;
+    }
+
+    function computeOtsuThreshold(imageData) {
+      const pixels = imageData.data;
       const hist = new Array(256).fill(0);
-      const total = canvas.width * canvas.height;
-      for (let i = 0; i < data.length; i += 4) {
-        const g = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
-        hist[g] += 1;
+      const total = imageData.width * imageData.height;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const gray = Math.round(0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2]);
+        hist[gray] += 1;
       }
       let sum = 0;
       for (let i = 0; i < 256; i++) sum += i * hist[i];
@@ -333,11 +427,9 @@
       return threshold;
     }
 
-    function applyThreshold(canvas, threshold) {
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const pixels = data.data;
+    function binarizeImageData(imageData, threshold) {
+      const out = cloneImageData(imageData);
+      const pixels = out.data;
       for (let i = 0; i < pixels.length; i += 4) {
         const gray = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
         const value = gray < threshold ? 0 : 255;
@@ -346,94 +438,35 @@
         pixels[i + 2] = value;
         pixels[i + 3] = 255;
       }
-      ctx.putImageData(data, 0, 0);
+      return out;
     }
 
-    function channelStretchedVariant(img, crop, mode, maxDim) {
-      const canvas = drawCropCanvas(img, crop, maxDim);
-      if (!canvas) return Promise.resolve(null);
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return Promise.resolve(null);
-      let data;
-      try {
-        data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      } catch (err) {
-        return Promise.resolve(null);
-      }
-      const pixels = data.data;
-      const count = canvas.width * canvas.height;
-      const gray = new Uint8ClampedArray(count);
-      let min = 255;
-      let max = 0;
-      for (let i = 0, j = 0; i < pixels.length; i += 4, j++) {
-        let value;
-        if (mode === "max") {
-          value = Math.max(pixels[i], pixels[i + 1], pixels[i + 2]);
-        } else {
-          value = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
-        }
-        const rounded = Math.round(value);
-        gray[j] = rounded;
-        if (rounded < min) min = rounded;
-        if (rounded > max) max = rounded;
-      }
-      const range = Math.max(1, max - min);
-      for (let i = 0, j = 0; i < pixels.length; i += 4, j++) {
-        const value = Math.round(((gray[j] - min) * 255) / range);
-        pixels[i] = value;
-        pixels[i + 1] = value;
-        pixels[i + 2] = value;
-        pixels[i + 3] = 255;
-      }
-      ctx.putImageData(data, 0, 0);
-      return canvasToFile(canvas, "image/png");
-    }
-
-    async function binarizedVariantsForCrop(img, crop, labelPrefix, maxDim) {
-      const sample = drawCropCanvas(img, crop, maxDim);
-      if (!sample) return [];
-      const otsu = computeOtsuThreshold(sample);
-      const thresholds = Array.from(new Set([
-        Math.max(20, Math.round(otsu * 0.8)),
-        Math.max(20, Math.round(otsu)),
-        Math.min(245, Math.round(otsu * 1.25)),
-      ])).filter((value) => value > 0 && value < 255);
-      const out = [];
-      for (const threshold of thresholds) {
-        const canvas = drawCropCanvas(img, crop, maxDim);
-        if (!canvas) continue;
-        applyThreshold(canvas, threshold);
-        const file = await canvasToFile(canvas, "image/png");
-        if (file) out.push({ label: labelPrefix + " threshold " + threshold, file });
+    function cropImageData(imageData, crop) {
+      const x = Math.max(0, Math.round(crop.x));
+      const y = Math.max(0, Math.round(crop.y));
+      const width = Math.min(imageData.width - x, Math.max(1, Math.round(crop.width)));
+      const height = Math.min(imageData.height - y, Math.max(1, Math.round(crop.height)));
+      const out = new ImageData(width, height);
+      const src = imageData.data;
+      const dst = out.data;
+      for (let row = 0; row < height; row++) {
+        const start = ((y + row) * imageData.width + x) * 4;
+        dst.set(src.subarray(start, start + width * 4), row * width * 4);
       }
       return out;
     }
 
-    function detectBarcodeBands(img) {
-      const analysisWidth = 360;
-      const scale = Math.min(1, analysisWidth / Math.max(1, img.naturalWidth));
-      const aw = Math.max(1, Math.round(img.naturalWidth * scale));
-      const ah = Math.max(1, Math.round(img.naturalHeight * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = aw;
-      canvas.height = ah;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return [];
-      ctx.drawImage(img, 0, 0, aw, ah);
-      let data;
-      try {
-        data = ctx.getImageData(0, 0, aw, ah).data;
-      } catch (err) {
-        return [];
-      }
-      const rowScores = new Array(ah).fill(0);
-      for (let y = 0; y < ah; y++) {
+    function detectBarcodeBands(imageData) {
+      const stepX = Math.max(1, Math.round(imageData.width / 360));
+      const rowScores = new Array(imageData.height).fill(0);
+      const pixels = imageData.data;
+      for (let y = 0; y < imageData.height; y++) {
         let transitions = 0;
-        let rowStart = y * aw * 4;
-        let prev = 0.299 * data[rowStart] + 0.587 * data[rowStart + 1] + 0.114 * data[rowStart + 2];
-        for (let x = 1; x < aw; x++) {
+        let rowStart = y * imageData.width * 4;
+        let prev = 0.299 * pixels[rowStart] + 0.587 * pixels[rowStart + 1] + 0.114 * pixels[rowStart + 2];
+        for (let x = stepX; x < imageData.width; x += stepX) {
           const i = rowStart + x * 4;
-          const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          const lum = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
           if (Math.abs(lum - prev) >= 26) transitions += 1;
           prev = lum;
         }
@@ -444,7 +477,7 @@
         let count = 0;
         for (let d = -2; d <= 2; d++) {
           const yy = y + d;
-          if (yy >= 0 && yy < ah) {
+          if (yy >= 0 && yy < imageData.height) {
             sum += rowScores[yy];
             count += 1;
           }
@@ -457,7 +490,7 @@
       const runs = [];
       let start = -1;
       let last = -1;
-      for (let y = 0; y < ah; y++) {
+      for (let y = 0; y < imageData.height; y++) {
         if (smooth[y] >= threshold) {
           if (start < 0) start = y;
           last = y;
@@ -468,152 +501,137 @@
         }
       }
       if (start >= 0) runs.push({ y0: start, y1: last });
-
-      const bands = runs
+      return runs
         .filter((run) => run.y1 - run.y0 + 1 >= 3)
         .map((run) => {
           const length = run.y1 - run.y0 + 1;
           let sum = 0;
           for (let y = run.y0; y <= run.y1; y++) sum += smooth[y];
           const avg = sum / length;
-          return { ...run, length, avg, score: avg * Math.sqrt(length) };
+          return { ...run, length, score: avg * Math.sqrt(length) };
         })
         .sort((a, b) => b.score - a.score)
-        .slice(0, 2);
-
-      const bandsPx = [];
-      for (const run of bands) {
-        const pad = Math.max(Math.round(run.length * 0.35), Math.round(ah * 0.015));
-        const y0 = Math.max(0, Math.round((run.y0 - pad) * img.naturalHeight / ah));
-        const y1 = Math.min(img.naturalHeight, Math.round((run.y1 + pad) * img.naturalHeight / ah));
-        if (y1 > y0) {
-          bandsPx.push({ x: 0, y: y0, width: img.naturalWidth, height: y1 - y0 });
-        }
-      }
-      return bandsPx;
+        .slice(0, 2)
+        .map((run) => {
+          const pad = Math.max(Math.round(run.length * 0.45), 20);
+          const y0 = Math.max(0, run.y0 - pad);
+          const y1 = Math.min(imageData.height, run.y1 + pad);
+          return { x: 0, y: y0, width: imageData.width, height: y1 - y0 };
+        });
     }
 
-    async function decodeFileWithFormats(file, formats) {
-      if (typeof Html5Qrcode === "undefined") {
-        throw new Error("Barcode decoder is not loaded.");
-      }
-      const attempt = new Html5Qrcode(fileScannerHost.id, { formatsToSupport: formats, verbose: false });
-      try {
-        return await attempt.scanFile(file, false);
-      } finally {
-        try { attempt.clear(); } catch (err) { /* best effort */ }
-      }
-    }
-
-    async function decodePhotoWithVariants(file) {
-      const maxDim = 2200;
+    async function decodePhotoFile(file) {
+      const PHOTO_BUDGET_MS = 5000;
+      photoDeadline = performance.now() + PHOTO_BUDGET_MS;
+      lastPhotoRejected = null;
       const img = await loadImage(file);
-      const baseScale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
-      const variants = [
-        { label: "original", file },
-      ];
-      const pushVariant = async (label, spec) => {
-        const variant = await makeVariant(img, spec);
-        if (variant) variants.push({ label, file: variant });
-      };
-      if (baseScale < 1) {
-        await pushVariant("downscaled", { scale: baseScale });
-      }
-      await pushVariant("grayscale+contrast", { scale: baseScale, grayscale: true, contrast: 1.6 });
-      await pushVariant("rotate 90 grayscale", { scale: baseScale, rotate: 90, grayscale: true, contrast: 1.4 });
-      await pushVariant("rotate 270 grayscale", { scale: baseScale, rotate: 270, grayscale: true, contrast: 1.4 });
-      await pushVariant("rotate 180 grayscale", { scale: baseScale, rotate: 180, grayscale: true, contrast: 1.4 });
 
-      const ean13Formats = FORMATS_EAN13.length ? FORMATS_EAN13 : FORMATS;
-      let lastError = null;
-      let rejected = null;
+      // Decode a single downscaled canvas; barcodes don't need megapixel resolution.
+      const baseCanvas = makeScaledCanvas(img, 1400);
+      if (!baseCanvas) throw new Error("Could not prepare image.");
+      let text = await decodeWithNativeDetector(baseCanvas, "native detector 1400px");
+      if (text) return { text, variant: "native detector" };
 
-      async function tryDecode(variant, formats, labelSuffix) {
-        diagnostics.attempts += 1;
-        diagnostics.lastAttempt = variant.label + labelSuffix;
-        updateDiagnostics();
-        try {
-          const text = await decodeFileWithFormats(variant.file, formats);
-          if (isPlausibleIsbnBarcode(text)) {
-            diagnostics.lastError = null;
-            return text;
+      const baseImageData = canvasImageData(baseCanvas);
+      if (!baseImageData) throw new Error("Could not read image pixels.");
+      text = await decodeWithZXingWasm(baseImageData, "zxing-wasm direct 1400px");
+      if (text) return { text, variant: "zxing-wasm direct" };
+
+      if (!outOfTime()) {
+        const largeCanvas = makeScaledCanvas(img, 2000);
+        if (largeCanvas && (largeCanvas.width !== baseCanvas.width || largeCanvas.height !== baseCanvas.height)) {
+          const largeData = canvasImageData(largeCanvas);
+          if (largeData) {
+            text = await decodeWithZXingWasm(largeData, "zxing-wasm direct 2000px");
+            if (text) return { text, variant: "zxing-wasm direct high-res" };
           }
-          rejected = text;
-          diagnostics.lastRejected = text;
-          diagnostics.lastError = null;
-          updateDiagnostics();
-          return null;
-        } catch (err) {
-          lastError = err;
-          return null;
         }
       }
 
-      // First pass: ISBN barcodes are EAN-13. Ignoring other formats avoids locking onto
-      // the short 5-digit price/add-on barcode printed next to the ISBN.
-      for (const variant of variants) {
-        const text = await tryDecode(variant, ean13Formats, " (EAN-13)");
-        if (text) return { text, variant: variant.label };
+      if (!outOfTime()) {
+        text = await decodeWithZXingWasm(baseImageData, "zxing-wasm tryHarder 1400px", { tryHarder: true });
+        if (text) return { text, variant: "zxing-wasm tryHarder" };
       }
 
-      const fullCrop = { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight };
-
-      // Second pass: color-normalized/stretched grayscale variants (color casts, flat contrast).
+      // Color-normalized/stretched grayscale variants (color casts, flat contrast).
       for (const [mode, label] of [
         ["max", "max-channel stretch"],
         ["luma", "luminance stretch"],
       ]) {
-        const file = await channelStretchedVariant(img, fullCrop, mode, 2200);
-        if (file) {
-          const text = await tryDecode({ label, file }, ean13Formats, "");
-          if (text) return { text, variant: label };
+        if (outOfTime()) break;
+        const variantData = stretchImageData(baseImageData, mode);
+        text = await decodeWithZXingWasm(variantData, "zxing-wasm " + label + " 1400px");
+        if (text) return { text, variant: label };
+      }
+
+      // Otsu binarized variants on the base image.
+      if (!outOfTime()) {
+        const otsu = computeOtsuThreshold(baseImageData);
+        const thresholds = Array.from(new Set([
+          Math.max(20, Math.round(otsu * 0.8)),
+          Math.max(20, Math.round(otsu)),
+          Math.min(245, Math.round(otsu * 1.25)),
+        ]));
+        for (const threshold of thresholds) {
+          if (outOfTime()) break;
+          const binaryData = binarizeImageData(baseImageData, threshold);
+          text = await decodeWithZXingWasm(binaryData, "zxing-wasm binary t" + threshold + " 1400px");
+          if (text) return { text, variant: "binarized threshold " + threshold };
         }
       }
 
-      // Third pass: binarized full image (helps dark backgrounds and uneven lighting).
-      const fullBinary = await binarizedVariantsForCrop(img, fullCrop, "binarized full", 2200);
-      for (const variant of fullBinary) {
-        const text = await tryDecode(variant, ean13Formats, "");
-        if (text) return { text, variant: variant.label };
-      }
-
-      // Fourth pass: detect high-transition horizontal bands (barcode area) and decode processed crops.
-      const bands = detectBarcodeBands(img);
-      for (let index = 0; index < bands.length; index++) {
-        const bandLabel = "barcode band " + (index + 1);
-        const bandVariants = await binarizedVariantsForCrop(img, bands[index], bandLabel, 2200);
-        for (const variant of bandVariants) {
-          const text = await tryDecode(variant, ean13Formats, "");
-          if (text) return { text, variant: variant.label };
-        }
-        const stretched = await channelStretchedVariant(img, bands[index], "max", 2200);
-        if (stretched) {
-          const text = await tryDecode(
-            { label: bandLabel + " max-channel stretch", file: stretched },
-            ean13Formats,
-            ""
-          );
-          if (text) return { text, variant: bandLabel + " max-channel stretch" };
+      // ROI-first: detect dense horizontal barcode bands and try cropped variants.
+      if (!outOfTime()) {
+        const bands = detectBarcodeBands(baseImageData);
+        for (let index = 0; index < bands.length; index++) {
+          if (outOfTime()) break;
+          const band = bands[index];
+          const cropped = cropImageData(baseImageData, band);
+          const label = "band " + (index + 1);
+          text = await decodeWithZXingWasm(cropped, "zxing-wasm " + label + " direct");
+          if (text) return { text, variant: label + " direct" };
+          if (outOfTime()) break;
+          const stretched = stretchImageData(cropped, "max");
+          text = await decodeWithZXingWasm(stretched, "zxing-wasm " + label + " max stretch");
+          if (text) return { text, variant: label + " max stretch" };
+          if (outOfTime()) break;
+          const threshold = computeOtsuThreshold(cropped);
+          const binary = binarizeImageData(cropped, threshold);
+          text = await decodeWithZXingWasm(binary, "zxing-wasm " + label + " binary");
+          if (text) return { text, variant: label + " binary" };
         }
       }
 
-      // Fallback pass on the main image variants to detect non-ISBN barcodes for guidance.
-      for (const variant of variants.slice(0, 2)) {
-        const text = await tryDecode(variant, FORMATS, " (fallback formats)");
-        if (text) return { text, variant: variant.label };
+      // Last resort: let the decoder look for non-ISBN retail/industrial formats so we can
+      // explain that a shorter add-on barcode was found.
+      if (!outOfTime() && !lastPhotoRejected) {
+        text = await decodeWithZXingWasm(baseImageData, "zxing-wasm fallback formats", {
+          formats: ["EAN13", "EAN8", "UPCA", "Code128"],
+          tryHarder: true,
+        });
+        if (text) return { text, variant: "zxing-wasm fallback formats" };
       }
 
-      if (rejected) {
-        diagnostics.lastError = "Only non-ISBN barcode detected: " + rejected;
+      if (lastPhotoRejected) {
+        diagnostics.lastError = "Only non-ISBN barcode detected: " + lastPhotoRejected;
         updateDiagnostics();
         const error = new Error("Only a non-ISBN barcode was detected.");
         error.code = "NON_ISBN";
-        error.value = rejected;
+        error.value = lastPhotoRejected;
         throw error;
       }
-      diagnostics.lastError = lastError ? String(lastError.message || lastError) : "No barcode found.";
+      if (outOfTime()) {
+        diagnostics.lastError = "Photo scan exceeded " + Math.round(PHOTO_BUDGET_MS / 1000) + "s.";
+        updateDiagnostics();
+        const error = new Error("Photo scan timed out.");
+        error.code = "TIMEOUT";
+        throw error;
+      }
+      diagnostics.lastError = "No barcode found.";
       updateDiagnostics();
-      throw lastError || new Error("No barcode found.");
+      const error = new Error("No barcode found.");
+      error.code = "NOT_FOUND";
+      throw error;
     }
 
     async function scanPhotoFile(file) {
@@ -622,16 +640,25 @@
       setScanStatus("Scanning photo...");
       scanButton.disabled = true;
       diagnostics.attempts = 0;
+      diagnostics.attemptLog = [];
       diagnostics.lastError = null;
       diagnostics.lastAttempt = null;
       diagnostics.lastRejected = null;
+      diagnostics.nativeDetector = typeof global.BarcodeDetector !== "undefined";
+      diagnostics.zxingWasm = !!(global.ZXingWASM && typeof global.ZXingWASM.readBarcodes === "function");
       updateDiagnostics();
+      // Let the status paint before doing canvas work.
+      await new Promise((resolve) => {
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => resolve());
+        else setTimeout(resolve, 0);
+      });
       try {
-        const decoded = await decodePhotoWithVariants(file);
+        const decoded = await decodePhotoFile(file);
         const decodedText = decoded.text;
         diagnostics.lastAttempt = decoded.variant;
         diagnostics.lastDecoded = decodedText;
         diagnostics.lastDecodedAt = new Date().toISOString();
+        diagnostics.lastError = null;
         updateDiagnostics();
         clearScanStatus();
         onDecoded(decodedText);
@@ -642,10 +669,13 @@
             "Only a shorter non-ISBN barcode was detected (" + err.value
             + "). Frame the longer ISBN barcode and try again, or enter the ISBN manually."
           );
+        } else if (err && err.code === "TIMEOUT") {
+          setScanError("Could not read a barcode within 5 seconds. Try again with the barcode clearly in frame, or enter the ISBN manually.");
         } else {
           setScanError("Could not read a barcode from that photo. Try again with the barcode clearly in frame, or enter the ISBN manually.");
         }
       } finally {
+        photoDeadline = 0;
         scanButton.disabled = false;
         fileInput.value = "";
       }
