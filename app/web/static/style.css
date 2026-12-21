@@ -635,6 +635,9 @@ body.sheet-open { overflow: hidden; }
 .diagnostics-list dd { margin: 0; word-break: break-word; }
 .diagnostics button { margin-top: 0.5rem; }
 
+.checkbox-field { display: flex; align-items: center; gap: 0.5rem; margin: 0.75rem 0; }
+.checkbox-field input { width: auto; }
+.checkbox-field label { margin: 0; }
 .new-location-panel { margin-top: 0.75rem; padding: 0.75rem; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); }
 .new-location-panel .row { margin-top: 0.5rem; }
 .manage-copies-list { max-height: 40vh; overflow: auto; margin: 0.75rem 0; display: flex; flex-direction: column; gap: 0.35rem; }

@@ -324,6 +324,47 @@ def test_resolve_rejects_invalid_isbn(client: TestClient) -> None:
 
     assert response.status_code == 400
 
+def test_reference_only_book_cannot_be_checked_out(client: TestClient) -> None:
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {
+                "title": "Reference Dictionary",
+                "reference_only": True,
+                "metadata_source": "manual",
+            },
+        },
+    ).json()
+    assert copy["book"]["reference_only"] is True
+    assert client.get(f"/v1/books/{copy['book_id']}").json()["reference_only"] is True
+
+    loan = client.post(
+        "/v1/loans",
+        json={
+            "copy_id": copy["id"],
+            "borrower": {"display_name": "Alex Reader", "email": "alex@example.com"},
+        },
+    )
+    assert loan.status_code == 409
+    assert "reference-only" in loan.json()["detail"].lower()
+
+    patched = client.patch(f"/v1/books/{copy['book_id']}", json={"reference_only": False})
+    assert patched.status_code == 200
+    assert patched.json()["reference_only"] is False
+    loan = client.post(
+        "/v1/loans",
+        json={
+            "copy_id": copy["id"],
+            "borrower": {"display_name": "Alex Reader", "email": "alex@example.com"},
+        },
+    )
+    assert loan.status_code == 201
+
+
 def test_create_copy_without_isbn_creates_manual_book(client: TestClient) -> None:
     location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
     response = client.post(

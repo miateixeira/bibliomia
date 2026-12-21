@@ -309,6 +309,8 @@ def update_book(
         book.authors_json = [a.strip() for a in (changes["authors"] or []) if a and a.strip()]
     if "genres" in changes:
         book.genres_json = normalize_genres(changes["genres"] or [])
+    if "reference_only" in changes:
+        book.reference_only = bool(changes["reference_only"])
     if "description" in changes:
         book.description = changes["description"]
     if "publisher" in changes:
@@ -823,6 +825,11 @@ def create_loan(payload: LoanCreate, db: Annotated[Session, Depends(get_db)]) ->
             status_code=status.HTTP_409_CONFLICT,
             detail="That copy is already checked out.",
         )
+    if copy.book is not None and copy.book.reference_only:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This book is reference-only and cannot be checked out.",
+        )
     if copy.status != "available":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1017,6 +1024,7 @@ def _book_from_create(payload: BookCreate) -> Book:
         subtitle=payload.subtitle,
         authors_json=payload.authors,
         genres_json=normalize_genres(payload.genres),
+        reference_only=payload.reference_only,
         description=payload.description,
         publisher=payload.publisher,
         published_date=payload.published_date,

@@ -25,6 +25,7 @@ const bookPublisher = document.getElementById("book-publisher");
 const bookPublished = document.getElementById("book-published");
 const bookCover = document.getElementById("book-cover");
 const bookDescription = document.getElementById("book-description");
+const bookReferenceOnly = document.getElementById("book-reference-only");
 const existingCopiesEl = document.getElementById("existing-copies");
 const manualAddButton = document.getElementById("manual-add-button");
 const titleSearchPanel = document.getElementById("title-search-panel");
@@ -240,6 +241,7 @@ function showSaveSection(data) {
   if (bookGenres) bookGenres.value = (book.genres || []).join(", ");
   bookCover.value = book.cover_url || "";
   bookDescription.value = book.description || "";
+  if (bookReferenceOnly) bookReferenceOnly.checked = !!book.reference_only;
   setOwnerDefault();
   saveInventory.value = "";
   saveNotes.value = "";
@@ -629,6 +631,7 @@ saveForm.addEventListener("submit", async (event) => {
       subtitle: bookSubtitle.value.trim() || null,
       authors,
       genres,
+      reference_only: !!(bookReferenceOnly && bookReferenceOnly.checked),
       publisher: bookPublisher.value.trim() || null,
       published_date: bookPublished.value.trim() || null,
       cover_url: bookCover.value.trim() || null,

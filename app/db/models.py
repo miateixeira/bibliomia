@@ -34,6 +34,9 @@ class Book(Base):
     published_date: Mapped[str | None] = mapped_column(String(50))
     cover_url: Mapped[str | None] = mapped_column(String(1000))
     genres_json: Mapped[list[str] | None] = mapped_column(JSON)
+    reference_only: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="0", nullable=False
+    )
     metadata_source: Mapped[str | None] = mapped_column(String(50))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

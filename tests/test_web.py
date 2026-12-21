@@ -59,6 +59,7 @@ def test_add_copy_form_present(app_client: TestClient) -> None:
     assert 'id="title-search-title"' in response.text
     assert 'id="title-search-results"' in response.text
     assert 'id="manual-add-button"' in response.text
+    assert 'id="book-reference-only"' in response.text
     assert '<select id="save-owner" required></select>' in response.text
     assert 'id="book-title"' in response.text
     assert 'id="book-genres"' in response.text
@@ -142,6 +143,7 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "bulk-delete" in response.text
     assert "normalize-genres" in response.text
     assert "bookYear" in response.text
+    assert "Reference only" in response.text
     assert "showScanError" in response.text
     assert "statusId: \"scan-status\"" in response.text
 

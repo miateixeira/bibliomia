@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.30
+
+- Add a book-level Reference only flag (never allow checkout), configurable when adding a book or via Edit Details.
+- Block checkout API/UI for reference-only books; checked-out copies can still be returned.
 ## 0.1.29
 
 - Allow adding books/copies without an ISBN, with a dedicated “Enter book manually (no ISBN)” action on Add Book.

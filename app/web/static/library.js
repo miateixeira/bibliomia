@@ -405,6 +405,7 @@ function initLibrary(access) {
     addField(meta, "Publisher", book.publisher);
     addField(meta, "Published", book.published_date);
     addField(meta, "Genres", (book.genres || []).join(", "));
+    if (book.reference_only) addField(meta, "Reference only", "Yes");
     const isbn = (book.identifiers || []).find((i) => i.scheme === "isbn_13") || (book.identifiers || [])[0];
     if (isbn) addField(meta, "ISBN", isbn.normalized_value || isbn.value);
     if (book.description) { const p = document.createElement("p"); p.className = "description"; p.textContent = book.description; meta.appendChild(p); }
@@ -496,6 +497,18 @@ function initLibrary(access) {
     const publishedInput = addInput("Published year", book.published_date);
     const coverInput = addInput("Cover URL", book.cover_url);
     const descriptionInput = addInput("Description", book.description, true);
+    const referenceRow = document.createElement("div");
+    referenceRow.className = "checkbox-field";
+    const referenceInput = document.createElement("input");
+    referenceInput.type = "checkbox";
+    referenceInput.id = "edit-book-reference-only";
+    referenceInput.checked = !!book.reference_only;
+    const referenceLabel = document.createElement("label");
+    referenceLabel.htmlFor = referenceInput.id;
+    referenceLabel.textContent = "Reference only (never allow checkout)";
+    referenceRow.appendChild(referenceInput);
+    referenceRow.appendChild(referenceLabel);
+    form.appendChild(referenceRow);
 
     const buttons = document.createElement("div");
     buttons.className = "row";
@@ -524,6 +537,7 @@ function initLibrary(access) {
           subtitle: subtitleInput.value.trim() || null,
           authors: splitList(authorsInput.value),
           genres: splitList(genresInput.value),
+          reference_only: !!referenceInput.checked,
           publisher: publisherInput.value.trim() || null,
           published_date: publishedInput.value.trim() || null,
           cover_url: coverInput.value.trim() || null,
@@ -674,7 +688,12 @@ function initLibrary(access) {
     const actionArea = document.createElement("div");
     actionArea.className = "copy-action-area hidden";
 
-    if (copy.status === "available") {
+    if (copy.status === "available" && book.reference_only) {
+      const p = document.createElement("p");
+      p.className = "meta";
+      p.textContent = "Reference only — not available for checkout.";
+      actions.appendChild(p);
+    } else if (copy.status === "available") {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.textContent = "Check out";
