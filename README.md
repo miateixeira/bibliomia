@@ -277,6 +277,7 @@ Settings are read from env vars (prefix `BIBLIOMIA_`) or a local `.env`:
 - `BIBLIOMIA_DEFAULT_OWNER_NAME` (default selection in the owner dropdown)
 - `BIBLIOMIA_HOUSEHOLD_MEMBERS` (JSON array, e.g. `["Mia","Alex"]`; populates the owner dropdown and Library owner filter)
 - `BIBLIOMIA_GOOGLE_BOOKS_API_KEY` (optional)
+- `BIBLIOMIA_HARDCOVER_API_TOKEN` (optional; Hardcover metadata provider)
 - `BIBLIOMIA_METADATA_TIMEOUT_SECONDS`
 - `BIBLIOMIA_ROOT_PATH` (optional, for reverse-proxy/ingress prefix)
 - `BIBLIOMIA_GUEST_ACCESS` (`full` or `checkout_only`; default `full` in code, add-on defaults to `checkout_only`)

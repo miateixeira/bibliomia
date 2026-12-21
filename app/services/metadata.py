@@ -48,6 +48,7 @@ class MetadataResolver:
         # priority order; primary metadata comes from the first provider that returns a match.
         provider_results = await asyncio.gather(
             self._from_google_books(isbn_13),
+            self._from_hardcover(isbn_13),
             self._from_open_library(isbn_13),
             self._from_library_of_congress(isbn_13),
             self._from_wikidata_wikipedia(isbn_13),
@@ -578,6 +579,106 @@ SELECT ?item ?itemLabel ?authorLabel ?publisherLabel ?date ?genreLabel ?article 
                 publisher=publisher,
                 published_date=publication_year(work.get("publication_date") or work.get("publication_year")),
                 metadata_source="openalex",
+            ),
+            warnings=[],
+            description_candidates=description_candidates,
+        )
+
+    async def _from_hardcover(self, isbn_13: str) -> MetadataResult | None:
+        token = (self.settings.hardcover_api_token or "").strip()
+        if not token:
+            return None
+        query = """query BookByIsbn($isbn: String!) {
+  editions(where: {isbn_13: {_eq: $isbn}}, limit: 1) {
+    id
+    title
+    subtitle
+    isbn_13
+    isbn_10
+    release_date
+    release_year
+    publisher { name }
+    language { language }
+    image { url }
+    book {
+      id
+      title
+      subtitle
+      description
+      release_date
+      release_year
+      image { url }
+      contributions { author { name } }
+    }
+  }
+}"""
+        try:
+            async with httpx.AsyncClient(
+                timeout=self.settings.metadata_timeout_seconds,
+                transport=self.transport,
+                headers={
+                    "User-Agent": USER_AGENT,
+                    "Authorization": f"Bearer {token}",
+                    "Content-Type": "application/json",
+                },
+            ) as client:
+                response = await client.post(
+                    "https://api.hardcover.app/v1/graphql",
+                    json={"query": query, "variables": {"isbn": isbn_13}},
+                )
+        except httpx.HTTPError:
+            return None
+        if response.is_error:
+            return None
+        try:
+            payload = response.json()
+        except ValueError:
+            return None
+        if not isinstance(payload, dict) or payload.get("errors"):
+            return None
+        editions = (payload.get("data") or {}).get("editions") or []
+        if not editions or not isinstance(editions[0], dict):
+            return None
+        edition = editions[0]
+        book_data = edition.get("book") if isinstance(edition.get("book"), dict) else {}
+        title = book_data.get("title") or edition.get("title")
+        if not isinstance(title, str) or not title.strip():
+            return None
+        authors: list[str] = []
+        for contribution in book_data.get("contributions") or []:
+            if not isinstance(contribution, dict):
+                continue
+            author = contribution.get("author")
+            name = author.get("name") if isinstance(author, dict) else None
+            if isinstance(name, str) and name.strip() and name not in authors:
+                authors.append(name)
+        publisher_data = edition.get("publisher")
+        publisher = publisher_data.get("name") if isinstance(publisher_data, dict) else None
+        edition_image = edition.get("image") if isinstance(edition.get("image"), dict) else {}
+        book_image = book_data.get("image") if isinstance(book_data.get("image"), dict) else {}
+        cover_url = edition_image.get("url") or book_image.get("url")
+        description_candidates: list[DescriptionCandidate] = []
+        raw_description = _description_text(book_data.get("description"))
+        if raw_description and raw_description.strip():
+            description_candidates.append(
+                DescriptionCandidate(
+                    text=raw_description,
+                    source="hardcover",
+                    label="Hardcover",
+                )
+            )
+        published = edition.get("release_year") or edition.get("release_date") or book_data.get("release_year") or book_data.get("release_date")
+        return MetadataResult(
+            source="hardcover",
+            book=BookBase(
+                title=title.strip(),
+                subtitle=book_data.get("subtitle") or edition.get("subtitle"),
+                authors=authors[:10],
+                description=None,
+                publisher=publisher,
+                published_date=publication_year(str(published)) if published is not None else None,
+                cover_url=cover_url,
+                metadata_source="hardcover",
             ),
             warnings=[],
             description_candidates=description_candidates,

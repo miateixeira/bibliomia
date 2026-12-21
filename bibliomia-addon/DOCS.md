@@ -15,6 +15,7 @@ Data is stored in `/data/bibliomia.db` inside the add-on and is included in Home
 - `default_owner_name`: owner preselected in the Add book owner dropdown (default `Mia`).
 - `household_members`: list of owners offered in the required Add book dropdown and the Library owner filter (default `["Mia"]`). Add all household members here, e.g. `["Mia", "Alex"]`.
 - `google_books_api_key`: Google Books API key used for metadata lookups (primary provider; Open Library is the fallback). Recommended so lookups don’t hit the anonymous daily quota.
+- `hardcover_api_token`: optional Hardcover personal API token for the optional Hardcover metadata provider. Create one at `https://hardcover.app/account/api` with read-only catalog scopes (`read:catalog`) when possible.
 - `metadata_timeout_seconds`: metadata lookup timeout.
 - `guest_access`: `checkout_only` (recommended) or `full`. Applies to direct (non-ingress) access when a guest port is exposed.
 

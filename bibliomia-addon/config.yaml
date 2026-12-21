@@ -1,6 +1,6 @@
 name: Bibliomia
 slug: bibliomia
-version: "0.1.30"
+version: "0.1.31"
 description: Self-hosted household library catalog and lending, inside Home Assistant.
 url: https://github.com/miateixeira/bibliomia
 arch:
@@ -24,6 +24,7 @@ options:
   household_members:
     - "Mia"
   google_books_api_key: ""
+  hardcover_api_token: ""
   metadata_timeout_seconds: 5
   guest_access: "checkout_only"
 schema:
@@ -31,6 +32,7 @@ schema:
   household_members:
     - str
   google_books_api_key: str?
+  hardcover_api_token: str?
   metadata_timeout_seconds: int(1,30)
   guest_access: list(full|checkout_only)
 image: "ghcr.io/miateixeira/bibliomia"

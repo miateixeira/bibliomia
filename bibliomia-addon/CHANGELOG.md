@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.31
+
+- Add optional Hardcover GraphQL metadata provider using a personal API token (`hardcover_api_token` add-on option / `BIBLIOMIA_HARDCOVER_API_TOKEN`).
+- Hardcover is used for ISBN lookups when configured, after Google Books and before Open Library in field priority.
 ## 0.1.30
 
 - Add a book-level Reference only flag (never allow checkout), configurable when adding a book or via Edit Details.

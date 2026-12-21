@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     default_owner_name: str = "Mia"
     household_members: list[str] = Field(default_factory=lambda: ["Mia"])
     google_books_api_key: str | None = None
+    hardcover_api_token: str | None = None
     metadata_timeout_seconds: float = 5.0
     # When running behind HA ingress, FastAPI can be given a root path.
     root_path: str = ""

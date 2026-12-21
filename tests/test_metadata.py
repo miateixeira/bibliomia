@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 import httpx
 
@@ -35,8 +36,12 @@ def _resolve(
     transport: httpx.AsyncBaseTransport,
     *,
     api_key: str | None = None,
+    hardcover_token: str | None = None,
 ) -> object:
-    resolver = MetadataResolver(Settings(google_books_api_key=api_key), transport=transport)
+    resolver = MetadataResolver(
+        Settings(google_books_api_key=api_key, hardcover_api_token=hardcover_token),
+        transport=transport,
+    )
     return asyncio.run(resolver.resolve(ISBN))
 
 
@@ -708,3 +713,54 @@ def test_search_combines_google_and_open_library_results() -> None:
     assert dune.source == "google_books"
     assert dune.published_date == "1965"
     assert dune.isbn_13 == "9780441172719"
+
+
+def test_hardcover_provider_uses_token_and_reads_edition() -> None:
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/graphql":
+            seen["auth"] = request.headers.get("authorization")
+            body = json.loads(request.content.decode())
+            seen["isbn"] = body.get("variables", {}).get("isbn")
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "editions": [
+                            {
+                                "id": 123,
+                                "title": "Hardcover Edition",
+                                "release_year": 2020,
+                                "publisher": {"name": "Hardcover Press"},
+                                "image": {"url": "https://example.com/cover.jpg"},
+                                "book": {
+                                    "title": "Hardcover Book",
+                                    "description": (
+                                        "A detective follows a trail of clues across a strange city. "
+                                        "The case changes everything."
+                                    ),
+                                    "contributions": [
+                                        {"author": {"name": "Hardcover Author"}}
+                                    ],
+                                },
+                            }
+                        ]
+                    }
+                },
+            )
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler), hardcover_token="secret-token")
+
+    assert seen["auth"] == "Bearer secret-token"
+    assert seen["isbn"] == ISBN
+    assert result is not None
+    assert result.source == "hardcover"
+    assert result.book.title == "Hardcover Book"
+    assert result.book.authors == ["Hardcover Author"]
+    assert result.book.publisher == "Hardcover Press"
+    assert result.book.published_date == "2020"
+    assert result.book.cover_url == "https://example.com/cover.jpg"
+    assert result.book.description is not None
+    assert result.book.description.startswith("A detective follows")
