@@ -7,7 +7,7 @@ function initLibrary(access) {
 
   // Reset any form values restored by the browser so the Library always opens unfiltered.
   function resetFilters() {
-    const ids = ["search-input", "filter-location", "filter-availability", "filter-owner", "filter-genre", "sort-by"];
+    const ids = ["search-input", "filter-location", "filter-availability", "filter-owner", "filter-genre", "filter-series", "sort-by"];
     for (const id of ids) {
       const el = document.getElementById(id);
       if (!el) continue;
@@ -23,6 +23,7 @@ function initLibrary(access) {
   const availabilityFilter = document.getElementById("filter-availability");
   const ownerFilter = document.getElementById("filter-owner");
   const genreFilter = document.getElementById("filter-genre");
+  const seriesFilter = document.getElementById("filter-series");
   const sortBy = document.getElementById("sort-by");
   const clearFilters = document.getElementById("clear-filters");
   const menuButton = document.getElementById("menu-button");
@@ -239,7 +240,7 @@ function initLibrary(access) {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(loadBooks, 250);
   });
-  [locationFilter, availabilityFilter, ownerFilter, genreFilter, sortBy].filter(Boolean).forEach((el) => el.addEventListener("change", loadBooks));
+  [locationFilter, availabilityFilter, ownerFilter, genreFilter, seriesFilter, sortBy].filter(Boolean).forEach((el) => el.addEventListener("change", loadBooks));
   clearFilters?.addEventListener("click", () => {
     resetFilters();
     loadBooks();
@@ -255,6 +256,25 @@ function initLibrary(access) {
       opt.value = String(loc.id);
       opt.textContent = loc.name;
       locationFilter.appendChild(opt);
+    }
+  }
+
+  async function loadSeries() {
+    if (!seriesFilter) return;
+    const previous = seriesFilter.value;
+    const result = await Bibliomia.api("v1/series");
+    if (!result.ok) return;
+    [...seriesFilter.querySelectorAll("option")].slice(1).forEach((o) => o.remove());
+    for (const series of (result.data || [])) {
+      const opt = document.createElement("option");
+      opt.value = series;
+      opt.textContent = series;
+      seriesFilter.appendChild(opt);
+    }
+    if (previous && Array.from(seriesFilter.options).some((o) => o.value === previous)) {
+      seriesFilter.value = previous;
+    } else if (previous) {
+      seriesFilter.value = "";
     }
   }
 
@@ -299,6 +319,7 @@ function initLibrary(access) {
     if (locationFilter?.value) params.set("location_id", locationFilter.value);
     if (ownerFilter?.value) params.set("owner", ownerFilter.value);
     if (genreFilter?.value) params.set("genre", genreFilter.value);
+    if (seriesFilter?.value) params.set("series", seriesFilter.value);
     if (sortBy?.value) params.set("sort", sortBy.value);
     if (availabilityFilter?.value === "available") params.set("available", "true");
     if (availabilityFilter?.value === "checked_out") params.set("available", "false");
@@ -349,6 +370,12 @@ function initLibrary(access) {
       img.addEventListener("error", () => img.remove());
       card.appendChild(img);
     }
+    if (book.series_name) {
+      const series = document.createElement("p");
+      series.className = "book-card-series";
+      series.textContent = book.series_name + (book.series_position ? " #" + book.series_position : "");
+      card.appendChild(series);
+    }
     const title = document.createElement("p");
     title.className = "book-card-title";
     title.textContent = book.title;
@@ -366,6 +393,23 @@ function initLibrary(access) {
   function bookYear(publishedDate) {
     const match = String(publishedDate || "").match(/\b(\d{4})\b/);
     return match ? match[1] : "";
+  }
+
+  function filterBy(options) {
+    options = options || {};
+    if (searchInput && options.search != null) searchInput.value = options.search;
+    for (const [id, value] of [
+      ["filter-location", options.location],
+      ["filter-availability", options.availability],
+      ["filter-owner", options.owner],
+      ["filter-genre", options.genre],
+      ["filter-series", options.series],
+    ]) {
+      const el = document.getElementById(id);
+      if (el && value != null) el.value = value;
+    }
+    loadBooks();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function openBookDetail(bookId, options) {
@@ -401,7 +445,37 @@ function initLibrary(access) {
     title.textContent = book.title;
     meta.appendChild(title);
     if (book.subtitle) { const p = document.createElement("p"); p.className = "meta"; p.textContent = book.subtitle; meta.appendChild(p); }
-    if (book.authors && book.authors.length) { const p = document.createElement("p"); p.className = "authors"; p.textContent = book.authors.join(", "); meta.appendChild(p); }
+    if (book.authors && book.authors.length) {
+      const p = document.createElement("p");
+      p.className = "authors";
+      book.authors.forEach((author, index) => {
+        if (index) p.appendChild(document.createTextNode(", "));
+        const link = document.createElement("button");
+        link.type = "button";
+        link.className = "inline-link";
+        link.textContent = author;
+        link.addEventListener("click", () => filterBy({ owner: "", search: author }));
+        p.appendChild(link);
+      });
+      meta.appendChild(p);
+    }
+    if (book.series_name) {
+      const p = document.createElement("p");
+      p.className = "field";
+      const strong = document.createElement("strong");
+      strong.textContent = "Series: ";
+      p.appendChild(strong);
+      const link = document.createElement("button");
+      link.type = "button";
+      link.className = "inline-link";
+      link.textContent = book.series_name + (book.series_position ? " #" + book.series_position : "");
+      link.addEventListener("click", () => {
+        Bibliomia.closeSheet("book-sheet");
+        filterBy({ series: book.series_name });
+      });
+      p.appendChild(link);
+      meta.appendChild(p);
+    }
     addField(meta, "Publisher", book.publisher);
     addField(meta, "Published", book.published_date);
     addField(meta, "Genres", (book.genres || []).join(", "));
@@ -495,6 +569,8 @@ function initLibrary(access) {
     });
     const publisherInput = addInput("Publisher", book.publisher);
     const publishedInput = addInput("Published year", book.published_date);
+    const seriesInput = addInput("Series", book.series_name);
+    const seriesPositionInput = addInput("Series position", book.series_position);
     const coverInput = addInput("Cover URL", book.cover_url);
     const descriptionInput = addInput("Description", book.description, true);
     const referenceRow = document.createElement("div");
@@ -540,6 +616,8 @@ function initLibrary(access) {
           reference_only: !!referenceInput.checked,
           publisher: publisherInput.value.trim() || null,
           published_date: publishedInput.value.trim() || null,
+          series_name: seriesInput.value.trim() || null,
+          series_position: seriesPositionInput.value.trim() || null,
           cover_url: coverInput.value.trim() || null,
           description: descriptionInput.value.trim() || null,
         }),
@@ -594,6 +672,7 @@ function initLibrary(access) {
       ["Genres", (proposed.genres || []).join(", ") || "(none)"],
       ["Publisher", proposed.publisher || "(none)"],
       ["Published", proposed.published_date || "(none)"],
+      ["Series", proposed.series_name ? proposed.series_name + (proposed.series_position ? " #" + proposed.series_position : "") : "(none)"],
       ["Cover", proposed.cover_url || "(none)"],
       ["Description", proposed.description || "(none)"],
     ];
@@ -637,6 +716,8 @@ function initLibrary(access) {
         genres: proposed.genres || [],
         publisher: proposed.publisher || null,
         published_date: proposed.published_date || null,
+        series_name: proposed.series_name || null,
+        series_position: proposed.series_position || null,
         cover_url: proposed.cover_url || null,
         description: proposed.description || null,
         metadata_source: data.source || proposed.metadata_source || null,
@@ -1107,6 +1188,7 @@ function initLibrary(access) {
   loadOwners();
   loadLocations();
   loadGenres();
+  loadSeries();
   loadBooks();
   Bibliomia.loadSummary(document.getElementById("summary"));
 

@@ -246,6 +246,7 @@ class MetadataResolver:
             publishers = doc.get("publisher") or []
             publisher = publishers[0] if isinstance(publishers, list) and publishers else None
             year = doc.get("first_publish_year")
+            series_name, series_position = _parse_series(_first_text(doc.get("series")))
             out.append(
                 BookSearchResult(
                     source="open_library",
@@ -256,6 +257,8 @@ class MetadataResolver:
                     publisher=publisher if isinstance(publisher, str) else None,
                     published_date=str(year) if year else None,
                     cover_url=cover_url,
+                    series_name=series_name,
+                    series_position=series_position,
                     isbn_13=isbn_value,
                     metadata_source="open_library",
                 )
@@ -609,6 +612,7 @@ SELECT ?item ?itemLabel ?authorLabel ?publisherLabel ?date ?genreLabel ?article 
       release_year
       image { url }
       contributions { author { name } }
+      book_series { series { name } position }
     }
   }
 }"""
@@ -667,6 +671,18 @@ SELECT ?item ?itemLabel ?authorLabel ?publisherLabel ?date ?genreLabel ?article 
                     label="Hardcover",
                 )
             )
+        series_name = None
+        series_position = None
+        for entry in book_data.get("book_series") or []:
+            if not isinstance(entry, dict):
+                continue
+            series_data = entry.get("series")
+            name = series_data.get("name") if isinstance(series_data, dict) else None
+            if isinstance(name, str) and name.strip():
+                series_name = name.strip()
+                position = entry.get("position")
+                series_position = str(position) if position is not None else None
+                break
         published = edition.get("release_year") or edition.get("release_date") or book_data.get("release_year") or book_data.get("release_date")
         return MetadataResult(
             source="hardcover",
@@ -678,6 +694,8 @@ SELECT ?item ?itemLabel ?authorLabel ?publisherLabel ?date ?genreLabel ?article 
                 publisher=publisher,
                 published_date=publication_year(str(published)) if published is not None else None,
                 cover_url=cover_url,
+                series_name=series_name,
+                series_position=series_position,
                 metadata_source="hardcover",
             ),
             warnings=[],
@@ -718,6 +736,7 @@ SELECT ?item ?itemLabel ?authorLabel ?publisherLabel ?date ?genreLabel ?article 
 
         work_data = await self._open_library_work(data)
         genres = await self._open_library_genres(isbn_13, data, work_data)
+        series_name, series_position = _parse_series(_first(data.get("series")))
         description_candidates: list[DescriptionCandidate] = []
         edition_description = _description_text(data.get("description"))
         if edition_description and edition_description.strip():
@@ -749,6 +768,8 @@ SELECT ?item ?itemLabel ?authorLabel ?publisherLabel ?date ?genreLabel ?article 
                 publisher=_first(data.get("publishers")),
                 published_date=publication_year(data.get("publish_date")),
                 cover_url=cover_url,
+                series_name=series_name,
+                series_position=series_position,
                 metadata_source="open_library",
             ),
             warnings=[],
@@ -956,3 +977,14 @@ def _openalex_abstract(inverted: Any) -> str | None:
     positions.sort(key=lambda item: item[0])
     text = " ".join(word for _, word in positions)
     return re.sub(r"\s+([.,;:!?])", r"\1", text).strip()
+
+
+def _parse_series(value: str | None) -> tuple[str | None, str | None]:
+    if not value or not str(value).strip():
+        return None, None
+    text = " ".join(str(value).split()).strip()
+    # Common forms: "Discworld ; 4", "Discworld #4", "Discworld, 4", "Discworld 4"
+    match = re.match(r"^(.*?)\s*(?:[;#,]\s*|\s+)(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+)?)\s*$", text)
+    if match and match.group(1).strip():
+        return match.group(1).strip(" ,;:#-"), match.group(2).strip()
+    return text, None

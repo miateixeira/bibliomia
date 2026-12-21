@@ -10,6 +10,8 @@ class BookBase(BaseModel):
     subtitle: str | None = Field(default=None, max_length=500)
     authors: list[str] = Field(default_factory=list)
     genres: list[str] = Field(default_factory=list)
+    series_name: str | None = Field(default=None, max_length=255)
+    series_position: str | None = Field(default=None, max_length=50)
     reference_only: bool = False
     description: str | None = None
     publisher: str | None = Field(default=None, max_length=255)
@@ -57,6 +59,8 @@ class BookRead(BookBase):
             subtitle=book.subtitle,
             authors=book.authors_json or [],
             genres=book.genres_json or [],
+            series_name=book.series_name,
+            series_position=book.series_position,
             reference_only=bool(book.reference_only),
             description=book.description,
             publisher=book.publisher,
@@ -79,6 +83,8 @@ class BookSearchResult(BaseModel):
     publisher: str | None = None
     published_date: str | None = None
     cover_url: str | None = None
+    series_name: str | None = None
+    series_position: str | None = None
     isbn_13: str | None = None
     metadata_source: str | None = None
 
@@ -174,6 +180,8 @@ class BookPatch(BaseModel):
     subtitle: str | None = Field(default=None, max_length=500)
     authors: list[str] | None = None
     genres: list[str] | None = None
+    series_name: str | None = Field(default=None, max_length=255)
+    series_position: str | None = Field(default=None, max_length=50)
     reference_only: bool | None = None
     description: str | None = None
     publisher: str | None = Field(default=None, max_length=255)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.32
+
+- Add book series metadata (`series_name`, `series_position`) with migration, provider extraction (Open Library, Hardcover), Add/Edit fields, and refresh preview.
+- Add Library series filter and Series sort; series name/position appears in lower-contrast italic text above card titles.
+- Clicking a book’s series or an author in the detail sheet filters the Library to that series or author.
 ## 0.1.31
 
 - Add optional Hardcover GraphQL metadata provider using a personal API token (`hardcover_api_token` add-on option / `BIBLIOMIA_HARDCOVER_API_TOKEN`).

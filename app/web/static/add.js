@@ -23,6 +23,8 @@ const bookAuthors = document.getElementById("book-authors");
 const bookSubtitle = document.getElementById("book-subtitle");
 const bookPublisher = document.getElementById("book-publisher");
 const bookPublished = document.getElementById("book-published");
+const bookSeries = document.getElementById("book-series");
+const bookSeriesPosition = document.getElementById("book-series-position");
 const bookCover = document.getElementById("book-cover");
 const bookDescription = document.getElementById("book-description");
 const bookReferenceOnly = document.getElementById("book-reference-only");
@@ -237,6 +239,8 @@ function showSaveSection(data) {
   bookSubtitle.value = book.subtitle || "";
   bookPublisher.value = book.publisher || "";
   bookPublished.value = book.published_date || "";
+  if (bookSeries) bookSeries.value = book.series_name || "";
+  if (bookSeriesPosition) bookSeriesPosition.value = book.series_position || "";
   const bookGenres = document.getElementById("book-genres");
   if (bookGenres) bookGenres.value = (book.genres || []).join(", ");
   bookCover.value = book.cover_url || "";
@@ -634,6 +638,8 @@ saveForm.addEventListener("submit", async (event) => {
       reference_only: !!(bookReferenceOnly && bookReferenceOnly.checked),
       publisher: bookPublisher.value.trim() || null,
       published_date: bookPublished.value.trim() || null,
+      series_name: (bookSeries?.value || "").trim() || null,
+      series_position: (bookSeriesPosition?.value || "").trim() || null,
       cover_url: bookCover.value.trim() || null,
       description: bookDescription.value.trim() || null,
       metadata_source: metadataSource,

@@ -523,6 +523,44 @@ def test_book_sort_by_author(client: TestClient) -> None:
     books = client.get("/v1/books", params={"sort": "author"}).json()
     assert [b["title"] for b in books] == ["Foundation", "The Left Hand of Darkness"]
 
+def test_book_series_saved_filtered_sorted_and_listed(client: TestClient) -> None:
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    for isbn, title, position in [
+        ("0-441-47812-3", "Series Book Two", "2"),
+        ("0-553-29335-4", "Series Book One", "1"),
+        ("0-394-74312-1", "Standalone Book", None),
+    ]:
+        response = client.post(
+            "/v1/copies",
+            json={
+                "isbn": isbn,
+                "location_id": location["id"],
+                "owner_name": "Mia",
+                "book": {
+                    "title": title,
+                    "series_name": "Test Series" if position else None,
+                    "series_position": position,
+                    "metadata_source": "manual",
+                },
+            },
+        )
+        assert response.status_code == 201, response.text
+
+    filtered = client.get("/v1/books", params={"series": "Test Series"}).json()
+    assert [book["title"] for book in filtered] == ["Series Book One", "Series Book Two"]
+
+    sorted_books = client.get("/v1/books", params={"sort": "series"}).json()
+    assert [book["title"] for book in sorted_books] == [
+        "Series Book One",
+        "Series Book Two",
+        "Standalone Book",
+    ]
+    assert sorted_books[0]["series_position"] == "1"
+
+    series = client.get("/v1/series").json()
+    assert series == ["Test Series"]
+
+
 def test_book_sort_by_author_uses_surname_not_first_name(client: TestClient) -> None:
     location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
     for isbn, title, author in [

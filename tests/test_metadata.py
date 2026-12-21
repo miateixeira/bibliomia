@@ -398,6 +398,26 @@ def test_open_library_work_description_used_when_edition_has_none() -> None:
     assert result.book.description == "Work description. More detail here. Third sentence."
 
 
+def test_open_library_series_parsed_from_edition() -> None:
+    ol_json = dict(OL_JSON)
+    ol_json["series"] = ["Discworld ; 4"]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == OL_ISBN_PATH:
+            return httpx.Response(200, json=ol_json)
+        if request.url.path == "/authors/OL123A.json":
+            return httpx.Response(200, json=OL_AUTHOR_JSON)
+        if request.url.path == "/api/books":
+            return httpx.Response(200, json={})
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler))
+
+    assert result is not None
+    assert result.book.series_name == "Discworld"
+    assert result.book.series_position == "4"
+
+
 def test_library_of_congress_provider_supplies_metadata() -> None:
     loc_payload = {
         "results": [

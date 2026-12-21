@@ -179,12 +179,27 @@ def _author_sort_key(name: str | None) -> str:
     return key or _fold_sort_text(tokens[-1])
 
 
+def _series_position_key(value: str | None) -> tuple[float, str]:
+    match = re.search(r"\d+(?:\.\d+)?", value or "")
+    if not match:
+        return (float("inf"), (value or "").casefold())
+    return (float(match.group(0)), (value or "").casefold())
+
+
 def _book_sort_key(book: Book, sort: str):
     title = _fold_sort_text(book.title or "")
     authors = book.authors_json or []
     first_author = _author_sort_key(authors[0] if authors else None)
     if sort == "author":
         return (first_author or "~", title)
+    if sort == "series":
+        series_key = _fold_sort_text(book.series_name or "")
+        return (
+            "" if series_key else "~",
+            series_key,
+            _series_position_key(book.series_position),
+            title,
+        )
     if sort == "recently_added":
         return ((book.created_at.isoformat() if book.created_at else ""),)
     if sort == "recent_activity":
@@ -199,11 +214,12 @@ def list_books(
     location_id: int | None = Query(default=None),
     owner: str | None = Query(default=None),
     genre: str | None = Query(default=None),
+    series: str | None = Query(default=None),
     available: bool | None = Query(default=None),
     sort: str = Query(default="title"),
 ) -> list[BookRead]:
     sort = (sort or "title").strip().lower()
-    allowed_sorts = {"title", "author", "recently_added", "recent_activity"}
+    allowed_sorts = {"title", "author", "series", "recently_added", "recent_activity"}
     if sort not in allowed_sorts:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid sort.")
 
@@ -219,6 +235,7 @@ def list_books(
                 func.lower(func.coalesce(Book.publisher, "")).like(pattern),
                 authors_text.like(pattern),
                 genres_text.like(pattern),
+                func.lower(func.coalesce(Book.series_name, "")).like(pattern),
                 func.lower(func.coalesce(BookIdentifier.normalized_value, "")).like(pattern),
                 func.lower(func.coalesce(BookIdentifier.value, "")).like(pattern),
             )
@@ -227,6 +244,8 @@ def list_books(
         g = f"%{genre.strip().lower()}%"
         genres_text = func.lower(func.coalesce(cast(Book.genres_json, String), ""))
         statement = statement.where(genres_text.like(g))
+    if series:
+        statement = statement.where(func.lower(Book.series_name) == series.strip().lower())
 
     if location_id is not None or available is not None or owner:
         statement = statement.join(Copy, Copy.book_id == Book.id)
@@ -309,6 +328,10 @@ def update_book(
         book.authors_json = [a.strip() for a in (changes["authors"] or []) if a and a.strip()]
     if "genres" in changes:
         book.genres_json = normalize_genres(changes["genres"] or [])
+    if "series_name" in changes:
+        book.series_name = (changes["series_name"] or "").strip() or None
+    if "series_position" in changes:
+        book.series_position = (changes["series_position"] or "").strip() or None
     if "reference_only" in changes:
         book.reference_only = bool(changes["reference_only"])
     if "description" in changes:
@@ -380,6 +403,14 @@ def list_genres(
     for book in books:
         values.update(normalize_genres(book.genres_json or []))
     return sorted(values, key=str.casefold)
+
+
+@router.get("/series", response_model=list[str], tags=["books"])
+def list_series(db: Annotated[Session, Depends(get_db)]) -> list[str]:
+    values = db.scalars(
+        select(Book.series_name).where(Book.series_name.is_not(None)).distinct()
+    ).all()
+    return sorted({value.strip() for value in values if value and value.strip()}, key=str.casefold)
 
 
 @router.post("/books/normalize-genres", response_model=NormalizeGenresResponse, tags=["books"])
@@ -1024,6 +1055,8 @@ def _book_from_create(payload: BookCreate) -> Book:
         subtitle=payload.subtitle,
         authors_json=payload.authors,
         genres_json=normalize_genres(payload.genres),
+        series_name=(payload.series_name or "").strip() or None,
+        series_position=(payload.series_position or "").strip() or None,
         reference_only=payload.reference_only,
         description=payload.description,
         publisher=payload.publisher,

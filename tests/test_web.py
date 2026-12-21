@@ -118,6 +118,8 @@ def test_browse_page_served(app_client: TestClient) -> None:
     assert 'id="filter-owner"' in response.text
     assert 'id="filter-genre"' in response.text
     assert 'id="sort-by"' in response.text
+    assert 'id="filter-series"' in response.text
+    assert '<option value="series">Series</option>' in response.text
     assert 'id="filter-publisher"' not in response.text
     assert 'id="filter-year"' not in response.text
     assert 'id="book-sheet"' in response.text
@@ -131,6 +133,9 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "openBookDetail" in response.text
     assert "ownerFilter" in response.text
     assert "genreFilter" in response.text
+    assert "seriesFilter" in response.text
+    assert "book-card-series" in response.text
+    assert "filterBy" in response.text
     assert "publisherFilter" not in response.text
     assert "yearFilter" not in response.text
     assert "resetFilters" in response.text
