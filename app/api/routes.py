@@ -620,7 +620,8 @@ def create_copy(
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> CopyRead:
-    isbn_13 = _canonical_or_400(payload.isbn)
+    raw_isbn = (payload.isbn or "").strip()
+    isbn_13 = _canonical_or_400(raw_isbn) if raw_isbn else None
     location = db.get(Location, payload.location_id)
     if location is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Location not found.")
@@ -634,26 +635,31 @@ def create_copy(
                 detail="Inventory code already exists.",
             )
 
-    identifier = db.scalar(
-        select(BookIdentifier)
-        .options(joinedload(BookIdentifier.book))
-        .where(BookIdentifier.scheme == "isbn_13", BookIdentifier.normalized_value == isbn_13)
-    )
-    if identifier is None:
+    if isbn_13 is not None:
+        identifier = db.scalar(
+            select(BookIdentifier)
+            .options(joinedload(BookIdentifier.book))
+            .where(BookIdentifier.scheme == "isbn_13", BookIdentifier.normalized_value == isbn_13)
+        )
+        if identifier is None:
+            book = _book_from_create(payload.book)
+            db.add(book)
+            db.flush()
+            db.add(
+                BookIdentifier(
+                    book_id=book.id,
+                    scheme="isbn_13",
+                    value=raw_isbn,
+                    normalized_value=isbn_13,
+                    is_primary=True,
+                )
+            )
+        else:
+            book = identifier.book
+    else:
         book = _book_from_create(payload.book)
         db.add(book)
         db.flush()
-        db.add(
-            BookIdentifier(
-                book_id=book.id,
-                scheme="isbn_13",
-                value=payload.isbn,
-                normalized_value=isbn_13,
-                is_primary=True,
-            )
-        )
-    else:
-        book = identifier.book
 
     owner_name = payload.owner_name.strip()
     if not owner_name:

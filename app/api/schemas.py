@@ -97,7 +97,7 @@ class LocationRead(LocationCreate):
 
 
 class CopyCreate(BaseModel):
-    isbn: str = Field(min_length=1, max_length=32)
+    isbn: str | None = Field(default=None, max_length=32)
     book: BookCreate
     location_id: int
     owner_name: str = Field(min_length=1, max_length=255)

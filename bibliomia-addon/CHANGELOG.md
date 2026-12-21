@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.29
+
+- Allow adding books/copies without an ISBN, with a dedicated “Enter book manually (no ISBN)” action on Add Book.
+- Copy creation now accepts an optional ISBN; books without an ISBN have no book identifier and skip provider metadata refresh.
 ## 0.1.28
 
 - Add manual title/author metadata search endpoint (`GET /v1/books/search`) across Google Books, Open Library, Library of Congress, and OpenAlex.

@@ -324,6 +324,31 @@ def test_resolve_rejects_invalid_isbn(client: TestClient) -> None:
 
     assert response.status_code == 400
 
+def test_create_copy_without_isbn_creates_manual_book(client: TestClient) -> None:
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    response = client.post(
+        "/v1/copies",
+        json={
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {
+                "title": "A Book With No ISBN",
+                "authors": ["Unknown Author"],
+                "published_date": "1920",
+                "metadata_source": "manual",
+            },
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    data = response.json()
+    assert data["book"]["title"] == "A Book With No ISBN"
+    assert data["book"]["identifiers"] == []
+    book_id = data["book_id"]
+    assert client.get(f"/v1/books/{book_id}").json()["identifiers"] == []
+    assert client.post(f"/v1/books/{book_id}/refresh-metadata").status_code == 400
+
+
 def test_search_books_requires_a_query(client: TestClient) -> None:
     response = client.get("/v1/books/search")
 

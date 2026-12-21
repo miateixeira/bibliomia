@@ -26,6 +26,7 @@ const bookPublished = document.getElementById("book-published");
 const bookCover = document.getElementById("book-cover");
 const bookDescription = document.getElementById("book-description");
 const existingCopiesEl = document.getElementById("existing-copies");
+const manualAddButton = document.getElementById("manual-add-button");
 const titleSearchPanel = document.getElementById("title-search-panel");
 const titleSearchForm = document.getElementById("title-search-form");
 const titleSearchTitle = document.getElementById("title-search-title");
@@ -290,6 +291,23 @@ async function loadExistingCopies(data) {
   }
   existingCopiesEl.appendChild(list);
 }
+
+manualAddButton?.addEventListener("click", () => {
+  stopScan();
+  hideStatus();
+  resultEl.replaceChildren();
+  resultEl.classList.add("hidden");
+  if (manualInput) manualInput.value = "";
+  showSaveSection({
+    book: { metadata_source: "manual" },
+    isbn_13: "",
+    found_existing: false,
+    source: "manual",
+    warnings: [],
+  });
+  saveSection.scrollIntoView({ behavior: "smooth", block: "start" });
+  bookTitle.focus();
+});
 
 titleSearchForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -580,8 +598,12 @@ saveForm.addEventListener("submit", async (event) => {
   }
   const locationId = Number(saveLocation.value);
   const ownerName = saveOwner.value.trim();
-  if (!isbn || !locationId) {
-    showError("ISBN and location are required.");
+  if (!bookTitle.value.trim()) {
+    showError("Title is required.");
+    return;
+  }
+  if (!locationId) {
+    showError("Location is required.");
     return;
   }
   if (!ownerName) {
@@ -597,7 +619,7 @@ saveForm.addEventListener("submit", async (event) => {
     .map((name) => name.trim())
     .filter(Boolean);
   const payload = {
-    isbn,
+    isbn: isbn || null,
     location_id: locationId,
     owner_name: ownerName,
     inventory_code: saveInventory.value.trim() || null,
