@@ -493,7 +493,7 @@ function initLibrary(access) {
       }
     });
     const publisherInput = addInput("Publisher", book.publisher);
-    const publishedInput = addInput("Published", book.published_date);
+    const publishedInput = addInput("Published year", book.published_date);
     const coverInput = addInput("Cover URL", book.cover_url);
     const descriptionInput = addInput("Description", book.description, true);
 

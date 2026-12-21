@@ -13,7 +13,7 @@ OL_JSON = {
     "title": "The Left Hand of Darkness",
     "subtitle": "A novel",
     "publishers": ["Ace Books"],
-    "publish_date": "1969",
+    "publish_date": "March 15, 1969",
     "covers": [8239012],
     "description": "A science fiction novel.",
     "authors": [{"key": "/authors/OL123A"}],
@@ -60,6 +60,31 @@ def test_open_library_success() -> None:
     assert result.book.authors == ["Ursula K. Le Guin"]
     assert result.book.cover_url == "https://covers.openlibrary.org/b/id/8239012-L.jpg"
     assert result.book.metadata_source == "open_library"
+
+
+def test_google_books_publication_date_normalized_to_year() -> None:
+    google_json = {
+        "items": [
+            {
+                "volumeInfo": {
+                    "title": "From Google",
+                    "authors": ["G. Author"],
+                    "publishedDate": "2004-09-30",
+                }
+            }
+        ]
+    }
+    result = _resolve(
+        _transport(
+            {
+                OL_ISBN_PATH: httpx.Response(404),
+                GOOGLE_PATH: httpx.Response(200, json=google_json),
+            }
+        )
+    )
+
+    assert result is not None
+    assert result.book.published_date == "2004"
 
 
 def test_open_library_handles_description_dict() -> None:

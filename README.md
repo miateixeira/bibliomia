@@ -109,7 +109,7 @@ V1 excludes, but keeps room for:
 
 | Table | Purpose | Key fields |
 | --- | --- | --- |
-| `books` | Bibliographic record | `id`, `title`, `subtitle`, `authors_json`, `description`, `publisher`, `published_date`, `cover_url`, `metadata_source`, timestamps |
+| `books` | Bibliographic record | `id`, `title`, `subtitle`, `authors_json`, `description`, `publisher`, `published_date` (4-digit year), `cover_url`, `metadata_source`, timestamps |
 | `book_identifiers` | ISBNs and future identifiers | `id`, `book_id`, `scheme`, `value`, `normalized_value`, `is_primary` |
 | `locations` | Shelf hierarchy | `id`, `name`, `parent_id`, `code`, `notes`, `sort_order`, `active` |
 | `copies` | Individually owned books | `id`, `book_id`, `owner_name`, `inventory_code`, `location_id`, `status`, `notes`, timestamps |

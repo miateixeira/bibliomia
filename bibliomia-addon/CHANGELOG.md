@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.24
+
+- Store and display only the 4-digit publication year in book metadata instead of full publication dates.
 ## 0.1.23
 
 - Add a “Create new location…” option to the Add Book location dropdown, with inline name/optional code fields that create and select the new location immediately.

@@ -8,6 +8,7 @@ import httpx
 
 from app.api.schemas import BookBase
 from app.core.genres import normalize_provider_genres
+from app.core.publication import publication_year
 from app.core.settings import Settings
 
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -174,7 +175,7 @@ class MetadataResolver:
                 genres=genres,
                 description=description,
                 publisher=_first(data.get("publishers")),
-                published_date=data.get("publish_date"),
+                published_date=publication_year(data.get("publish_date")),
                 cover_url=cover_url,
                 metadata_source="open_library",
             ),
@@ -310,7 +311,7 @@ class MetadataResolver:
                 genres=normalize_provider_genres(categories),
                 description=shorten_description(volume.get("description")),
                 publisher=volume.get("publisher"),
-                published_date=volume.get("publishedDate"),
+                published_date=publication_year(volume.get("publishedDate")),
                 cover_url=image_links.get("thumbnail") or image_links.get("smallThumbnail"),
                 metadata_source="google_books",
             ),

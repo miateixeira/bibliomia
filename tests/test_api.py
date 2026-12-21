@@ -324,6 +324,31 @@ def test_resolve_rejects_invalid_isbn(client: TestClient) -> None:
 
     assert response.status_code == 400
 
+def test_publication_dates_are_stored_as_year_only(client: TestClient) -> None:
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {
+                "title": "The Left Hand of Darkness",
+                "published_date": "March 15, 1969",
+                "metadata_source": "manual",
+            },
+        },
+    ).json()
+    book_id = copy["book_id"]
+    assert copy["book"]["published_date"] == "1969"
+    assert client.get(f"/v1/books/{book_id}").json()["published_date"] == "1969"
+
+    patched = client.patch(f"/v1/books/{book_id}", json={"published_date": "2004-09-30"})
+    assert patched.status_code == 200
+    assert patched.json()["published_date"] == "2004"
+    assert client.get(f"/v1/books/{book_id}").json()["published_date"] == "2004"
+
+
 def test_book_genres_saved_and_filterable(client: TestClient) -> None:
     location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
     client.post(

@@ -1,6 +1,8 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.core.publication import publication_year
 
 
 class BookBase(BaseModel):
@@ -13,6 +15,11 @@ class BookBase(BaseModel):
     published_date: str | None = Field(default=None, max_length=50)
     cover_url: str | None = Field(default=None, max_length=1000)
     metadata_source: str | None = Field(default=None, max_length=50)
+
+    @field_validator("published_date", mode="before")
+    @classmethod
+    def _normalize_published_date(cls, value):
+        return publication_year(value)
 
 
 class BookCreate(BookBase):
@@ -156,6 +163,11 @@ class BookPatch(BaseModel):
     published_date: str | None = Field(default=None, max_length=50)
     cover_url: str | None = Field(default=None, max_length=1000)
     metadata_source: str | None = Field(default=None, max_length=50)
+
+    @field_validator("published_date", mode="before")
+    @classmethod
+    def _normalize_published_date(cls, value):
+        return publication_year(value)
 
 
 class MetadataRefreshResponse(BaseModel):
