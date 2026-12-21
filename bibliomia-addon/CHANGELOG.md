@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.34
+
+- Change global metadata priority so Hardcover (when configured) is primary, ahead of Google Books, with the remaining providers unchanged.
 ## 0.1.33
 
 - Merge series metadata with dedicated priority (Hardcover → Open Library → other direct → parsed subtitle) instead of dropping lower-priority series when Google Books is primary.

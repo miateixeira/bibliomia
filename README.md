@@ -92,7 +92,7 @@ V1 includes:
 - FastAPI project setup managed with `uv`.
 - SQLite, SQLAlchemy, and Alembic.
 - ISBN normalization and validation, canonicalizing valid ISBN-10 values to ISBN-13 for matching.
-- Metadata preview from Google Books (primary) with Open Library, Library of Congress, Wikidata/Wikipedia, and OpenAlex fallback and field filling; provider descriptions are scored so review/commentary/marketing text is rejected and a descriptive summary-like description (up to about 5 sentences) is chosen.
+- Metadata preview from Hardcover (primary when configured) then Google Books, with Open Library, Library of Congress, Wikidata/Wikipedia, and OpenAlex fallback and field filling; provider descriptions are scored so review/commentary/marketing text is rejected and a descriptive summary-like description (up to about 5 sentences) is chosen.
 - `books`, `book_identifiers`, `locations`, and `copies`.
 - A development seed location named `Test Location`.
 - `copies.owner_name` is required and selected from the configured household members; it is also a Library filter.
@@ -133,8 +133,8 @@ The first version intentionally stores authors as JSON. Add normalized author, g
 
 1. The scanner/manual entry sends a raw barcode to `POST /v1/books/resolve`.
 2. The API normalizes and validates ISBN-10/ISBN-13 checksums, then searches local records first.
-3. For an unknown ISBN, the metadata service queries Google Books and Open Library in parallel.
-4. Google Books is preferred for core metadata and descriptions; Open Library fills missing fields or serves as the fallback when Google is unavailable/rate-limited.
+3. For an unknown ISBN, the metadata service queries Hardcover, Google Books, Open Library, Library of Congress, Wikidata/Wikipedia, and OpenAlex in parallel.
+4. Hardcover (when configured) is preferred for core metadata and descriptions, then Google Books; lower-priority providers fill missing fields or serve as fallbacks when earlier providers are unavailable.
 5. The API returns normalized metadata, source provenance, and warnings for review.
 6. The user confirms or edits it, selects a location, and creates a physical copy.
 

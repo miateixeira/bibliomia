@@ -47,8 +47,8 @@ class MetadataResolver:
         # Query all enabled providers concurrently. Provider order is also the field
         # priority order; primary metadata comes from the first provider that returns a match.
         provider_results = await asyncio.gather(
-            self._from_google_books(isbn_13),
             self._from_hardcover(isbn_13),
+            self._from_google_books(isbn_13),
             self._from_open_library(isbn_13),
             self._from_library_of_congress(isbn_13),
             self._from_wikidata_wikipedia(isbn_13),

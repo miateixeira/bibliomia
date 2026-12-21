@@ -853,3 +853,60 @@ def test_open_library_series_preferred_over_google_subtitle_with_position_fill()
     assert result.book.series_name == "Wayfarers"
     assert result.book.series_position == "1"
     assert result.book.subtitle is None
+
+
+def test_hardcover_takes_priority_over_google_books() -> None:
+    google_json = {
+        "items": [
+            {
+                "volumeInfo": {
+                    "title": "Google Title",
+                    "subtitle": "A Google Subtitle",
+                    "authors": ["Google Author"],
+                    "publishedDate": "1999",
+                    "description": "A Google description of the story.",
+                }
+            }
+        ]
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/graphql":
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "editions": [
+                            {
+                                "title": "Hardcover Edition",
+                                "release_year": 2020,
+                                "publisher": {"name": "Hardcover Press"},
+                                "book": {
+                                    "title": "Hardcover Title",
+                                    "description": (
+                                        "A detective follows a trail of clues across a strange city. "
+                                        "The case changes everything."
+                                    ),
+                                    "contributions": [{"author": {"name": "Hardcover Author"}}],
+                                },
+                            }
+                        ]
+                    }
+                },
+            )
+        if request.url.path == GOOGLE_PATH:
+            return httpx.Response(200, json=google_json)
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler), hardcover_token="secret-token")
+
+    assert result is not None
+    assert result.source == "hardcover"
+    assert result.book.title == "Hardcover Title"
+    assert result.book.authors == ["Hardcover Author"]
+    assert result.book.publisher == "Hardcover Press"
+    assert result.book.published_date == "2020"
+    # Google fills fields Hardcover didn't provide.
+    assert result.book.subtitle == "A Google Subtitle"
+    assert result.book.description is not None
+    assert result.book.description.startswith("A detective follows")
