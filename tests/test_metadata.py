@@ -313,7 +313,9 @@ def test_google_description_is_shortened_and_cleaned() -> None:
     )
 
     assert result is not None
-    assert result.book.description == "First sentence. Second sentence! Third sentence?"
+    assert result.book.description == (
+        "First sentence. Second sentence! Third sentence? Fourth sentence. Fifth sentence."
+    )
 
 
 def test_google_description_preferred_over_open_library() -> None:

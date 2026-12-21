@@ -76,3 +76,60 @@ def test_choose_summary_returns_none_when_only_reviews_available() -> None:
 
     assert summary is None
     assert chosen is None
+
+def test_things_fall_apart_edition_description_is_accepted() -> None:
+    edition = (
+        "Things Fall Apart is the first of three novels in Chinua Achebe’s critically acclaimed "
+        "African Trilogy. It is a classic narrative about Africa’s cataclysmic encounter with "
+        "Europe as it establishes a colonial presence on the continent. Told through the "
+        "fictional experiences of Okonkwo, a wealthy and fearless Igbo warrior of Umuofia in "
+        "the late 1800s, Things Fall Apart explores one man’s futile resistance to the devaluing "
+        "of his Igbo traditions by British political andreligious forces and his despair as his "
+        "community capitulates to the powerful new order.\r\n\r\n"
+        "With more than 20 million copies sold and translated into fifty-seven languages, "
+        "Things Fall Apart provides one of the most illuminating and permanent monuments to "
+        "African experience. Achebe does not only capture life in a pre-colonial African "
+        "village, he conveys the tragedy of the loss of that world while broadening our "
+        "understanding of our contemporary realities. --back cover"
+    )
+    result = score_description(edition)
+
+    assert result.accepted is True
+    assert result.reasons == ()
+
+
+def test_contained_in_catalog_section_is_stripped_before_scoring() -> None:
+    work = (
+        "Things Fall Apart is the debut novel by Nigerian author Chinua Achebe, first published "
+        "in 1958. It depicts pre-colonial life in the southeastern part of Nigeria and the "
+        "arrival of Europeans during the late 19th century. The novel follows the life of "
+        "Okonkwo, an Igbo man and local wrestling champion in Umuofia.\n\n"
+        "----------\n"
+        "Contained in:\n"
+        "[African Trilogy](https://openlibrary.org/works/OL891766W)"
+    )
+    result = score_description(work)
+
+    assert result.accepted is True
+    assert "contains URL" not in result.reasons
+    summary, _ = choose_summary([DescriptionCandidate(text=work, source="open_library")])
+    assert summary is not None
+    assert "Contained in" not in summary
+    assert "openlibrary.org" not in summary
+
+
+def test_critically_acclaimed_and_copies_sold_do_not_cause_rejection() -> None:
+    summary = (
+        "This critically acclaimed novel follows a young warrior in a changing village. "
+        "It has sold more than 20 million copies and is widely studied in schools."
+    )
+    result = score_description(summary)
+
+    assert result.accepted is True
+
+
+def test_summary_caps_at_five_sentences() -> None:
+    text = "First sentence. Second sentence. Third sentence. Fourth sentence. Fifth sentence. Sixth sentence."
+    summary, _ = choose_summary([DescriptionCandidate(text=text, source="manual")])
+
+    assert summary == "First sentence. Second sentence. Third sentence. Fourth sentence. Fifth sentence."

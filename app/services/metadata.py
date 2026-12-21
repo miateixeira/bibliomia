@@ -54,6 +54,11 @@ class MetadataResolver:
         if open_library is not None:
             candidates.extend(open_library.description_candidates)
         chosen_description, _ = choose_summary(candidates)
+        summary_warnings: list[str] = []
+        if candidates and chosen_description is None:
+            summary_warnings.append(
+                "Description candidates were rejected as reviews/marketing copy; edit the description manually if needed."
+            )
 
         if google_books is not None:
             if open_library is not None:
@@ -79,20 +84,20 @@ class MetadataResolver:
                 return MetadataResult(
                     source="google_books",
                     book=merged_book,
-                    warnings=list(google_books.warnings),
+                    warnings=list(google_books.warnings) + summary_warnings,
                     description_candidates=candidates,
                 )
             return MetadataResult(
                 source=google_books.source,
                 book=google_books.book.model_copy(update={"description": chosen_description}),
-                warnings=list(google_books.warnings),
+                warnings=list(google_books.warnings) + summary_warnings,
                 description_candidates=candidates,
             )
         if open_library is not None:
             return MetadataResult(
                 source=open_library.source,
                 book=open_library.book.model_copy(update={"description": chosen_description}),
-                warnings=list(open_library.warnings),
+                warnings=list(open_library.warnings) + summary_warnings,
                 description_candidates=candidates,
             )
         return None

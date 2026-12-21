@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.26
+
+- Improve summary scoring to avoid false-positive rejections on authorial wording, “critically acclaimed”, sales figures, and long descriptive summaries; strip catalog boilerplate such as “Contained in” links before scoring.
+- Allow descriptions up to about 5 sentences (up to ~1000 characters) instead of truncating to 3.
+- Show a metadata refresh warning when all provider descriptions are rejected as reviews/marketing copy.
 ## 0.1.25
 
 - Score description candidates from Google Books and Open Library edition/work and select a summary-like description, rejecting reviews, commentary, first-person opinions, links, and edition/marketing copy.

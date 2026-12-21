@@ -10,7 +10,13 @@ _TAG_RE = re.compile(r"<[^>]+>")
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 _SENTENCE_BOUNDARY_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'“‘])")
 _URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
-_FIRST_PERSON_RE = re.compile(r"\b(i|me|my|mine|we|our|us|i've|i'm|i'd|i'll)\b", re.IGNORECASE)
+_FIRST_PERSON_RE = re.compile(r"\b(i|me|my|mine|i've|i'm|i'd|i'll)\b", re.IGNORECASE)
+_OPINION_RE = re.compile(
+    r"\b(i (?:really )?(?:loved|love|enjoyed|adored|recommend|think|found)|"
+    r"i've (?:been )?recommend(?:ed|ing)?|one of my favou?rite|my favou?rite|"
+    r"in my opinion|this book is a must|a must[- ]read)\b",
+    re.IGNORECASE,
+)
 _SUMMARY_INDICATOR_RE = re.compile(
     r"\b(follows|tells the story|story of|set in|when|after|before|begins|centers on|"
     r"explores|chronicles|traces|examines|reveals|introduces|protagonist|narrator|"
@@ -20,8 +26,15 @@ _SUMMARY_INDICATOR_RE = re.compile(
     re.IGNORECASE,
 )
 
+_CATALOG_SECTION_RE = re.compile(
+    r"^\s*(?:also\s+)?(?:contained in|other editions?|also by|more by)\b.*$",
+    re.IGNORECASE,
+)
+_LINK_ONLY_LINE_RE = re.compile(r"^\s*(?:[-*]\s*)?\[[^\]]+\]\([^)]+\)\s*$")
+_SEPARATOR_LINE_RE = re.compile(r"^\s*[-–—_=]{3,}\s*$")
+
 _HARD_REJECT_PATTERNS = [
-    (re.compile(r"https?://|www\.", re.IGNORECASE), "contains URL"),
+    (re.compile(r"https?://|www\.\S+", re.IGNORECASE), "contains URL"),
     (re.compile(r"\[[^\]]+\]\([^)]+\)"), "contains Markdown link"),
     (re.compile(r"(?m)^\s*>"), "contains blockquote"),
     (re.compile(r"\bcomment by\b", re.IGNORECASE), "commentary/review"),
@@ -33,7 +46,7 @@ _REVIEW_PATTERNS = [
     (re.compile(r"\breview(?:s|ed|er)?\b", re.IGNORECASE), 24, "review wording"),
     (re.compile(r"\brecommend(?:s|ed|ing|ation)?\b", re.IGNORECASE), 24, "review/recommendation"),
     (re.compile(r"\bfavou?rite\b", re.IGNORECASE), 28, "review/opinion"),
-    (re.compile(r"\bcritic(?:s|al|ism)?\b", re.IGNORECASE), 15, "critic wording"),
+    (re.compile(r"\b(critic|critics|criticism)\b", re.IGNORECASE), 15, "critic wording"),
     (
         re.compile(
             r"\b(the guardian|guardian|kirkus|publishers weekly|new york times|nyt|"
@@ -57,10 +70,10 @@ _REVIEW_PATTERNS = [
     (
         re.compile(
             r"\baward[- ]winning\b|\bwinner of\b|\bfinalist\b|\bshortlisted\b|"
-            r"\blonglisted\b|\bacclaim(?:ed)?\b|\bbestsell(?:er|ing)\b",
+            r"\blonglisted\b|\bbestsell(?:er|ing)\b",
             re.IGNORECASE,
         ),
-        12,
+        4,
         "award/marketing wording",
     ),
     (re.compile(r"★|⭐"), 18, "star rating"),
@@ -70,10 +83,9 @@ _MARKETING_PATTERNS = [
     (
         re.compile(
             r"\bnew edition\b|\brepackaged\b|\bnew cover\b|\btrade paperback\b|"
-            r"\bfirst printing\b|\b(?:million|\d[\d,]*)\s+cop(?:y|ies)\b|"
-            r"\bforeword\b|\bintroduction by\b|\bafterword\b|\bmotion picture\b|"
-            r"\bsoon to be\b|\bcelebrating\b|\banniversary\b|\bavailable from\b|"
-            r"\bfrom the publisher\b",
+            r"\bfirst printing\b|\bforeword\b|\bintroduction by\b|\bafterword\b|"
+            r"\bmotion picture\b|\bsoon to be\b|\bcelebrating\b|\banniversary\b|"
+            r"\bavailable from\b|\bfrom the publisher\b",
             re.IGNORECASE,
         ),
         20,
@@ -110,28 +122,48 @@ def _description_text(value: object) -> str | None:
     return None
 
 
+def _strip_boilerplate(raw: str) -> str:
+    text = raw.replace("\r\n", "\n").replace("\r", "\n")
+    lines = text.split("\n")
+    cut = len(lines)
+    for index, line in enumerate(lines):
+        if _CATALOG_SECTION_RE.match(line):
+            cut = index
+            break
+    lines = lines[:cut]
+    while lines and (not lines[-1].strip() or _SEPARATOR_LINE_RE.match(lines[-1])):
+        lines.pop()
+    cleaned = [line for line in lines if not _LINK_ONLY_LINE_RE.match(line)]
+    return "\n".join(cleaned).strip()
+
+
 def score_description(value: object) -> DescriptionScore:
     raw = _description_text(value)
     if raw is None:
         return DescriptionScore(score=-100.0, accepted=False, reasons=("empty",))
-    text = re.sub(r"\s+", " ", raw).strip()
+    prepared = _strip_boilerplate(raw)
+    text = re.sub(r"\s+", " ", prepared).strip()
     if not text:
         return DescriptionScore(score=-100.0, accepted=False, reasons=("empty",))
 
     reasons: list[str] = []
     hard_reject = False
     for pattern, reason in _HARD_REJECT_PATTERNS:
-        if pattern.search(raw):
+        if pattern.search(prepared):
             hard_reject = True
             reasons.append(reason)
 
     score = 10.0
     lower = text.casefold()
 
+    if _OPINION_RE.search(text):
+        score -= 28
+        reasons.append("first-person/opinion")
     first_person = _FIRST_PERSON_RE.findall(lower)
     if first_person:
-        score -= min(36, len(first_person) * 12)
-        reasons.append("first-person/opinion")
+        score -= min(20, len(first_person) * 6)
+        if "first-person/opinion" not in reasons:
+            reasons.append("first-person pronoun")
 
     for pattern, penalty, reason in _REVIEW_PATTERNS:
         if pattern.search(text):
@@ -143,30 +175,26 @@ def score_description(value: object) -> DescriptionScore:
             score -= penalty
             reasons.append(reason)
 
-    # Attribution/quoted-review formatting.
     if re.search(r"(?:—|--)\s*[A-Z][a-z]+", text):
-        score -= 12
+        score -= 8
         reasons.append("attribution")
     quote_count = text.count('"') + text.count("“") + text.count("”")
     if quote_count:
         score -= min(12, quote_count * 3)
         reasons.append("quoted text")
-    if len([p for p in re.split(r"\n\s*\n", raw.strip()) if p.strip()]) > 2:
-        score -= 8
-        reasons.append("multi-paragraph")
 
     sentences = [s for s in _SENTENCE_BOUNDARY_RE.split(text) if s.strip()]
-    if 1 <= len(sentences) <= 4:
+    if 1 <= len(sentences) <= 5:
         score += 8
-    elif len(sentences) > 4:
-        score -= 5
-        reasons.append("too many sentences")
+    elif len(sentences) > 5:
+        score -= 4
+        reasons.append("many sentences")
 
-    if 40 <= len(text) <= 900:
+    if 40 <= len(text) <= 1500:
         score += 5
-    elif len(text) > 1500:
+    elif len(text) > 3000:
         score -= 10
-        reasons.append("too long")
+        reasons.append("very long")
 
     indicators = {m.group(1).casefold() for m in _SUMMARY_INDICATOR_RE.finditer(text)}
     if indicators:
@@ -188,17 +216,19 @@ def _truncate_at_word(text: str, max_chars: int) -> str:
     return (cut or text[:max_chars]) + "..."
 
 
-def shorten_description(value: object, max_sentences: int = 3, max_chars: int = 480) -> str | None:
-    """Clean provider descriptions and keep a short 2-3 sentence summary."""
+def shorten_description(value: object, max_sentences: int = 5, max_chars: int = 1000) -> str | None:
+    """Clean provider descriptions and keep a compact but descriptive summary."""
     raw = _description_text(value)
     if not raw:
         return None
-    text = html.unescape(raw)
+    text = _strip_boilerplate(raw)
+    text = html.unescape(text)
     text = re.sub(r"\r\n?", "\n", text)
     text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
     text = _MD_LINK_RE.sub(r"\1", text)
     text = _TAG_RE.sub("", text)
     text = _URL_RE.sub("", text)
+    text = re.sub(r"\s*(?:--|—|–|-)?\s*\(?back cover\)?\s*", " ", text, flags=re.IGNORECASE)
     text = text.replace("**", "").replace("__", "").replace("`", "")
 
     lines: list[str] = []
@@ -231,8 +261,8 @@ def shorten_description(value: object, max_sentences: int = 3, max_chars: int = 
 
 def choose_summary(
     candidates: list[DescriptionCandidate] | None,
-    max_sentences: int = 3,
-    max_chars: int = 480,
+    max_sentences: int = 5,
+    max_chars: int = 1000,
 ) -> tuple[str | None, DescriptionCandidate | None]:
     """Pick the best accepted summary-like candidate; stable tie-break preserves input order."""
     scored: list[tuple[float, int, DescriptionCandidate]] = []
