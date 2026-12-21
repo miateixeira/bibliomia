@@ -1,6 +1,9 @@
 import asyncio
+import json
+import re
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import unquote
 
 import httpx
 
@@ -9,6 +12,8 @@ from app.core.descriptions import DescriptionCandidate, choose_summary
 from app.core.genres import normalize_provider_genres
 from app.core.publication import publication_year
 from app.core.settings import Settings
+
+USER_AGENT = "Bibliomia (self-hosted household library)"
 
 
 def _description_text(value: Any) -> str | None:
@@ -38,69 +43,272 @@ class MetadataResolver:
         self.transport = transport
 
     async def resolve(self, isbn_13: str) -> MetadataResult | None:
-        # Query both providers concurrently: Google Books is the primary metadata source,
-        # with Open Library used as a fallback for missing fields and as the fallback result.
-        ol_result, google_result = await asyncio.gather(
-            self._from_open_library(isbn_13),
+        # Query all enabled providers concurrently. Provider order is also the field
+        # priority order; primary metadata comes from the first provider that returns a match.
+        provider_results = await asyncio.gather(
             self._from_google_books(isbn_13),
+            self._from_open_library(isbn_13),
+            self._from_library_of_congress(isbn_13),
+            self._from_wikidata_wikipedia(isbn_13),
+            self._from_openalex(isbn_13),
             return_exceptions=True,
         )
-        open_library = None if isinstance(ol_result, Exception) else ol_result
-        google_books = None if isinstance(google_result, Exception) else google_result
+        results = [result for result in provider_results if isinstance(result, MetadataResult)]
+        if not results:
+            return None
 
+        primary = results[0]
         candidates: list[DescriptionCandidate] = []
-        if google_books is not None:
-            candidates.extend(google_books.description_candidates)
-        if open_library is not None:
-            candidates.extend(open_library.description_candidates)
+        for result in results:
+            candidates.extend(result.description_candidates)
         chosen_description, _ = choose_summary(candidates)
+
+        merged_genres = normalize_provider_genres(
+            [genre for result in results for genre in result.book.genres]
+        )
+        updates: dict[str, Any] = {
+            "genres": merged_genres,
+            "description": chosen_description,
+        }
+        for field_name in ("subtitle", "authors", "publisher", "published_date", "cover_url"):
+            if getattr(primary.book, field_name):
+                continue
+            for other in results[1:]:
+                value = getattr(other.book, field_name)
+                if value:
+                    updates[field_name] = value
+                    break
+
         summary_warnings: list[str] = []
         if candidates and chosen_description is None:
             summary_warnings.append(
                 "Description candidates were rejected as reviews/marketing copy; edit the description manually if needed."
             )
+        merged_book = primary.book.model_copy(update=updates)
+        return MetadataResult(
+            source=primary.source,
+            book=merged_book,
+            warnings=list(primary.warnings) + summary_warnings,
+            description_candidates=candidates,
+        )
 
-        if google_books is not None:
-            if open_library is not None:
-                gb_book = google_books.book
-                ol_book = open_library.book
-                merged_genres = normalize_provider_genres(
-                    list(gb_book.genres) + list(ol_book.genres)
+    async def _get_json(
+        self,
+        url: str,
+        params: dict[str, Any] | None = None,
+    ) -> Any | None:
+        try:
+            async with httpx.AsyncClient(
+                timeout=self.settings.metadata_timeout_seconds,
+                follow_redirects=True,
+                transport=self.transport,
+                headers={"User-Agent": USER_AGENT},
+            ) as client:
+                response = await client.get(url, params=params)
+        except httpx.HTTPError:
+            return None
+        if response.is_error:
+            return None
+        try:
+            return response.json()
+        except ValueError:
+            return None
+
+    async def _from_library_of_congress(self, isbn_13: str) -> MetadataResult | None:
+        payload = await self._get_json(
+            "https://www.loc.gov/books/",
+            params={"q": isbn_13, "fo": "json"},
+        )
+        if not isinstance(payload, dict):
+            return None
+        results = payload.get("results") or (payload.get("content") or {}).get("results") or []
+        if not results:
+            return None
+        isbn_digits = re.sub(r"\D", "", isbn_13)
+        chosen = None
+        for item in results:
+            try:
+                raw = json.dumps(item)
+            except TypeError:
+                raw = str(item)
+            if isbn_digits in re.sub(r"\D", "", raw):
+                chosen = item
+                break
+        if not isinstance(chosen, dict):
+            return None
+
+        title = _first_text(chosen.get("title"))
+        if not title:
+            item_data = chosen.get("item")
+            if isinstance(item_data, dict):
+                title = _first_text(item_data.get("title"))
+        if not title:
+            return None
+        authors = _strings(chosen.get("contributor")) or _strings(chosen.get("author"))
+        publisher = _first_text(chosen.get("publisher"))
+        published = _first_text(chosen.get("date")) or _first_text(chosen.get("publication_date"))
+        subjects = _strings(chosen.get("subject")) or _strings(chosen.get("subjects"))
+        description_candidates = []
+        for description in _strings(chosen.get("description")):
+            if description.strip():
+                description_candidates.append(
+                    DescriptionCandidate(
+                        text=description,
+                        source="library_of_congress",
+                        label="Library of Congress",
+                    )
                 )
-                updates: dict[str, Any] = {
-                    "genres": merged_genres,
-                    "description": chosen_description,
-                }
-                for field in (
-                    "subtitle",
-                    "authors",
-                    "publisher",
-                    "published_date",
-                    "cover_url",
-                ):
-                    if not getattr(gb_book, field) and getattr(ol_book, field):
-                        updates[field] = getattr(ol_book, field)
-                merged_book = gb_book.model_copy(update=updates)
-                return MetadataResult(
-                    source="google_books",
-                    book=merged_book,
-                    warnings=list(google_books.warnings) + summary_warnings,
-                    description_candidates=candidates,
+        cover_url = _first_text(chosen.get("image_url"))
+        if cover_url and not cover_url.startswith("http"):
+            cover_url = None
+        return MetadataResult(
+            source="library_of_congress",
+            book=BookBase(
+                title=title,
+                authors=authors[:10],
+                genres=normalize_provider_genres(subjects),
+                publisher=publisher,
+                published_date=published,
+                cover_url=cover_url,
+                metadata_source="library_of_congress",
+            ),
+            warnings=[],
+            description_candidates=description_candidates,
+        )
+
+    async def _from_wikidata_wikipedia(self, isbn_13: str) -> MetadataResult | None:
+        query = f"""PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX schema: <http://schema.org/>
+SELECT ?item ?itemLabel ?authorLabel ?publisherLabel ?date ?genreLabel ?article WHERE {{
+  ?item wdt:P212 "{isbn_13}".
+  OPTIONAL {{ ?item wdt:P50 ?author. }}
+  OPTIONAL {{ ?item wdt:P123 ?publisher. }}
+  OPTIONAL {{ ?item wdt:P577 ?date. }}
+  OPTIONAL {{ ?item wdt:P136 ?genre. }}
+  OPTIONAL {{ ?article schema:about ?item; schema:isPartOf <https://en.wikipedia.org/>. }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+}} LIMIT 20"""
+        payload = await self._get_json(
+            "https://query.wikidata.org/sparql",
+            params={"query": query, "format": "json"},
+        )
+        if not isinstance(payload, dict):
+            return None
+        bindings = (payload.get("results") or {}).get("bindings") or []
+        if not bindings:
+            return None
+
+        title = None
+        authors: list[str] = []
+        publishers: list[str] = []
+        dates: list[str] = []
+        genres: list[str] = []
+        article_url = None
+        for binding in bindings:
+            if not title:
+                title = _binding_value(binding, "itemLabel")
+            author = _binding_value(binding, "authorLabel")
+            if author and author not in authors:
+                authors.append(author)
+            publisher = _binding_value(binding, "publisherLabel")
+            if publisher and publisher not in publishers:
+                publishers.append(publisher)
+            date = _binding_value(binding, "date")
+            if date and date not in dates:
+                dates.append(date)
+            genre = _binding_value(binding, "genreLabel")
+            if genre and genre not in genres:
+                genres.append(genre)
+            if not article_url:
+                article_url = _binding_value(binding, "article")
+        if not title and article_url:
+            title = unquote(article_url.rsplit("/", 1)[-1]).replace("_", " ")
+        if not title:
+            return None
+
+        description_candidates: list[DescriptionCandidate] = []
+        if article_url:
+            article_title = article_url.rsplit("/", 1)[-1]
+            summary = await self._get_json(
+                f"https://en.wikipedia.org/api/rest_v1/page/summary/{article_title}"
+            )
+            if isinstance(summary, dict):
+                extract = summary.get("extract")
+                if isinstance(extract, str) and extract.strip():
+                    description_candidates.append(
+                        DescriptionCandidate(
+                            text=extract,
+                            source="wikipedia",
+                            label="Wikipedia",
+                        )
+                    )
+        return MetadataResult(
+            source="wikidata",
+            book=BookBase(
+                title=title,
+                authors=authors[:10],
+                genres=normalize_provider_genres(genres),
+                publisher=publishers[0] if publishers else None,
+                published_date=publication_year(dates[0] if dates else None),
+                metadata_source="wikidata",
+            ),
+            warnings=[],
+            description_candidates=description_candidates,
+        )
+
+    async def _from_openalex(self, isbn_13: str) -> MetadataResult | None:
+        payload = await self._get_json(
+            "https://api.openalex.org/works",
+            params={"filter": f"isbn:{isbn_13}"},
+        )
+        if not isinstance(payload, dict):
+            return None
+        results = payload.get("results") or []
+        if not results or not isinstance(results[0], dict):
+            return None
+        work = results[0]
+        title = work.get("title") or work.get("display_name")
+        if not isinstance(title, str) or not title.strip():
+            return None
+        authors: list[str] = []
+        for authorship in work.get("authorships") or []:
+            author = authorship.get("author") if isinstance(authorship, dict) else None
+            name = author.get("display_name") if isinstance(author, dict) else None
+            if isinstance(name, str) and name.strip() and name not in authors:
+                authors.append(name)
+        primary_location = work.get("primary_location") or {}
+        source_data = primary_location.get("source") if isinstance(primary_location, dict) else None
+        publisher = source_data.get("display_name") if isinstance(source_data, dict) else None
+        genre_names: list[str] = []
+        for key in ("concepts", "topics"):
+            for item in work.get(key) or []:
+                if isinstance(item, dict):
+                    name = item.get("display_name")
+                    if isinstance(name, str):
+                        genre_names.append(name)
+        description_candidates: list[DescriptionCandidate] = []
+        abstract = _openalex_abstract(work.get("abstract_inverted_index"))
+        if abstract:
+            description_candidates.append(
+                DescriptionCandidate(
+                    text=abstract,
+                    source="openalex",
+                    label="OpenAlex",
                 )
-            return MetadataResult(
-                source=google_books.source,
-                book=google_books.book.model_copy(update={"description": chosen_description}),
-                warnings=list(google_books.warnings) + summary_warnings,
-                description_candidates=candidates,
             )
-        if open_library is not None:
-            return MetadataResult(
-                source=open_library.source,
-                book=open_library.book.model_copy(update={"description": chosen_description}),
-                warnings=list(open_library.warnings) + summary_warnings,
-                description_candidates=candidates,
-            )
-        return None
+        return MetadataResult(
+            source="openalex",
+            book=BookBase(
+                title=title.strip(),
+                authors=authors[:10],
+                genres=normalize_provider_genres(genre_names),
+                publisher=publisher,
+                published_date=publication_year(work.get("publication_date") or work.get("publication_year")),
+                metadata_source="openalex",
+            ),
+            warnings=[],
+            description_candidates=description_candidates,
+        )
 
     async def _from_open_library(self, isbn_13: str) -> MetadataResult | None:
         url = f"https://openlibrary.org/isbn/{isbn_13}.json"
@@ -326,3 +534,51 @@ def _first(values: list[str] | None) -> str | None:
     if not values:
         return None
     return values[0]
+
+
+def _first_text(value: Any) -> str | None:
+    values = _strings(value)
+    return values[0] if values else None
+
+
+def _strings(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value.strip()] if value.strip() else []
+    if isinstance(value, list):
+        out: list[str] = []
+        for item in value:
+            if isinstance(item, str) and item.strip():
+                out.append(item.strip())
+            elif isinstance(item, dict):
+                for key in ("title", "name", "value"):
+                    candidate = item.get(key)
+                    if isinstance(candidate, str) and candidate.strip():
+                        out.append(candidate.strip())
+                        break
+        return out
+    return []
+
+
+def _binding_value(binding: dict[str, Any], key: str) -> str | None:
+    item = binding.get(key)
+    if not isinstance(item, dict):
+        return None
+    value = item.get("value")
+    return value if isinstance(value, str) and value.strip() else None
+
+
+def _openalex_abstract(inverted: Any) -> str | None:
+    if not isinstance(inverted, dict) or not inverted:
+        return None
+    positions: list[tuple[int, str]] = []
+    for word, indexes in inverted.items():
+        if not isinstance(word, str) or not isinstance(indexes, list):
+            continue
+        for index in indexes:
+            if isinstance(index, int):
+                positions.append((index, word))
+    if not positions:
+        return None
+    positions.sort(key=lambda item: item[0])
+    text = " ".join(word for _, word in positions)
+    return re.sub(r"\s+([.,;:!?])", r"\1", text).strip()

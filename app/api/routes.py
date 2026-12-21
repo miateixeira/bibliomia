@@ -124,7 +124,7 @@ async def resolve_book(
             found_existing=False,
             source=None,
             book=None,
-            warnings=["No metadata found. Enter book details manually."],
+            warnings=["No metadata found in configured providers. Enter book details manually."],
             candidates=[isbn_13],
         )
 

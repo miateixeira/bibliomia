@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.27
+
+- Add free metadata fallback providers: Library of Congress, Wikidata/Wikipedia (summary), and OpenAlex.
+- Query all metadata providers in parallel with field fallback by priority and description candidate scoring across providers.
 ## 0.1.26
 
 - Improve summary scoring to avoid false-positive rejections on authorial wording, “critically acclaimed”, sales figures, and long descriptive summaries; strip catalog boilerplate such as “Contained in” links before scoring.

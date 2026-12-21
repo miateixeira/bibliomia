@@ -393,6 +393,119 @@ def test_open_library_work_description_used_when_edition_has_none() -> None:
     assert result.book.description == "Work description. More detail here. Third sentence."
 
 
+def test_library_of_congress_provider_supplies_metadata() -> None:
+    loc_payload = {
+        "results": [
+            {
+                "title": "Fallback Title",
+                "contributor": ["Fallback Author"],
+                "publisher": "Fallback Press",
+                "date": "1999",
+                "subject": ["Science fiction"],
+                "description": ["A fallback description of the story."],
+                "number_isbn": ["9780441478125"],
+            }
+        ]
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/books/":
+            return httpx.Response(200, json=loc_payload)
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler))
+
+    assert result is not None
+    assert result.source == "library_of_congress"
+    assert result.book.title == "Fallback Title"
+    assert result.book.authors == ["Fallback Author"]
+    assert result.book.publisher == "Fallback Press"
+    assert result.book.published_date == "1999"
+    assert result.book.genres == ["Science Fiction"]
+    assert result.book.description == "A fallback description of the story."
+
+
+def test_wikidata_wikipedia_provider_supplies_metadata_and_summary() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/sparql":
+            return httpx.Response(
+                200,
+                json={
+                    "results": {
+                        "bindings": [
+                            {
+                                "itemLabel": {"value": "Wikidata Book"},
+                                "authorLabel": {"value": "Wikidata Author"},
+                                "publisherLabel": {"value": "Wiki Press"},
+                                "date": {"value": "1958-01-01T00:00:00Z"},
+                                "genreLabel": {"value": "Science Fiction"},
+                                "article": {"value": "https://en.wikipedia.org/wiki/Wikidata_Book"},
+                            }
+                        ]
+                    }
+                },
+            )
+        if request.url.path == "/api/rest_v1/page/summary/Wikidata_Book":
+            return httpx.Response(
+                200,
+                json={
+                    "extract": (
+                        "Wikidata Book follows a hero on a long journey. "
+                        "It is a classic adventure story."
+                    )
+                },
+            )
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler))
+
+    assert result is not None
+    assert result.source == "wikidata"
+    assert result.book.title == "Wikidata Book"
+    assert result.book.authors == ["Wikidata Author"]
+    assert result.book.publisher == "Wiki Press"
+    assert result.book.published_date == "1958"
+    assert result.book.genres == ["Science Fiction"]
+    assert result.book.description is not None
+    assert result.book.description.startswith("Wikidata Book follows")
+
+
+def test_openalex_provider_supplies_metadata_and_reconstructed_abstract() -> None:
+    work = {
+        "results": [
+            {
+                "title": "OpenAlex Book",
+                "authorships": [{"author": {"display_name": "OA Author"}}],
+                "publication_year": 2005,
+                "primary_location": {"source": {"display_name": "OA Press"}},
+                "abstract_inverted_index": {
+                    "This": [0],
+                    "book": [1],
+                    "explores": [2],
+                    "a": [3],
+                    "journey": [4],
+                    ".": [5],
+                },
+            }
+        ]
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/works":
+            return httpx.Response(200, json=work)
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler))
+
+    assert result is not None
+    assert result.source == "openalex"
+    assert result.book.title == "OpenAlex Book"
+    assert result.book.authors == ["OA Author"]
+    assert result.book.publisher == "OA Press"
+    assert result.book.published_date == "2005"
+    assert result.book.description == "This book explores a journey."
+
+
 def test_google_books_extracts_categories_as_genres() -> None:
     google_json = {
         "items": [
@@ -492,7 +605,9 @@ def test_google_books_success_without_api_key() -> None:
 def _route(request: httpx.Request, google_handler) -> httpx.Response:
     if request.url.path.startswith("/isbn/"):
         return httpx.Response(404)
-    return google_handler(request)
+    if request.url.path == GOOGLE_PATH:
+        return google_handler(request)
+    return httpx.Response(404)
 
 
 def test_google_books_includes_api_key_when_configured() -> None:
