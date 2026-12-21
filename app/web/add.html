@@ -57,6 +57,18 @@
         <label for="save-location">Location</label>
         <select id="save-location" required></select>
         <p id="location-note" class="location-note"></p>
+        <div id="new-location-panel" class="new-location-panel hidden">
+          <label for="new-location-name">New location name</label>
+          <input id="new-location-name" type="text" placeholder="e.g. Living room shelf">
+          <label for="new-location-code">Location code (optional)</label>
+          <input id="new-location-code" type="text" placeholder="Auto-generated from name if blank">
+          <p class="hint">Creates the location and selects it without leaving this page.</p>
+          <div class="row">
+            <button id="create-location-button" type="button">Add location</button>
+            <button id="cancel-location-button" type="button" class="secondary">Cancel</button>
+          </div>
+          <p id="new-location-status" class="banner hidden" role="status" aria-live="polite"></p>
+        </div>
         <label for="save-owner">Owner</label>
         <select id="save-owner" required></select>
         <label for="save-inventory">Inventory code</label>

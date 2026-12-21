@@ -1,5 +1,5 @@
-let ACCESS = { household_members: [], default_owner_name: "" };
-Bibliomia.initAccess().then((a) => { ACCESS = a || ACCESS; populateOwners(); });
+let ACCESS = { household_members: [], default_owner_name: "", can_manage_locations: false };
+const accessReady = Bibliomia.initAccess().then((a) => { ACCESS = a || ACCESS; populateOwners(); });
 const manualForm = document.getElementById("manual-form");
 const manualInput = document.getElementById("manual-input");
 const statusEl = document.getElementById("status");
@@ -9,6 +9,12 @@ const saveForm = document.getElementById("save-form");
 const saveIsbn = document.getElementById("save-isbn");
 const saveLocation = document.getElementById("save-location");
 const locationNote = document.getElementById("location-note");
+const newLocationPanel = document.getElementById("new-location-panel");
+const newLocationName = document.getElementById("new-location-name");
+const newLocationCode = document.getElementById("new-location-code");
+const createLocationButton = document.getElementById("create-location-button");
+const cancelLocationButton = document.getElementById("cancel-location-button");
+const newLocationStatus = document.getElementById("new-location-status");
 const saveOwner = document.getElementById("save-owner");
 const saveInventory = document.getElementById("save-inventory");
 const saveNotes = document.getElementById("save-notes");
@@ -22,6 +28,9 @@ const bookDescription = document.getElementById("book-description");
 const existingCopiesEl = document.getElementById("existing-copies");
 
 let metadataSource = "manual";
+const NEW_LOCATION_VALUE = "__new_location__";
+let locationCodes = new Set();
+let lastSelectedLocation = "";
 
 const showStatus = Bibliomia.showStatus;
 const showError = Bibliomia.showError;
@@ -308,11 +317,105 @@ function setOwnerDefault() {
   }
 }
 
+function showNewLocationStatus(message, isError) {
+  if (!newLocationStatus) return;
+  newLocationStatus.textContent = message;
+  newLocationStatus.className = "banner" + (isError ? " error" : "");
+  newLocationStatus.classList.remove("hidden");
+}
+
+function hideNewLocationStatus() {
+  if (newLocationStatus) newLocationStatus.classList.add("hidden");
+}
+
+function showNewLocationPanel() {
+  if (!newLocationPanel) return;
+  newLocationPanel.classList.remove("hidden");
+  hideNewLocationStatus();
+  if (newLocationName) newLocationName.focus();
+}
+
+function hideNewLocationPanel() {
+  if (newLocationPanel) newLocationPanel.classList.add("hidden");
+  hideNewLocationStatus();
+}
+
+function restorePreviousLocation() {
+  if (lastSelectedLocation && Array.from(saveLocation.options).some((o) => o.value === lastSelectedLocation)) {
+    saveLocation.value = lastSelectedLocation;
+  } else {
+    const firstReal = Array.from(saveLocation.options).find((o) => o.value && o.value !== NEW_LOCATION_VALUE);
+    saveLocation.value = firstReal ? firstReal.value : "";
+  }
+}
+
+function slugifyLocationCode(name) {
+  const slug = String(name || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+  return slug || "location";
+}
+
+function uniqueLocationCode(name) {
+  const base = slugifyLocationCode(name);
+  if (!locationCodes.has(base)) return base;
+  let index = 2;
+  while (locationCodes.has(base + "-" + index)) index += 1;
+  return base + "-" + index;
+}
+
+async function createLocation() {
+  const name = (newLocationName?.value || "").trim();
+  if (!name) {
+    showNewLocationStatus("Enter a location name.", true);
+    newLocationName?.focus();
+    return;
+  }
+  const typedCode = (newLocationCode?.value || "").trim();
+  const code = typedCode || uniqueLocationCode(name);
+  createLocationButton.disabled = true;
+  hideNewLocationStatus();
+  try {
+    const result = await Bibliomia.api("v1/locations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, code }),
+    });
+    if (!result.ok) {
+      showNewLocationStatus(result.error, true);
+      return;
+    }
+    const location = result.data;
+    locationCodes.add(location.code);
+    const option = document.createElement("option");
+    option.value = String(location.id);
+    option.textContent = location.name;
+    const createOption = Array.from(saveLocation.options).find((o) => o.value === NEW_LOCATION_VALUE);
+    if (createOption) saveLocation.insertBefore(option, createOption);
+    else saveLocation.appendChild(option);
+    saveLocation.value = String(location.id);
+    lastSelectedLocation = saveLocation.value;
+    locationNote.textContent = "Added location: " + location.name;
+    if (newLocationName) newLocationName.value = "";
+    if (newLocationCode) newLocationCode.value = "";
+    hideNewLocationPanel();
+  } catch (err) {
+    showNewLocationStatus("Could not reach the server.", true);
+  } finally {
+    createLocationButton.disabled = false;
+  }
+}
+
 async function loadLocations() {
   try {
     const response = await fetch("v1/locations");
     if (!response.ok) throw new Error("bad status");
     const locations = await response.json();
+    locationCodes = new Set(locations.map((location) => location.code));
     saveLocation.replaceChildren();
     for (const location of locations) {
       const option = document.createElement("option");
@@ -320,25 +423,65 @@ async function loadLocations() {
       option.textContent = location.name;
       saveLocation.appendChild(option);
     }
-    saveLocation.disabled = locations.length === 0;
+    if (ACCESS.can_manage_locations) {
+      const createOption = document.createElement("option");
+      createOption.value = NEW_LOCATION_VALUE;
+      createOption.textContent = "＋ Create new location…";
+      saveLocation.appendChild(createOption);
+    }
+    saveLocation.disabled = locations.length === 0 && !ACCESS.can_manage_locations;
     locationNote.replaceChildren();
     if (!locations.length) {
-      locationNote.append(document.createTextNode("No locations yet. "));
-      const link = document.createElement("a");
-      link.href = "locations";
-      link.textContent = "Add a location";
-      locationNote.appendChild(link);
-      locationNote.append(document.createTextNode(" first."));
+      if (ACCESS.can_manage_locations) {
+        saveLocation.value = NEW_LOCATION_VALUE;
+        showNewLocationPanel();
+      } else {
+        locationNote.append(document.createTextNode("No locations yet. "));
+        const link = document.createElement("a");
+        link.href = "locations";
+        link.textContent = "Add a location";
+        locationNote.appendChild(link);
+        locationNote.append(document.createTextNode(" first."));
+      }
     }
+    lastSelectedLocation = saveLocation.value === NEW_LOCATION_VALUE ? "" : saveLocation.value;
   } catch (err) {
     saveLocation.disabled = true;
     locationNote.textContent = "Could not load locations.";
   }
 }
 
+saveLocation.addEventListener("change", () => {
+  if (saveLocation.value === NEW_LOCATION_VALUE) {
+    showNewLocationPanel();
+    return;
+  }
+  lastSelectedLocation = saveLocation.value;
+  hideNewLocationPanel();
+});
+
+cancelLocationButton?.addEventListener("click", () => {
+  hideNewLocationPanel();
+  restorePreviousLocation();
+});
+
+createLocationButton?.addEventListener("click", createLocation);
+for (const input of [newLocationName, newLocationCode]) {
+  input?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      createLocation();
+    }
+  });
+}
+
 saveForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const isbn = saveIsbn.value.trim();
+  if (saveLocation.value === NEW_LOCATION_VALUE) {
+    showError("Create or select a location first.");
+    return;
+  }
   const locationId = Number(saveLocation.value);
   const ownerName = saveOwner.value.trim();
   if (!isbn || !locationId) {
@@ -399,7 +542,7 @@ saveForm.addEventListener("submit", async (event) => {
   resultEl.replaceChildren();
 });
 
-loadLocations();
+accessReady.then(() => loadLocations());
 loadGenreSuggestions();
 
 async function loadGenreSuggestions() {

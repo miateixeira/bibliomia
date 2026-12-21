@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.23
+
+- Add a “Create new location…” option to the Add Book location dropdown, with inline name/optional code fields that create and select the new location immediately.
 ## 0.1.22
 
 - Rework photo barcode capture for speed and reliability: decode directly from canvas ImageData with native BarcodeDetector then vendored zxing-wasm (no more repeated blob/Html5Qrcode round-trips).

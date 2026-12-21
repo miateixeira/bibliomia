@@ -52,6 +52,9 @@ def test_add_copy_form_present(app_client: TestClient) -> None:
     assert response.status_code == 200
     assert "Save copy" in response.text
     assert 'id="save-location"' in response.text
+    assert 'id="new-location-panel"' in response.text
+    assert 'id="new-location-name"' in response.text
+    assert 'id="create-location-button"' in response.text
     assert '<select id="save-owner" required></select>' in response.text
     assert 'id="book-title"' in response.text
     assert 'id="book-genres"' in response.text
@@ -184,6 +187,9 @@ def test_add_js_served(app_client: TestClient) -> None:
     assert response.status_code == 200
     assert "resolveBarcode" in response.text
     assert "populateOwners" in response.text
+    assert "createLocation" in response.text
+    assert "NEW_LOCATION_VALUE" in response.text
+    assert "v1/locations" in response.text
 
 
 def test_locations_js_served(app_client: TestClient) -> None:

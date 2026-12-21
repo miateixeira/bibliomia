@@ -166,7 +166,7 @@ A checkout request should be transactional: reject an already-loaned copy, resol
 
 The web interface is mobile-first and uses browser-camera scanning when available (initially with `html5-qrcode`), with manual ISBN entry as a fallback.
 
-- **Add book:** scan/enter → review/edit metadata → select a required owner and location → save. Provider genres are mapped to a curated canonical vocabulary; custom genres remain supported, with suggestions in the genre field. The header menu’s admin **Clean genres** action re-normalizes existing books. Existing ISBNs show existing copies; new ISBNs warn about possible duplicates with the same title/author.
+- **Add book:** scan/enter → review/edit metadata → select a required owner and location (or create a new location inline from the dropdown) → save. Provider genres are mapped to a curated canonical vocabulary; custom genres remain supported, with suggestions in the genre field. The header menu’s admin **Clean genres** action re-normalizes existing books. Existing ISBNs show existing copies; new ISBNs warn about possible duplicates with the same title/author.
 - **Checkout:** Scan book → scan/enter ISBN → open the book detail sheet → choose Check out → enter borrower → confirm.
 - **Return:** Scan book → scan/enter ISBN → open the book detail sheet → choose Return → confirm → see the copy's stored location so you know where to reshelve it.
 - **Duplicates:** an ISBN scan must show all matching available copies with their location and inventory code.
