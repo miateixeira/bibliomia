@@ -161,6 +161,7 @@ def test_common_js_served(app_client: TestClient) -> None:
     assert "binarizedVariantsForCrop" in response.text
     assert "detectBarcodeBands" in response.text
     assert "computeOtsuThreshold" in response.text
+    assert "channelStretchedVariant" in response.text
 
 
 def test_add_js_served(app_client: TestClient) -> None:

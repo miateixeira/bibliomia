@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.21
+
+- Improve photo barcode decoding for color-tinted/flat-contrast photos with max-color-channel and luminance histogram-stretched variants, including stretched barcode-band crops.
 ## 0.1.20
 
 - Pull the Docker Buildx/BuildKit image from the GCR mirror so image publishes don’t fail from Docker Hub rate limits.

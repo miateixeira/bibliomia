@@ -349,6 +349,46 @@
       ctx.putImageData(data, 0, 0);
     }
 
+    function channelStretchedVariant(img, crop, mode, maxDim) {
+      const canvas = drawCropCanvas(img, crop, maxDim);
+      if (!canvas) return Promise.resolve(null);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return Promise.resolve(null);
+      let data;
+      try {
+        data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      } catch (err) {
+        return Promise.resolve(null);
+      }
+      const pixels = data.data;
+      const count = canvas.width * canvas.height;
+      const gray = new Uint8ClampedArray(count);
+      let min = 255;
+      let max = 0;
+      for (let i = 0, j = 0; i < pixels.length; i += 4, j++) {
+        let value;
+        if (mode === "max") {
+          value = Math.max(pixels[i], pixels[i + 1], pixels[i + 2]);
+        } else {
+          value = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+        }
+        const rounded = Math.round(value);
+        gray[j] = rounded;
+        if (rounded < min) min = rounded;
+        if (rounded > max) max = rounded;
+      }
+      const range = Math.max(1, max - min);
+      for (let i = 0, j = 0; i < pixels.length; i += 4, j++) {
+        const value = Math.round(((gray[j] - min) * 255) / range);
+        pixels[i] = value;
+        pixels[i + 1] = value;
+        pixels[i + 2] = value;
+        pixels[i + 3] = 255;
+      }
+      ctx.putImageData(data, 0, 0);
+      return canvasToFile(canvas, "image/png");
+    }
+
     async function binarizedVariantsForCrop(img, crop, labelPrefix, maxDim) {
       const sample = drawCropCanvas(img, crop, maxDim);
       if (!sample) return [];
@@ -516,30 +556,44 @@
         if (text) return { text, variant: variant.label };
       }
 
-      // Second pass: binarized full image (helps dark backgrounds and uneven lighting).
-      const fullBinary = await binarizedVariantsForCrop(
-        img,
-        { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight },
-        "binarized full",
-        2200
-      );
+      const fullCrop = { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight };
+
+      // Second pass: color-normalized/stretched grayscale variants (color casts, flat contrast).
+      for (const [mode, label] of [
+        ["max", "max-channel stretch"],
+        ["luma", "luminance stretch"],
+      ]) {
+        const file = await channelStretchedVariant(img, fullCrop, mode, 2200);
+        if (file) {
+          const text = await tryDecode({ label, file }, ean13Formats, "");
+          if (text) return { text, variant: label };
+        }
+      }
+
+      // Third pass: binarized full image (helps dark backgrounds and uneven lighting).
+      const fullBinary = await binarizedVariantsForCrop(img, fullCrop, "binarized full", 2200);
       for (const variant of fullBinary) {
         const text = await tryDecode(variant, ean13Formats, "");
         if (text) return { text, variant: variant.label };
       }
 
-      // Third pass: detect high-transition horizontal bands (barcode area) and decode thresholded crops.
+      // Fourth pass: detect high-transition horizontal bands (barcode area) and decode processed crops.
       const bands = detectBarcodeBands(img);
       for (let index = 0; index < bands.length; index++) {
-        const bandVariants = await binarizedVariantsForCrop(
-          img,
-          bands[index],
-          "barcode band " + (index + 1),
-          2200
-        );
+        const bandLabel = "barcode band " + (index + 1);
+        const bandVariants = await binarizedVariantsForCrop(img, bands[index], bandLabel, 2200);
         for (const variant of bandVariants) {
           const text = await tryDecode(variant, ean13Formats, "");
           if (text) return { text, variant: variant.label };
+        }
+        const stretched = await channelStretchedVariant(img, bands[index], "max", 2200);
+        if (stretched) {
+          const text = await tryDecode(
+            { label: bandLabel + " max-channel stretch", file: stretched },
+            ean13Formats,
+            ""
+          );
+          if (text) return { text, variant: bandLabel + " max-channel stretch" };
         }
       }
 
