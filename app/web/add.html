@@ -46,6 +46,21 @@
       </details>
     </section>
 
+    <details id="title-search-panel" class="panel">
+      <summary>Search by title or author</summary>
+      <form id="title-search-form" autocomplete="off">
+        <label for="title-search-title">Title</label>
+        <input id="title-search-title" type="text" placeholder="Book title">
+        <label for="title-search-author">Author (optional)</label>
+        <input id="title-search-author" type="text" placeholder="Author">
+        <div class="row" style="margin-top: 0.5rem">
+          <button id="title-search-submit" type="submit">Search metadata</button>
+        </div>
+      </form>
+      <p id="title-search-status" class="meta"></p>
+      <div id="title-search-results" aria-live="polite"></div>
+    </details>
+
     <div id="status" class="banner hidden" role="status" aria-live="polite"></div>
     <section id="result" class="hidden" aria-live="polite"></section>
 

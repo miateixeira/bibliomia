@@ -67,6 +67,20 @@ class BookRead(BookBase):
         )
 
 
+class BookSearchResult(BaseModel):
+    source: str
+    title: str
+    subtitle: str | None = None
+    authors: list[str] = Field(default_factory=list)
+    genres: list[str] = Field(default_factory=list)
+    description: str | None = None
+    publisher: str | None = None
+    published_date: str | None = None
+    cover_url: str | None = None
+    isbn_13: str | None = None
+    metadata_source: str | None = None
+
+
 class LocationCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     parent_id: int | None = None

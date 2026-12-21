@@ -654,3 +654,57 @@ def test_both_providers_fail_returns_none() -> None:
     result = _resolve(_transport({OL_ISBN_PATH: httpx.Response(404)}))
 
     assert result is None
+
+
+def test_search_combines_google_and_open_library_results() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/books/v1/volumes":
+            return httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "volumeInfo": {
+                                "title": "Dune",
+                                "authors": ["Frank Herbert"],
+                                "publishedDate": "1965-08-01",
+                                "industryIdentifiers": [
+                                    {"type": "ISBN_13", "identifier": "9780441172719"}
+                                ],
+                            }
+                        }
+                    ]
+                },
+            )
+        if request.url.path == "/search.json":
+            return httpx.Response(
+                200,
+                json={
+                    "docs": [
+                        {
+                            "title": "Dune",
+                            "author_name": ["Frank Herbert"],
+                            "first_publish_year": 1965,
+                            "isbn": ["9780441172719"],
+                        },
+                        {
+                            "title": "Children of Dune",
+                            "author_name": ["Frank Herbert"],
+                            "first_publish_year": 1976,
+                            "isbn": ["9780441104024"],
+                        },
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    resolver = MetadataResolver(Settings(), transport=httpx.MockTransport(handler))
+    results = asyncio.run(resolver.search(title="Dune", author="Herbert"))
+
+    titles = [item.title for item in results]
+    assert titles.count("Dune") == 1
+    assert "Children of Dune" in titles
+    dune = next(item for item in results if item.title == "Dune")
+    assert dune.source == "google_books"
+    assert dune.published_date == "1965"
+    assert dune.isbn_13 == "9780441172719"

@@ -324,6 +324,40 @@ def test_resolve_rejects_invalid_isbn(client: TestClient) -> None:
 
     assert response.status_code == 400
 
+def test_search_books_requires_a_query(client: TestClient) -> None:
+    response = client.get("/v1/books/search")
+
+    assert response.status_code == 400
+
+
+def test_search_books_returns_candidates(client: TestClient, monkeypatch) -> None:
+    from app.api import routes as routes_module
+    from app.api.schemas import BookSearchResult
+
+    async def fake_search(self, *, query=None, title=None, author=None):
+        assert title == "Dune"
+        assert author == "Herbert"
+        return [
+            BookSearchResult(
+                source="open_library",
+                title="Dune",
+                authors=["Frank Herbert"],
+                published_date="1965",
+                isbn_13="9780441172719",
+                metadata_source="open_library",
+            )
+        ]
+
+    monkeypatch.setattr(routes_module.MetadataResolver, "search", fake_search)
+    response = client.get("/v1/books/search", params={"title": "Dune", "author": "Herbert"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["title"] == "Dune"
+    assert data[0]["isbn_13"] == "9780441172719"
+
+
 def test_publication_dates_are_stored_as_year_only(client: TestClient) -> None:
     location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
     copy = client.post(

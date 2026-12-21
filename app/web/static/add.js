@@ -26,6 +26,12 @@ const bookPublished = document.getElementById("book-published");
 const bookCover = document.getElementById("book-cover");
 const bookDescription = document.getElementById("book-description");
 const existingCopiesEl = document.getElementById("existing-copies");
+const titleSearchPanel = document.getElementById("title-search-panel");
+const titleSearchForm = document.getElementById("title-search-form");
+const titleSearchTitle = document.getElementById("title-search-title");
+const titleSearchAuthor = document.getElementById("title-search-author");
+const titleSearchStatus = document.getElementById("title-search-status");
+const titleSearchResults = document.getElementById("title-search-results");
 
 let metadataSource = "manual";
 const NEW_LOCATION_VALUE = "__new_location__";
@@ -81,6 +87,7 @@ function renderResult(data) {
     return;
   }
   if (data.warnings && data.warnings.length) {
+    if (titleSearchPanel) titleSearchPanel.open = true;
     const card = document.createElement("div");
     card.className = "card warning";
 
@@ -282,6 +289,95 @@ async function loadExistingCopies(data) {
     list.appendChild(item);
   }
   existingCopiesEl.appendChild(list);
+}
+
+titleSearchForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const title = (titleSearchTitle?.value || "").trim();
+  const author = (titleSearchAuthor?.value || "").trim();
+  if (!title && !author) {
+    if (titleSearchStatus) titleSearchStatus.textContent = "Enter a title or author.";
+    return;
+  }
+  if (titleSearchStatus) titleSearchStatus.textContent = "Searching...";
+  titleSearchResults?.replaceChildren();
+  const params = new URLSearchParams();
+  if (title) params.set("title", title);
+  if (author) params.set("author", author);
+  const result = await Bibliomia.api("v1/books/search?" + params.toString());
+  if (!result.ok || !result.data) {
+    if (titleSearchStatus) titleSearchStatus.textContent = result.error || "Search failed.";
+    return;
+  }
+  renderTitleSearchResults(result.data);
+});
+
+function renderTitleSearchResults(candidates) {
+  if (!titleSearchResults) return;
+  titleSearchResults.replaceChildren();
+  if (!candidates.length) {
+    if (titleSearchStatus) titleSearchStatus.textContent = "No matches found. You can still enter the details manually below.";
+    return;
+  }
+  if (titleSearchStatus) titleSearchStatus.textContent = candidates.length + " match(es) found.";
+  for (const candidate of candidates) {
+    const card = document.createElement("div");
+    card.className = "card";
+    const heading = document.createElement("div");
+    heading.className = "heading";
+    const title = document.createElement("h2");
+    title.textContent = candidate.title || "(untitled)";
+    heading.appendChild(title);
+    card.appendChild(heading);
+
+    const meta = document.createElement("p");
+    meta.className = "meta";
+    meta.textContent = [
+      (candidate.authors || []).join(", "),
+      candidate.published_date,
+      candidate.publisher,
+      sourceLabel(candidate.source),
+      candidate.isbn_13 ? "ISBN " + candidate.isbn_13 : null,
+    ].filter(Boolean).join(" · ");
+    card.appendChild(meta);
+
+    if (candidate.description) {
+      const desc = document.createElement("p");
+      desc.className = "description";
+      desc.textContent = candidate.description;
+      card.appendChild(desc);
+    }
+
+    const use = document.createElement("button");
+    use.type = "button";
+    use.textContent = "Use this metadata";
+    use.addEventListener("click", () => {
+      const data = {
+        book: {
+          title: candidate.title || "",
+          subtitle: candidate.subtitle || null,
+          authors: candidate.authors || [],
+          genres: candidate.genres || [],
+          description: candidate.description || null,
+          publisher: candidate.publisher || null,
+          published_date: candidate.published_date || null,
+          cover_url: candidate.cover_url || null,
+          metadata_source: candidate.metadata_source || candidate.source || "manual",
+        },
+        isbn_13: candidate.isbn_13 || "",
+        found_existing: false,
+        source: candidate.source,
+        warnings: [],
+      };
+      resultEl.replaceChildren();
+      resultEl.classList.remove("hidden");
+      renderBook(data);
+      showSaveSection(data);
+      if (data.isbn_13) loadExistingCopies(data);
+    });
+    card.appendChild(use);
+    titleSearchResults.appendChild(card);
+  }
 }
 
 function populateOwners() {

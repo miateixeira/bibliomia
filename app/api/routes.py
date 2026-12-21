@@ -12,6 +12,7 @@ from app.api.schemas import (
     BookCreate,
     BookPatch,
     BookRead,
+    BookSearchResult,
     BorrowerCreate,
     BorrowerIdentity,
     BorrowerPatch,
@@ -262,6 +263,21 @@ def list_books(
         books.sort(key=lambda b: (b.title or "").casefold())
         books.sort(key=lambda b: _book_sort_key(b, sort), reverse=True)
     return [BookRead.from_model(book) for book in books]
+
+
+@router.get("/books/search", response_model=list[BookSearchResult], tags=["books"])
+async def search_books(
+    settings: Annotated[Settings, Depends(get_settings)],
+    q: str | None = Query(default=None),
+    title: str | None = Query(default=None),
+    author: str | None = Query(default=None),
+) -> list[BookSearchResult]:
+    if not any((value or "").strip() for value in (q, title, author)):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Enter a title, author, or search query.",
+        )
+    return await MetadataResolver(settings).search(query=q, title=title, author=author)
 
 
 @router.get("/books/{book_id}", response_model=BookRead, tags=["books"])

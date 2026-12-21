@@ -7,9 +7,10 @@ from urllib.parse import unquote
 
 import httpx
 
-from app.api.schemas import BookBase
+from app.api.schemas import BookBase, BookSearchResult
 from app.core.descriptions import DescriptionCandidate, choose_summary
 from app.core.genres import normalize_provider_genres
+from app.core.isbn import ISBNError, canonicalize_isbn
 from app.core.publication import publication_year
 from app.core.settings import Settings
 
@@ -91,6 +92,278 @@ class MetadataResolver:
             warnings=list(primary.warnings) + summary_warnings,
             description_candidates=candidates,
         )
+
+    async def search(
+        self,
+        *,
+        query: str | None = None,
+        title: str | None = None,
+        author: str | None = None,
+    ) -> list[BookSearchResult]:
+        results = await asyncio.gather(
+            self._search_google_books(title=title, author=author, query=query),
+            self._search_open_library(title=title, author=author, query=query),
+            self._search_library_of_congress(title=title, author=author, query=query),
+            self._search_openalex(title=title, author=author, query=query),
+            return_exceptions=True,
+        )
+        seen: set[tuple[str, str]] = set()
+        merged: list[BookSearchResult] = []
+        for result_list in results:
+            if not isinstance(result_list, list):
+                continue
+            for candidate in result_list:
+                key = (
+                    re.sub(r"[^a-z0-9]+", " ", (candidate.title or "").casefold()).strip(),
+                    re.sub(r"[^a-z0-9]+", " ", ((candidate.authors or [""])[0] or "").casefold()).strip(),
+                )
+                if key in seen:
+                    continue
+                seen.add(key)
+                merged.append(candidate)
+                if len(merged) >= 12:
+                    return merged
+        return merged
+
+    @staticmethod
+    def _search_text(title: str | None, author: str | None, query: str | None) -> str:
+        parts = []
+        if title and title.strip():
+            parts.append(title.strip())
+        if author and author.strip():
+            parts.append(author.strip())
+        if not parts and query and query.strip():
+            parts.append(query.strip())
+        return " ".join(parts).strip()
+
+    @staticmethod
+    def _clean_search_description(text: str | None, source: str) -> str | None:
+        if not text or not text.strip():
+            return None
+        summary, _ = choose_summary([DescriptionCandidate(text=text, source=source)])
+        return summary
+
+    async def _search_google_books(
+        self,
+        *,
+        query: str | None,
+        title: str | None,
+        author: str | None,
+    ) -> list[BookSearchResult]:
+        text = self._search_text(title, author, query)
+        if not text:
+            return []
+        params: dict[str, Any] = {"maxResults": 8}
+        if title and author:
+            params["q"] = f'intitle:"{title.strip()}" inauthor:"{author.strip()}"'
+        elif title:
+            params["q"] = f'intitle:"{title.strip()}"'
+        elif author:
+            params["q"] = f'inauthor:"{author.strip()}"'
+        else:
+            params["q"] = text
+        if self.settings.google_books_api_key:
+            params["key"] = self.settings.google_books_api_key
+        payload = await self._get_json("https://www.googleapis.com/books/v1/volumes", params=params)
+        if not isinstance(payload, dict):
+            return []
+        out: list[BookSearchResult] = []
+        for item in payload.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            volume = item.get("volumeInfo") or {}
+            title_value = volume.get("title")
+            if not isinstance(title_value, str) or not title_value.strip():
+                continue
+            isbn_value = None
+            for identifier in volume.get("industryIdentifiers") or []:
+                if not isinstance(identifier, dict):
+                    continue
+                if identifier.get("type") in {"ISBN_13", "ISBN_10"}:
+                    try:
+                        isbn_value = canonicalize_isbn(identifier.get("identifier") or "")
+                        if isbn_value:
+                            break
+                    except (ISBNError, TypeError):
+                        continue
+            links = volume.get("imageLinks") or {}
+            out.append(
+                BookSearchResult(
+                    source="google_books",
+                    title=title_value.strip(),
+                    subtitle=volume.get("subtitle"),
+                    authors=volume.get("authors") or [],
+                    genres=normalize_provider_genres(volume.get("categories") or []),
+                    description=self._clean_search_description(volume.get("description"), "google_books"),
+                    publisher=volume.get("publisher"),
+                    published_date=publication_year(volume.get("publishedDate")),
+                    cover_url=links.get("thumbnail") or links.get("smallThumbnail"),
+                    isbn_13=isbn_value,
+                    metadata_source="google_books",
+                )
+            )
+        return out
+
+    async def _search_open_library(
+        self,
+        *,
+        query: str | None,
+        title: str | None,
+        author: str | None,
+    ) -> list[BookSearchResult]:
+        text = self._search_text(title, author, query)
+        if not text:
+            return []
+        params: dict[str, Any] = {"limit": 8, "fields": "title,subtitle,author_name,first_publish_year,publisher,cover_i,isbn,subject,key"}
+        if title and title.strip():
+            params["title"] = title.strip()
+        if author and author.strip():
+            params["author"] = author.strip()
+        if not title and not author:
+            params["q"] = text
+        payload = await self._get_json("https://openlibrary.org/search.json", params=params)
+        if not isinstance(payload, dict):
+            return []
+        out: list[BookSearchResult] = []
+        for doc in payload.get("docs") or []:
+            if not isinstance(doc, dict):
+                continue
+            title_value = doc.get("title")
+            if not isinstance(title_value, str) or not title_value.strip():
+                continue
+            isbn_value = None
+            for candidate_isbn in doc.get("isbn") or []:
+                try:
+                    canonical = canonicalize_isbn(str(candidate_isbn))
+                    if canonical:
+                        isbn_value = canonical
+                        break
+                except ISBNError:
+                    continue
+            cover_id = doc.get("cover_i")
+            cover_url = f"https://covers.openlibrary.org/b/id/{cover_id}-L.jpg" if cover_id else None
+            publishers = doc.get("publisher") or []
+            publisher = publishers[0] if isinstance(publishers, list) and publishers else None
+            year = doc.get("first_publish_year")
+            out.append(
+                BookSearchResult(
+                    source="open_library",
+                    title=title_value.strip(),
+                    subtitle=doc.get("subtitle"),
+                    authors=[a for a in (doc.get("author_name") or []) if isinstance(a, str)],
+                    genres=normalize_provider_genres(doc.get("subject") or []),
+                    publisher=publisher if isinstance(publisher, str) else None,
+                    published_date=str(year) if year else None,
+                    cover_url=cover_url,
+                    isbn_13=isbn_value,
+                    metadata_source="open_library",
+                )
+            )
+        return out
+
+    async def _search_library_of_congress(
+        self,
+        *,
+        query: str | None,
+        title: str | None,
+        author: str | None,
+    ) -> list[BookSearchResult]:
+        text = self._search_text(title, author, query)
+        if not text:
+            return []
+        payload = await self._get_json(
+            "https://www.loc.gov/books/",
+            params={"q": text, "fo": "json", "c": 6},
+        )
+        if not isinstance(payload, dict):
+            return []
+        results = payload.get("results") or (payload.get("content") or {}).get("results") or []
+        out: list[BookSearchResult] = []
+        for item in results[:8]:
+            if not isinstance(item, dict):
+                continue
+            title_value = _first_text(item.get("title"))
+            if not title_value:
+                item_data = item.get("item")
+                if isinstance(item_data, dict):
+                    title_value = _first_text(item_data.get("title"))
+            if not title_value:
+                continue
+            isbn_value = None
+            for candidate_isbn in _strings(item.get("number_isbn")) + _strings(item.get("isbn")):
+                try:
+                    canonical = canonicalize_isbn(candidate_isbn)
+                    if canonical:
+                        isbn_value = canonical
+                        break
+                except ISBNError:
+                    continue
+            out.append(
+                BookSearchResult(
+                    source="library_of_congress",
+                    title=title_value,
+                    authors=(_strings(item.get("contributor")) or _strings(item.get("author")))[:10],
+                    genres=normalize_provider_genres(_strings(item.get("subject")) or _strings(item.get("subjects"))),
+                    description=self._clean_search_description(_first_text(item.get("description")), "library_of_congress"),
+                    publisher=_first_text(item.get("publisher")),
+                    published_date=publication_year(_first_text(item.get("date")) or _first_text(item.get("publication_date"))),
+                    isbn_13=isbn_value,
+                    metadata_source="library_of_congress",
+                )
+            )
+        return out
+
+    async def _search_openalex(
+        self,
+        *,
+        query: str | None,
+        title: str | None,
+        author: str | None,
+    ) -> list[BookSearchResult]:
+        text = self._search_text(title, author, query)
+        if not text:
+            return []
+        payload = await self._get_json(
+            "https://api.openalex.org/works",
+            params={"search": text, "per-page": 8},
+        )
+        if not isinstance(payload, dict):
+            return []
+        out: list[BookSearchResult] = []
+        for work in payload.get("results") or []:
+            if not isinstance(work, dict):
+                continue
+            title_value = work.get("title") or work.get("display_name")
+            if not isinstance(title_value, str) or not title_value.strip():
+                continue
+            authors: list[str] = []
+            for authorship in work.get("authorships") or []:
+                author_data = authorship.get("author") if isinstance(authorship, dict) else None
+                name = author_data.get("display_name") if isinstance(author_data, dict) else None
+                if isinstance(name, str) and name.strip() and name not in authors:
+                    authors.append(name)
+            primary_location = work.get("primary_location") or {}
+            source_data = primary_location.get("source") if isinstance(primary_location, dict) else None
+            publisher = source_data.get("display_name") if isinstance(source_data, dict) else None
+            genre_names: list[str] = []
+            for key in ("concepts", "topics"):
+                for item in work.get(key) or []:
+                    if isinstance(item, dict) and isinstance(item.get("display_name"), str):
+                        genre_names.append(item["display_name"])
+            abstract = _openalex_abstract(work.get("abstract_inverted_index"))
+            out.append(
+                BookSearchResult(
+                    source="openalex",
+                    title=title_value.strip(),
+                    authors=authors[:10],
+                    genres=normalize_provider_genres(genre_names),
+                    description=self._clean_search_description(abstract, "openalex"),
+                    publisher=publisher,
+                    published_date=publication_year(work.get("publication_date") or work.get("publication_year")),
+                    metadata_source="openalex",
+                )
+            )
+        return out
 
     async def _get_json(
         self,

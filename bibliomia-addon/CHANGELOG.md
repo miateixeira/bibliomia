@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.28
+
+- Add manual title/author metadata search endpoint (`GET /v1/books/search`) across Google Books, Open Library, Library of Congress, and OpenAlex.
+- Add a “Search by title or author” panel on Add Book; results can populate the book details form directly.
 ## 0.1.27
 
 - Add free metadata fallback providers: Library of Congress, Wikidata/Wikipedia (summary), and OpenAlex.
