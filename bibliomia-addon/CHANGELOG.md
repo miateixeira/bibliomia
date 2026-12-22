@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.45
+
+- Rename the default Library browse mode button to **Title** (Title / Authors / Genres).
 ## 0.1.44
 
 - Add Browse modes in the Library: Library (default), Authors, and Genres, with counts and search within each mode; selecting an author/genre returns to the Library filtered to it.

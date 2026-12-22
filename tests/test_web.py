@@ -127,6 +127,7 @@ def test_browse_page_served(app_client: TestClient) -> None:
     assert 'id="density-select"' in response.text
     assert 'id="result-count"' in response.text
     assert 'id="browse-toggle"' in response.text
+    assert 'data-browse="library" aria-pressed="true">Title</button>' in response.text
     assert 'data-browse="authors"' in response.text
     assert 'data-browse="genres"' in response.text
     assert 'library-controls' in response.text
