@@ -1109,3 +1109,73 @@ def test_multiple_provider_covers_become_ordered_candidates() -> None:
         ("hardcover", "https://covers.example/hardcover.jpg"),
         ("open_library", "https://covers.openlibrary.org/b/id/8239012-L.jpg"),
     ]
+
+
+def test_field_options_expose_conflicting_provider_values() -> None:
+    ol_json = dict(OL_JSON)
+    ol_json["title"] = "Open Library Title"
+    ol_json["series"] = ["Adventures Sequence ; 2"]
+    ol_json["publishers"] = ["OL Press"]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/graphql":
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "editions": [
+                            {
+                                "title": "Hardcover Title",
+                                "release_year": 2020,
+                                "publisher": {"name": "Hardcover Press"},
+                                "book": {
+                                    "title": "Hardcover Title",
+                                    "description": (
+                                        "A hero crosses a dangerous land. "
+                                        "The journey changes everything."
+                                    ),
+                                    "book_series": [
+                                        {"series": {"name": "Hardcover Series"}, "position": 1}
+                                    ],
+                                },
+                            }
+                        ]
+                    }
+                },
+            )
+        if request.url.path == OL_ISBN_PATH:
+            return httpx.Response(200, json=ol_json)
+        if request.url.path == "/authors/OL123A.json":
+            return httpx.Response(200, json=OL_AUTHOR_JSON)
+        if request.url.path == "/api/books":
+            return httpx.Response(200, json={})
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler), hardcover_token="secret-token")
+
+    assert result is not None
+    assert result.source == "hardcover"
+    by_field: dict[str, list] = {}
+    for option in result.field_options:
+        by_field.setdefault(option.field, []).append(option)
+
+    assert len(by_field["title"]) == 2
+    assert {option.value for option in by_field["title"]} == {
+        "Hardcover Title",
+        "Open Library Title",
+    }
+    assert any(option.is_default and option.value == "Hardcover Title" for option in by_field["title"])
+
+    assert len(by_field["publisher"]) == 2
+    assert {option.value for option in by_field["publisher"]} == {
+        "Hardcover Press",
+        "OL Press",
+    }
+
+    series_values = {
+        (option.value["name"], option.value["position"]) for option in by_field["series"]
+    }
+    assert series_values == {("Hardcover Series", "1"), ("Adventures Sequence", "2")}
+
+    assert len(by_field["description"]) >= 2
+    assert any(option.is_default for option in by_field["description"])

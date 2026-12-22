@@ -6,6 +6,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router as api_router
 from app.core.settings import get_settings
+from app.services.ha_members import household_member_names
 from app.version import APP_VERSION
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -120,6 +121,10 @@ def create_app(settings=None) -> FastAPI:
     def access_info(request: Request) -> dict[str, object]:
         role = _role_for_request(request)
         is_admin = role == "admin"
+        members = household_member_names(request.app.state.settings.household_members)
+        default_owner = request.app.state.settings.default_owner_name
+        if default_owner and all(m.casefold() != default_owner.casefold() for m in members):
+            members = [default_owner] + members
         return {
             "version": APP_VERSION,
             "role": role,
@@ -129,8 +134,8 @@ def create_app(settings=None) -> FastAPI:
             "can_add_copy": is_admin,
             "can_manage_locations": is_admin,
             "can_manage_copies": is_admin,
-            "household_members": request.app.state.settings.household_members,
-            "default_owner_name": request.app.state.settings.default_owner_name,
+            "household_members": members,
+            "default_owner_name": default_owner,
         }
 
     @app.get("/", include_in_schema=False)

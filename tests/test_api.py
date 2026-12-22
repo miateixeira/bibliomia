@@ -426,7 +426,7 @@ def test_search_books_returns_candidates(client: TestClient, monkeypatch) -> Non
 
 def test_resolve_includes_cover_candidates(client: TestClient, monkeypatch) -> None:
     from app.api import routes as routes_module
-    from app.api.schemas import BookBase, CoverOption
+    from app.api.schemas import BookBase, CoverOption, MetadataFieldOption
     from app.services.metadata import MetadataResult
 
     async def fake_resolve(self, isbn_13: str):
@@ -450,6 +450,23 @@ def test_resolve_includes_cover_candidates(client: TestClient, monkeypatch) -> N
                     label="Open Library",
                 ),
             ],
+            field_options=[
+                MetadataFieldOption(
+                    field="title",
+                    value="Cover Book",
+                    source="hardcover",
+                    label="Hardcover",
+                    sources=["hardcover"],
+                    is_default=True,
+                ),
+                MetadataFieldOption(
+                    field="title",
+                    value="Alternate Title",
+                    source="open_library",
+                    label="Open Library",
+                    sources=["open_library"],
+                ),
+            ],
         )
 
     monkeypatch.setattr(routes_module.MetadataResolver, "resolve", fake_resolve)
@@ -462,6 +479,11 @@ def test_resolve_includes_cover_candidates(client: TestClient, monkeypatch) -> N
         "https://covers.example/openlibrary.jpg",
     ]
     assert data["cover_candidates"][0]["source"] == "hardcover"
+    assert [option["value"] for option in data["metadata_options"]] == [
+        "Cover Book",
+        "Alternate Title",
+    ]
+    assert data["metadata_options"][0]["is_default"] is True
 
 
 def test_publication_dates_are_stored_as_year_only(client: TestClient) -> None:

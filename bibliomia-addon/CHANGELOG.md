@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.42
+
+- Add field-level metadata conflict review: when providers disagree, Add Book and Refresh metadata show provider-labeled alternatives for title, subtitle, series, authors, publisher, year, and description.
+- Discover household owners from Home Assistant person entities via the Supervisor Core API (add-on now requests `homeassistant_api`), merged with configured `household_members`.
 ## 0.1.41
 
 - Collect cover images from all metadata providers and return them as ordered cover candidates.

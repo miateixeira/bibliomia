@@ -60,6 +60,8 @@ def test_add_copy_form_present(app_client: TestClient) -> None:
     assert 'id="title-search-results"' in response.text
     assert 'id="manual-add-button"' in response.text
     assert 'id="cover-choices"' in response.text
+    assert 'id="metadata-review"' in response.text
+    assert 'id="metadata-review-options"' in response.text
     assert 'id="book-reference-only"' in response.text
     assert '<select id="save-owner" required></select>' in response.text
     assert 'id="book-title"' in response.text
@@ -138,6 +140,7 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "activeSeries" in response.text
     assert "renderActiveFilters" in response.text
     assert "cover_candidates" in response.text
+    assert "metadata_options" in response.text
     assert "book-card-series" in response.text
     assert "filterBy" in response.text
     assert "publisherFilter" not in response.text
@@ -186,6 +189,7 @@ def test_common_js_served(app_client: TestClient) -> None:
     assert "decodeWithNativeDetector" in response.text
     assert "getDiagnostics" in response.text
     assert "renderCoverChoices" in response.text
+    assert "renderFieldOptions" in response.text
     assert "isPlausibleIsbnBarcode" in response.text
     assert "FORMATS_EAN13" in response.text
     assert "non-ISBN barcode" in response.text
@@ -204,6 +208,7 @@ def test_add_js_served(app_client: TestClient) -> None:
     assert "resolveBarcode" in response.text
     assert "populateOwners" in response.text
     assert "renderCoverChoices" in response.text
+    assert "renderMetadataReview" in response.text
     assert "createLocation" in response.text
     assert "NEW_LOCATION_VALUE" in response.text
     assert "v1/locations" in response.text
@@ -278,3 +283,21 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         assert access["can_add_copy"] is True
         assert access["can_manage_locations"] is True
         assert access["can_manage_copies"] is True
+
+
+def test_access_includes_ha_household_members(monkeypatch) -> None:
+    from app import main as main_module
+    from app.core.settings import Settings
+
+    monkeypatch.setattr(
+        main_module,
+        "household_member_names",
+        lambda configured: ["Mia", "Alex"],
+    )
+    app = main_module.create_app(
+        Settings(database_url="sqlite://", household_members=["Mia"])
+    )
+    with TestClient(app) as client:
+        access = client.get("/v1/access", headers={"X-Ingress-Path": "/"}).json()
+
+    assert access["household_members"] == ["Mia", "Alex"]

@@ -8,8 +8,8 @@ from urllib.parse import unquote
 
 import httpx
 
-from app.api.schemas import BookBase, BookSearchResult, CoverOption
-from app.core.descriptions import DescriptionCandidate, choose_summary
+from app.api.schemas import BookBase, BookSearchResult, CoverOption, MetadataFieldOption
+from app.core.descriptions import DescriptionCandidate, choose_summary, shorten_description
 from app.core.genres import normalize_provider_genres
 from app.core.isbn import ISBNError, canonicalize_isbn
 from app.core.publication import publication_year
@@ -34,6 +34,7 @@ class MetadataResult:
     warnings: list[str]
     description_candidates: list[DescriptionCandidate] = field(default_factory=list)
     cover_candidates: list[CoverOption] = field(default_factory=list)
+    field_options: list[MetadataFieldOption] = field(default_factory=list)
 
 
 class MetadataResolver:
@@ -175,6 +176,7 @@ class MetadataResolver:
             warnings=list(primary.warnings) + summary_warnings,
             description_candidates=candidates,
             cover_candidates=_cover_candidates_for(results),
+            field_options=_metadata_field_options(prepared, merged_book, chosen_description),
         )
 
     async def search(
@@ -1030,6 +1032,115 @@ SELECT ?item ?itemLabel ?authorLabel ?publisherLabel ?date ?genreLabel ?article 
             warnings=[],
             description_candidates=description_candidates,
         )
+
+
+_METADATA_FIELD_ORDER = [
+    "title", "subtitle", "series", "authors", "publisher", "published_date", "description",
+]
+_METADATA_SIMPLE_FIELDS = ("title", "subtitle", "authors", "publisher", "published_date")
+
+
+def _is_empty_value(value: Any) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return not value.strip()
+    if isinstance(value, list):
+        return not any(str(item).strip() for item in value)
+    if isinstance(value, dict):
+        return not any(not _is_empty_value(item) for item in value.values())
+    return False
+
+
+def _option_value_key(value: Any) -> str:
+    if isinstance(value, dict):
+        return "dict:" + "|".join(
+            f"{key}={_option_value_key(item)}" for key, item in sorted(value.items())
+        )
+    if isinstance(value, list):
+        return "list:" + "|".join(sorted(str(item).strip().casefold() for item in value))
+    return "str:" + re.sub(r"\s+", " ", str(value or "")).strip().casefold()
+
+
+def _metadata_field_options(
+    prepared: list[tuple[str, tuple[str | None, str | None], tuple[str | None, str | None] | None, MetadataResult]],
+    merged_book: BookBase,
+    chosen_description: str | None,
+) -> list[MetadataFieldOption]:
+    grouped: dict[str, dict[str, dict[str, Any]]] = {}
+
+    def add(field_name: str, value: Any, source: str, index: int) -> None:
+        if _is_empty_value(value):
+            return
+        key = _option_value_key(value)
+        entry = grouped.setdefault(field_name, {}).setdefault(
+            key, {"value": value, "sources": [], "first_index": index}
+        )
+        if source not in entry["sources"]:
+            entry["sources"].append(source)
+
+    for index, (source, _direct, _parsed, result) in enumerate(prepared):
+        book = result.book
+        for field_name in _METADATA_SIMPLE_FIELDS:
+            add(field_name, getattr(book, field_name), source, index)
+        if book.series_name:
+            add(
+                "series",
+                {"name": book.series_name, "position": book.series_position},
+                source,
+                index,
+            )
+        for candidate in result.description_candidates:
+            cleaned = shorten_description(candidate.text)
+            if not cleaned:
+                continue
+            key = _option_value_key(cleaned)
+            entry = grouped.setdefault("description", {}).setdefault(
+                key, {"value": cleaned, "sources": [], "first_index": index}
+            )
+            if source not in entry["sources"]:
+                entry["sources"].append(source)
+
+    options: list[MetadataFieldOption] = []
+    for field_name in _METADATA_FIELD_ORDER:
+        groups = grouped.get(field_name)
+        if not groups:
+            continue
+        if field_name == "series" and merged_book.series_name:
+            default_value: Any = {
+                "name": merged_book.series_name,
+                "position": merged_book.series_position,
+            }
+        elif field_name == "description":
+            default_value = chosen_description
+        else:
+            default_value = getattr(merged_book, field_name, None)
+        default_key = None if _is_empty_value(default_value) else _option_value_key(default_value)
+        entries = list(groups.items())
+        if default_key and default_key not in groups:
+            entries.append(
+                (default_key, {"value": default_value, "sources": ["merged"], "first_index": -1})
+            )
+        if len(entries) < 2:
+            continue
+        entries.sort(key=lambda item: (0 if item[0] == default_key else 1, item[1]["first_index"]))
+        for key, entry in entries[:6]:
+            sources = entry["sources"]
+            if sources == ["merged"]:
+                label = "Best match"
+            else:
+                label = ", ".join(_PROVIDER_LABELS.get(source, source) for source in sources)
+            options.append(
+                MetadataFieldOption(
+                    field=field_name,
+                    value=entry["value"],
+                    source=sources[0] if sources else "merged",
+                    label=label,
+                    sources=sources,
+                    is_default=(key == default_key),
+                )
+            )
+    return options
 
 
 _PROVIDER_LABELS = {

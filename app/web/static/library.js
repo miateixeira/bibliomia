@@ -725,6 +725,16 @@ function initLibrary(access) {
       (url) => { selectedCover = url; }
     );
 
+    const fieldOverrides = {};
+    const fieldOptionsContainer = document.createElement("div");
+    fieldOptionsContainer.className = "metadata-review-options";
+    box.appendChild(fieldOptionsContainer);
+    Bibliomia.renderFieldOptions(
+      fieldOptionsContainer,
+      data.metadata_options || [],
+      (field, value) => { fieldOverrides[field] = value; }
+    );
+
     if (data.warnings && data.warnings.length) {
       const warn = document.createElement("p");
       warn.className = "meta";
@@ -749,18 +759,22 @@ function initLibrary(access) {
 
     cancel.addEventListener("click", () => container.replaceChildren());
     apply.addEventListener("click", async () => {
+      const selected = { ...proposed };
+      for (const [field, value] of Object.entries(fieldOverrides)) {
+        Bibliomia.applyFieldToBook(selected, field, value);
+      }
       const payload = {
-        title: proposed.title,
-        subtitle: proposed.subtitle || null,
-        authors: proposed.authors || [],
-        genres: proposed.genres || [],
-        publisher: proposed.publisher || null,
-        published_date: proposed.published_date || null,
-        series_name: proposed.series_name || null,
-        series_position: proposed.series_position || null,
-        cover_url: selectedCover || null,
-        description: proposed.description || null,
-        metadata_source: data.source || proposed.metadata_source || null,
+        title: selected.title,
+        subtitle: selected.subtitle || null,
+        authors: selected.authors || [],
+        genres: selected.genres || [],
+        publisher: selected.publisher || null,
+        published_date: selected.published_date || null,
+        series_name: selected.series_name || null,
+        series_position: selected.series_position || null,
+        cover_url: selectedCover || selected.cover_url || null,
+        description: selected.description || null,
+        metadata_source: data.source || selected.metadata_source || null,
       };
       const saved = await Bibliomia.api("v1/books/" + encodeURIComponent(bookId), {
         method: "PATCH",

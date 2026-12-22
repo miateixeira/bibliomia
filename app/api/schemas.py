@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -83,6 +84,15 @@ class CoverOption(BaseModel):
     url: str
     source: str
     label: str | None = None
+
+
+class MetadataFieldOption(BaseModel):
+    field: str
+    value: Any = None
+    source: str
+    label: str | None = None
+    sources: list[str] = Field(default_factory=list)
+    is_default: bool = False
 
 
 class BookSearchResult(BaseModel):
@@ -218,6 +228,7 @@ class MetadataRefreshResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     current_book: BookRead
     cover_candidates: list[CoverOption] = Field(default_factory=list)
+    metadata_options: list[MetadataFieldOption] = Field(default_factory=list)
 
 
 class NormalizeGenresResponse(BaseModel):
@@ -240,6 +251,7 @@ class ResolveResponse(BaseModel):
     existing_copies: list[CopyRead] = Field(default_factory=list)
     possible_duplicates: list[BookRead] = Field(default_factory=list)
     cover_candidates: list[CoverOption] = Field(default_factory=list)
+    metadata_options: list[MetadataFieldOption] = Field(default_factory=list)
 
 
 class BorrowerIdentity(BaseModel):

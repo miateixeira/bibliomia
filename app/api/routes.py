@@ -153,6 +153,7 @@ async def resolve_book(
         candidates=[isbn_13],
         possible_duplicates=possible_duplicates,
         cover_candidates=result.cover_candidates,
+        metadata_options=result.field_options,
     )
 
 
@@ -409,6 +410,7 @@ async def refresh_book_metadata(
         warnings=result.warnings,
         current_book=current,
         cover_candidates=result.cover_candidates,
+        metadata_options=result.field_options,
     )
 
 

@@ -30,6 +30,8 @@ const bookDescription = document.getElementById("book-description");
 const coverChoicesEl = document.getElementById("cover-choices");
 const bookReferenceOnly = document.getElementById("book-reference-only");
 const existingCopiesEl = document.getElementById("existing-copies");
+const metadataReviewEl = document.getElementById("metadata-review");
+const metadataReviewOptions = document.getElementById("metadata-review-options");
 const manualAddButton = document.getElementById("manual-add-button");
 const titleSearchPanel = document.getElementById("title-search-panel");
 const titleSearchForm = document.getElementById("title-search-form");
@@ -252,6 +254,7 @@ function showSaveSection(data) {
     (url) => { bookCover.value = url; }
   );
   bookDescription.value = book.description || "";
+  renderMetadataReview(data.metadata_options || []);
   if (bookReferenceOnly) bookReferenceOnly.checked = !!book.reference_only;
   setOwnerDefault();
   saveInventory.value = "";
@@ -412,6 +415,30 @@ function renderTitleSearchResults(candidates) {
     card.appendChild(use);
     titleSearchResults.appendChild(card);
   }
+}
+
+function renderMetadataReview(options) {
+  if (!metadataReviewEl || !metadataReviewOptions) return;
+  Bibliomia.renderFieldOptions(metadataReviewOptions, options, (field, value) => {
+    const book = {};
+    Bibliomia.applyFieldToBook(book, field, value);
+    if ("title" in book) bookTitle.value = book.title || "";
+    if ("subtitle" in book) bookSubtitle.value = book.subtitle || "";
+    if ("authors" in book) bookAuthors.value = (book.authors || []).join(", ");
+    if ("publisher" in book) bookPublisher.value = book.publisher || "";
+    if ("published_date" in book) bookPublished.value = book.published_date || "";
+    if ("series_name" in book && bookSeries) bookSeries.value = book.series_name || "";
+    if ("series_position" in book && bookSeriesPosition) bookSeriesPosition.value = book.series_position || "";
+    if ("description" in book) bookDescription.value = book.description || "";
+    if ("genres" in book) {
+      const genresInput = document.getElementById("book-genres");
+      if (genresInput) genresInput.value = (book.genres || []).join(", ");
+    }
+    if ("cover_url" in book) bookCover.value = book.cover_url || "";
+  });
+  const hasOptions = Array.isArray(options) && options.length > 0;
+  metadataReviewEl.classList.toggle("hidden", !hasOptions);
+  if (!hasOptions) metadataReviewEl.open = false;
 }
 
 function populateOwners() {

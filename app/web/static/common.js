@@ -856,6 +856,95 @@
     if (typeof onChange === "function") onChange(currentUrl);
   }
 
+  const METADATA_FIELD_LABELS = {
+    title: "Title",
+    subtitle: "Subtitle",
+    series: "Series",
+    authors: "Authors",
+    publisher: "Publisher",
+    published_date: "Published year",
+    description: "Description",
+    genres: "Genres",
+  };
+
+  function metadataOptionText(field, value) {
+    if (field === "series" && value && typeof value === "object") {
+      return [value.name, value.position ? "#" + value.position : ""].filter(Boolean).join(" ");
+    }
+    if (Array.isArray(value)) return value.join(", ");
+    if (value == null || value === "") return "(none)";
+    const text = String(value);
+    if (field === "description" && text.length > 240) return text.slice(0, 240) + "…";
+    return text;
+  }
+
+  function applyFieldToBook(book, field, value) {
+    if (field === "series") {
+      book.series_name = value && value.name ? value.name : null;
+      book.series_position = value && value.position ? value.position : null;
+    } else if (field === "authors" || field === "genres") {
+      book[field] = Array.isArray(value) ? value : [];
+    } else {
+      book[field] = value;
+    }
+    return book;
+  }
+
+  function renderFieldOptions(container, options, onSelect) {
+    if (!container) return;
+    const groups = new Map();
+    for (const option of options || []) {
+      if (!option || !option.field) continue;
+      if (!groups.has(option.field)) groups.set(option.field, []);
+      groups.get(option.field).push(option);
+    }
+    container.replaceChildren();
+    if (!groups.size) {
+      container.classList.add("hidden");
+      return;
+    }
+    container.classList.remove("hidden");
+    let groupIndex = 0;
+    for (const [field, fieldOptions] of groups) {
+      groupIndex += 1;
+      const group = document.createElement("div");
+      group.className = "metadata-field-group";
+      const heading = document.createElement("p");
+      heading.className = "form-label";
+      heading.textContent = METADATA_FIELD_LABELS[field] || field;
+      group.appendChild(heading);
+
+      const name = "metadata-field-" + groupIndex + "-" + Math.random().toString(36).slice(2, 8);
+      let defaultOption = fieldOptions.find((option) => option.is_default) || fieldOptions[0];
+      for (const option of fieldOptions) {
+        const label = document.createElement("label");
+        label.className = "metadata-option" + (option === defaultOption ? " selected" : "");
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = name;
+        radio.checked = option === defaultOption;
+        label.appendChild(radio);
+        const value = document.createElement("span");
+        value.className = "metadata-option-value";
+        value.textContent = metadataOptionText(field, option.value);
+        label.appendChild(value);
+        if (option.label) {
+          const badge = document.createElement("span");
+          badge.className = "metadata-option-source";
+          badge.textContent = option.label;
+          label.appendChild(badge);
+        }
+        radio.addEventListener("change", () => {
+          group.querySelectorAll(".metadata-option").forEach((el) => el.classList.remove("selected"));
+          label.classList.add("selected");
+          if (typeof onSelect === "function") onSelect(field, option.value, option);
+        });
+        group.appendChild(label);
+      }
+      container.appendChild(group);
+    }
+  }
+
   async function loadSummary(element) {
     if (!element) return;
     const result = await api("v1/summary");
@@ -948,6 +1037,8 @@
     setupScanner: setupScanner,
     isPlausibleIsbnBarcode: isPlausibleIsbnBarcode,
     renderCoverChoices: renderCoverChoices,
+    renderFieldOptions: renderFieldOptions,
+    applyFieldToBook: applyFieldToBook,
     loadSummary: loadSummary,
     loadAccess: loadAccess,
     applyAccess: applyAccess,
