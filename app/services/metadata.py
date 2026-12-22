@@ -79,6 +79,10 @@ class MetadataResolver:
                 book.subtitle, series_for_subtitle
             ):
                 book = book.model_copy(update={"subtitle": None})
+            if book.subtitle:
+                split_title, split_subtitle = _split_title_subtitle(book.title, book.subtitle)
+                if (split_title, split_subtitle) != (book.title, book.subtitle):
+                    book = book.model_copy(update={"title": split_title, "subtitle": split_subtitle})
             if book is not result.book:
                 result = MetadataResult(
                     source=result.source,
@@ -146,6 +150,13 @@ class MetadataResolver:
                 if value:
                     updates[field_name] = value
                     break
+
+        merged_title = primary.book.title
+        merged_subtitle = updates.get("subtitle", primary.book.subtitle)
+        split_title, split_subtitle = _split_title_subtitle(merged_title, merged_subtitle)
+        if split_title != merged_title or split_subtitle != merged_subtitle:
+            updates["title"] = split_title
+            updates["subtitle"] = split_subtitle
 
         summary_warnings: list[str] = []
         if candidates and chosen_description is None:
@@ -260,10 +271,12 @@ class MetadataResolver:
                 cleaned_subtitle, parsed_name, parsed_position = _parse_series_from_subtitle(subtitle)
                 if parsed_name:
                     subtitle, series_name, series_position = cleaned_subtitle, parsed_name, parsed_position
+            split_values = _split_title_subtitle(title_value, subtitle) if subtitle else (title_value, subtitle)
+            display_title, subtitle = split_values
             out.append(
                 BookSearchResult(
                     source="google_books",
-                    title=title_value.strip(),
+                    title=display_title.strip(),
                     subtitle=subtitle,
                     series_name=series_name,
                     series_position=series_position,
@@ -321,6 +334,8 @@ class MetadataResolver:
             publisher = publishers[0] if isinstance(publishers, list) and publishers else None
             year = doc.get("first_publish_year")
             series_name, series_position = _parse_series(_first_text(doc.get("series")))
+            if _series_looks_like_imprint(series_name, publisher if isinstance(publisher, str) else None):
+                series_name, series_position = None, None
             subtitle = doc.get("subtitle")
             if subtitle and not series_name:
                 cleaned_subtitle, parsed_name, parsed_position = _parse_series_from_subtitle(subtitle)
@@ -328,10 +343,12 @@ class MetadataResolver:
                     subtitle, series_name, series_position = cleaned_subtitle, parsed_name, parsed_position
             if subtitle and series_name and _subtitle_is_series_variant(subtitle, series_name):
                 subtitle = None
+            split_values = _split_title_subtitle(title_value, subtitle) if subtitle else (title_value, subtitle)
+            display_title, subtitle = split_values
             out.append(
                 BookSearchResult(
                     source="open_library",
-                    title=title_value.strip(),
+                    title=display_title.strip(),
                     subtitle=subtitle,
                     series_name=series_name,
                     series_position=series_position,
@@ -817,7 +834,10 @@ SELECT ?item ?itemLabel ?authorLabel ?publisherLabel ?date ?genreLabel ?article 
 
         work_data = await self._open_library_work(data)
         genres = await self._open_library_genres(isbn_13, data, work_data)
+        publisher = _first(data.get("publishers"))
         series_name, series_position = _parse_series(_first(data.get("series")))
+        if _series_looks_like_imprint(series_name, publisher):
+            series_name, series_position = None, None
         description_candidates: list[DescriptionCandidate] = []
         edition_description = _description_text(data.get("description"))
         if edition_description and edition_description.strip():
@@ -846,7 +866,7 @@ SELECT ?item ?itemLabel ?authorLabel ?publisherLabel ?date ?genreLabel ?article 
                 authors=authors,
                 genres=genres,
                 description=description,
-                publisher=_first(data.get("publishers")),
+                publisher=publisher,
                 published_date=publication_year(data.get("publish_date")),
                 cover_url=cover_url,
                 series_name=series_name,
@@ -1058,6 +1078,70 @@ def _openalex_abstract(inverted: Any) -> str | None:
     positions.sort(key=lambda item: item[0])
     text = " ".join(word for _, word in positions)
     return re.sub(r"\s+([.,;:!?])", r"\1", text).strip()
+
+
+_IMPRINT_PHRASES = {
+    "thrift editions", "penguin classics", "oxford world s classics", "wordsworth classics",
+    "bantam classics", "signet classics", "vintage classics", "modern library",
+    "everyman s library", "library of america", "loeb classical library", "collector s library",
+    "dover thrift", "dover thrift editions",
+}
+_IMPRINT_WORDS = {
+    "edition", "editions", "classic", "classics", "library", "press", "publication",
+    "publications", "imprint", "thrift", "collection", "collectors", "collector",
+}
+
+
+def _normalized_words(value: str | None) -> str:
+    normalized = unicodedata.normalize("NFKD", value or "")
+    ascii_text = normalized.encode("ascii", "ignore").decode("ascii").casefold()
+    return re.sub(r"[^a-z0-9]+", " ", ascii_text).strip()
+
+
+def _split_title_subtitle(title: str | None, subtitle: str | None) -> tuple[str, str | None]:
+    """Split "Flatland: A Romance of Many Dimensions" into title + subtitle."""
+    title_value = (title or "").strip()
+    subtitle_value = (subtitle or "").strip()
+    if not title_value or not subtitle_value:
+        return title_value, subtitle_value or None
+    title_key = re.sub(r"[^a-z0-9]+", "", _normalized_words(title_value))
+    subtitle_key = re.sub(r"[^a-z0-9]+", "", _normalized_words(subtitle_value))
+    if not title_key or not subtitle_key or len(subtitle_key) < 4:
+        return title_value, subtitle_value
+    if not title_key.endswith(subtitle_key):
+        return title_value, subtitle_value
+    if title_key == subtitle_key:
+        return title_value, None
+
+    separators = list(re.finditer(r"[:;|]|\s[–—]\s|\s-\s", title_value))
+    for match in reversed(separators):
+        suffix = title_value[match.end():].strip()
+        if re.sub(r"[^a-z0-9]+", "", _normalized_words(suffix)) == subtitle_key:
+            prefix = title_value[:match.start()].strip()
+            if prefix:
+                return prefix, subtitle_value
+    prefix = title_value[: max(0, len(title_value) - len(subtitle_value))].rstrip(" :-–—;|,")
+    if prefix:
+        return prefix, subtitle_value
+    return title_value, subtitle_value
+
+
+def _series_looks_like_imprint(series_name: str | None, publisher: str | None) -> bool:
+    if not series_name:
+        return False
+    series_key = _normalized_words(series_name)
+    publisher_key = _normalized_words(publisher)
+    if not series_key:
+        return False
+    if publisher_key and series_key == publisher_key:
+        return True
+    if any(phrase in series_key for phrase in _IMPRINT_PHRASES):
+        return True
+    series_tokens = set(series_key.split())
+    publisher_tokens = set(publisher_key.split())
+    if series_tokens & _IMPRINT_WORDS and series_tokens & publisher_tokens:
+        return True
+    return False
 
 
 _SERIES_STOPWORDS = {

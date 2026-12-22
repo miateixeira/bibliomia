@@ -996,3 +996,73 @@ def test_primary_description_preferred_even_if_another_scores_higher() -> None:
     assert result.book.description.startswith("Zélie Adebola remembers")
     assert "Now Zélie has one chance" in result.book.description
     assert result.book.description != "Short description. Second sentence."
+
+
+def test_duplicate_subtitle_and_imprint_series_are_removed() -> None:
+    ol_json = dict(OL_JSON)
+    ol_json["title"] = "Flatland"
+    ol_json["subtitle"] = "a romance of many dimensions"
+    ol_json["publishers"] = ["Dover Publications"]
+    ol_json["series"] = ["Dover thrift editions"]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/graphql":
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "editions": [
+                            {
+                                "title": "Flatland: A Romance of Many Dimensions",
+                                "subtitle": "A Romance of Many Dimensions",
+                                "release_year": 1884,
+                                "book": {
+                                    "title": "Flatland: A Romance of Many Dimensions",
+                                    "description": (
+                                        "A square living in a two-dimensional world learns about "
+                                        "other dimensions. His journey changes how he sees his world."
+                                    ),
+                                },
+                            }
+                        ]
+                    }
+                },
+            )
+        if request.url.path == OL_ISBN_PATH:
+            return httpx.Response(200, json=ol_json)
+        if request.url.path == "/authors/OL123A.json":
+            return httpx.Response(200, json=OL_AUTHOR_JSON)
+        if request.url.path == "/api/books":
+            return httpx.Response(200, json={})
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler), hardcover_token="secret-token")
+
+    assert result is not None
+    assert result.source == "hardcover"
+    assert result.book.title == "Flatland"
+    assert result.book.subtitle == "A Romance of Many Dimensions"
+    assert result.book.series_name is None
+    assert result.book.series_position is None
+
+
+def test_open_library_imprint_series_is_not_treated_as_series() -> None:
+    ol_json = dict(OL_JSON)
+    ol_json["series"] = ["Dover thrift editions"]
+    ol_json["publishers"] = ["Dover Publications"]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == OL_ISBN_PATH:
+            return httpx.Response(200, json=ol_json)
+        if request.url.path == "/authors/OL123A.json":
+            return httpx.Response(200, json=OL_AUTHOR_JSON)
+        if request.url.path == "/api/books":
+            return httpx.Response(200, json={})
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler))
+
+    assert result is not None
+    assert result.source == "open_library"
+    assert result.book.series_name is None
+    assert result.book.publisher == "Dover Publications"

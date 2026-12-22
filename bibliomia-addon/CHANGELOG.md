@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.40
+
+- Split duplicated subtitles out of titles (e.g. “Flatland: A Romance of Many Dimensions” → title “Flatland”, subtitle “A Romance of Many Dimensions”) instead of dropping the subtitle.
+- Reject publisher imprint/collection names (e.g. “Dover Thrift Editions”) as series values.
 ## 0.1.39
 
 - Remove Series from the Library filter dropdown; series filtering now applies only when clicking a series in a book’s detail sheet.
