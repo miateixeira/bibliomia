@@ -1,6 +1,7 @@
 import asyncio
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import unquote
@@ -73,6 +74,11 @@ class MetadataResolver:
                         updates["series_name"] = parsed_name
                         updates["series_position"] = book.series_position or parsed_position
                     book = book.model_copy(update=updates)
+            series_for_subtitle = book.series_name or (parsed_series[0] if parsed_series else None)
+            if book.subtitle and series_for_subtitle and _subtitle_is_series_variant(
+                book.subtitle, series_for_subtitle
+            ):
+                book = book.model_copy(update={"subtitle": None})
             if book is not result.book:
                 result = MetadataResult(
                     source=result.source,
@@ -87,7 +93,13 @@ class MetadataResolver:
         candidates: list[DescriptionCandidate] = []
         for result in results:
             candidates.extend(result.description_candidates)
-        chosen_description, _ = choose_summary(candidates)
+        # Prefer an accepted description from the primary provider (Hardcover when configured),
+        # then fall back to scoring across all providers.
+        chosen_description = None
+        if primary.description_candidates:
+            chosen_description, _ = choose_summary(primary.description_candidates)
+        if chosen_description is None:
+            chosen_description, _ = choose_summary(candidates)
 
         # Series has its own priority (Hardcover -> Open Library -> other direct -> parsed subtitle).
         series_name, series_position = None, None
@@ -314,6 +326,8 @@ class MetadataResolver:
                 cleaned_subtitle, parsed_name, parsed_position = _parse_series_from_subtitle(subtitle)
                 if parsed_name:
                     subtitle, series_name, series_position = cleaned_subtitle, parsed_name, parsed_position
+            if subtitle and series_name and _subtitle_is_series_variant(subtitle, series_name):
+                subtitle = None
             out.append(
                 BookSearchResult(
                     source="open_library",
@@ -1044,6 +1058,37 @@ def _openalex_abstract(inverted: Any) -> str | None:
     positions.sort(key=lambda item: item[0])
     text = " ".join(word for _, word in positions)
     return re.sub(r"\s+([.,;:!?])", r"\1", text).strip()
+
+
+_SERIES_STOPWORDS = {
+    "the", "a", "an", "of", "and", "or", "book", "books", "novel", "novels",
+    "series", "chronicles", "saga", "trilogy", "volume", "vol",
+}
+
+
+def _series_word_tokens(value: str) -> set[str]:
+    normalized = unicodedata.normalize("NFKD", value or "")
+    ascii_text = normalized.encode("ascii", "ignore").decode("ascii").casefold()
+    return {
+        token
+        for token in re.split(r"[^a-z0-9]+", ascii_text)
+        if token and token not in _SERIES_STOPWORDS
+    }
+
+
+def _subtitle_is_series_variant(subtitle: str, series_name: str) -> bool:
+    subtitle_tokens = _series_word_tokens(subtitle)
+    series_tokens = _series_word_tokens(series_name)
+    if not subtitle_tokens or not series_tokens:
+        return False
+    if subtitle_tokens == series_tokens:
+        return True
+    overlap = subtitle_tokens & series_tokens
+    if len(overlap) < 2:
+        return False
+    if overlap != subtitle_tokens and overlap != series_tokens:
+        return False
+    return len(overlap) / max(len(subtitle_tokens), len(series_tokens)) >= 0.75
 
 
 _NUMBER_WORDS = {

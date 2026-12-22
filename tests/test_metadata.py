@@ -910,3 +910,89 @@ def test_hardcover_takes_priority_over_google_books() -> None:
     assert result.book.subtitle == "A Google Subtitle"
     assert result.book.description is not None
     assert result.book.description.startswith("A detective follows")
+
+
+def test_hardcover_series_variant_subtitle_is_cleared() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/graphql":
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "editions": [
+                            {
+                                "title": "Children of Blood and Bone",
+                                "subtitle": "The Orisha Legacy",
+                                "release_year": 2018,
+                                "book": {
+                                    "title": "Children of Blood and Bone",
+                                    "description": (
+                                        "Zélie Adebola remembers when the soil of Orïsha hummed with magic. "
+                                        "But everything changed the night magic disappeared. "
+                                        "Now Zélie has one chance to bring back magic and strike against the monarchy."
+                                    ),
+                                    "book_series": [
+                                        {"series": {"name": "Legacy of Orïsha"}, "position": 1}
+                                    ],
+                                },
+                            }
+                        ]
+                    }
+                },
+            )
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler), hardcover_token="secret-token")
+
+    assert result is not None
+    assert result.source == "hardcover"
+    assert result.book.series_name == "Legacy of Orïsha"
+    assert result.book.series_position == "1"
+    assert result.book.subtitle is None
+
+
+def test_primary_description_preferred_even_if_another_scores_higher() -> None:
+    ol_json = dict(OL_JSON)
+    ol_json["description"] = "Short description. Second sentence."
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/graphql":
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "editions": [
+                            {
+                                "title": "Children of Blood and Bone",
+                                "release_year": 2018,
+                                "book": {
+                                    "title": "Children of Blood and Bone",
+                                    "description": (
+                                        "Zélie Adebola remembers when the soil of Orïsha hummed with magic. "
+                                        "Burners ignited flames and Tiders beckoned waves. "
+                                        "But everything changed the night magic disappeared. "
+                                        "Under the orders of a ruthless king, maji were killed. "
+                                        "Now Zélie has one chance to bring back magic and strike against the monarchy."
+                                    ),
+                                },
+                            }
+                        ]
+                    }
+                },
+            )
+        if request.url.path == OL_ISBN_PATH:
+            return httpx.Response(200, json=ol_json)
+        if request.url.path == "/authors/OL123A.json":
+            return httpx.Response(200, json=OL_AUTHOR_JSON)
+        if request.url.path == "/api/books":
+            return httpx.Response(200, json={})
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler), hardcover_token="secret-token")
+
+    assert result is not None
+    assert result.source == "hardcover"
+    assert result.book.description is not None
+    assert result.book.description.startswith("Zélie Adebola remembers")
+    assert "Now Zélie has one chance" in result.book.description
+    assert result.book.description != "Short description. Second sentence."

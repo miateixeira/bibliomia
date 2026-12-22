@@ -731,6 +731,31 @@ def test_bulk_delete_copies_skips_checked_out_and_deletes_orphan_books(client: T
     assert len(client.get("/v1/loans", params={"copy_id": checked_out["id"]}).json()) == 1
 
 
+def test_book_description_normalizes_unicode_diacritics(client: TestClient) -> None:
+    import unicodedata
+
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    decomposed = unicodedata.normalize("NFD", "Zélie Adebola remembers the night the magic disappeared.")
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {
+                "title": "Children of Blood and Bone",
+                "description": "ZÃ©lie Adebola remembers the night the magic disappeared.",
+                "metadata_source": "manual",
+            },
+        },
+    ).json()
+    assert copy["book"]["description"] == "Zélie Adebola remembers the night the magic disappeared."
+
+    patched = client.patch(f"/v1/books/{copy['book_id']}", json={"description": decomposed})
+    assert patched.status_code == 200
+    assert patched.json()["description"] == "Zélie Adebola remembers the night the magic disappeared."
+
+
 def test_update_book_metadata_and_genres(client: TestClient) -> None:
     location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
     copy = client.post(

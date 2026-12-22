@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.36
+
+- Prefer an accepted description from the primary provider instead of a higher-scoring shorter description from a lower-priority provider.
+- Clear subtitles that are just a variant of the series name (e.g. “The Orisha Legacy” for “Legacy of Orïsha”).
+- Normalize book descriptions to NFC and repair common mojibake on API create/edit.
 ## 0.1.35
 
 - Keep the full provider description instead of truncating it to a fixed sentence/character limit (explicit limits remain available for callers that want them).

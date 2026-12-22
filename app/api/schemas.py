@@ -2,6 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.descriptions import normalize_text
 from app.core.publication import publication_year
 
 
@@ -23,6 +24,11 @@ class BookBase(BaseModel):
     @classmethod
     def _normalize_published_date(cls, value):
         return publication_year(value)
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _normalize_description(cls, value):
+        return normalize_text(value) if isinstance(value, str) else value
 
 
 class BookCreate(BookBase):
@@ -193,6 +199,11 @@ class BookPatch(BaseModel):
     @classmethod
     def _normalize_published_date(cls, value):
         return publication_year(value)
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _normalize_description(cls, value):
+        return normalize_text(value) if isinstance(value, str) else value
 
 
 class MetadataRefreshResponse(BaseModel):
