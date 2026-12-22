@@ -82,12 +82,25 @@
         </div>
       </details>
       <div id="active-filters" class="active-filters hidden" aria-live="polite"></div>
+      <div class="view-controls">
+        <div id="view-toggle" class="segmented" role="group" aria-label="Library view">
+          <button type="button" data-view="grid" aria-pressed="true">Grid</button>
+          <button type="button" data-view="list" aria-pressed="false">List</button>
+        </div>
+        <label for="density-select" class="view-density-label">Compactness</label>
+        <select id="density-select">
+          <option value="compact">Compact</option>
+          <option value="comfortable">Comfortable</option>
+          <option value="expanded">Expanded</option>
+        </select>
+        <span id="result-count" class="result-count" aria-live="polite"></span>
+      </div>
     </section>
 
     <div id="status" class="banner hidden" role="status" aria-live="polite"></div>
 
     <section>
-      <div id="books-list" class="book-grid" aria-live="polite"></div>
+      <div id="books-list" class="book-grid view-grid density-comfortable" aria-live="polite"></div>
     </section>
   </main>
 

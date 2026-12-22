@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.43
+
+- Add Grid/List view switching with Compact, Comfortable, and Expanded density levels per view, persisted in the browser.
+- Add a result count and cover placeholders; Expanded views show a clamped book description.
 ## 0.1.42
 
 - Add field-level metadata conflict review: when providers disagree, Add Book and Refresh metadata show provider-labeled alternatives for title, subtitle, series, authors, publisher, year, and description.

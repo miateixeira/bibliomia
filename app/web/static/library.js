@@ -37,6 +37,60 @@ function initLibrary(access) {
   const scanStatus = document.getElementById("scan-status");
   const bookDetail = document.getElementById("book-detail");
   const bookSheetTitle = document.getElementById("book-sheet-title");
+  const viewToggle = document.getElementById("view-toggle");
+  const densitySelect = document.getElementById("density-select");
+  const resultCount = document.getElementById("result-count");
+
+  const VIEW_STORAGE_KEY = "bibliomia.library.view";
+  const DENSITY_STORAGE_PREFIX = "bibliomia.library.density.";
+  const VIEWS = ["grid", "list"];
+  const DENSITIES = ["compact", "comfortable", "expanded"];
+  const densities = { grid: "comfortable", list: "comfortable" };
+  let currentView = "grid";
+
+  function readStorage(key, fallback, allowed) {
+    try {
+      const value = window.localStorage.getItem(key);
+      if (value && (!allowed || allowed.includes(value))) return value;
+    } catch (err) {
+      // localStorage can be unavailable; fall back to defaults.
+    }
+    return fallback;
+  }
+
+  function writeStorage(key, value) {
+    try { window.localStorage.setItem(key, value); } catch (err) { /* best effort */ }
+  }
+
+  function applyViewMode() {
+    if (!booksList) return;
+    booksList.classList.remove(...VIEWS.map((view) => "view-" + view));
+    booksList.classList.remove(...DENSITIES.map((density) => "density-" + density));
+    booksList.classList.add("view-" + currentView, "density-" + densities[currentView]);
+    viewToggle?.querySelectorAll("[data-view]").forEach((button) => {
+      button.setAttribute("aria-pressed", button.dataset.view === currentView ? "true" : "false");
+    });
+    if (densitySelect) densitySelect.value = densities[currentView];
+    writeStorage(VIEW_STORAGE_KEY, currentView);
+    writeStorage(DENSITY_STORAGE_PREFIX + currentView, densities[currentView]);
+  }
+
+  currentView = readStorage(VIEW_STORAGE_KEY, "grid", VIEWS);
+  for (const view of VIEWS) {
+    densities[view] = readStorage(DENSITY_STORAGE_PREFIX + view, "comfortable", DENSITIES);
+  }
+  applyViewMode();
+
+  viewToggle?.querySelectorAll("[data-view]").forEach((button) => {
+    button.addEventListener("click", () => {
+      currentView = button.dataset.view;
+      applyViewMode();
+    });
+  });
+  densitySelect?.addEventListener("change", () => {
+    densities[currentView] = densitySelect.value;
+    applyViewMode();
+  });
 
   Bibliomia.wireSheet("scan-sheet");
   Bibliomia.wireSheet("book-sheet");
@@ -317,6 +371,9 @@ function initLibrary(access) {
 
   function renderBooks(books) {
     booksList.replaceChildren();
+    if (resultCount) {
+      resultCount.textContent = books.length + (books.length === 1 ? " book" : " books");
+    }
     if (!books.length) {
       const card = document.createElement("div");
       card.className = "card";
@@ -350,25 +407,45 @@ function initLibrary(access) {
       img.alt = "";
       img.loading = "lazy";
       img.src = book.cover_url;
-      img.addEventListener("error", () => img.remove());
+      img.addEventListener("error", () => {
+        const placeholder = document.createElement("div");
+        placeholder.className = "book-cover book-cover-placeholder";
+        placeholder.setAttribute("aria-hidden", "true");
+        img.replaceWith(placeholder);
+      });
       card.appendChild(img);
+    } else {
+      const placeholder = document.createElement("div");
+      placeholder.className = "book-cover book-cover-placeholder";
+      placeholder.setAttribute("aria-hidden", "true");
+      card.appendChild(placeholder);
     }
+
+    const body = document.createElement("div");
+    body.className = "book-card-body";
     if (book.series_name) {
       const series = document.createElement("p");
       series.className = "book-card-series";
       series.textContent = book.series_name + (book.series_position ? " #" + book.series_position : "");
-      card.appendChild(series);
+      body.appendChild(series);
     }
     const title = document.createElement("p");
     title.className = "book-card-title";
     title.textContent = book.title;
-    card.appendChild(title);
+    body.appendChild(title);
     const meta = document.createElement("p");
     meta.className = "book-card-authors";
     const authorsText = (book.authors || []).join(", ");
     const year = bookYear(book.published_date);
     meta.textContent = [authorsText, year].filter(Boolean).join(" · ");
-    card.appendChild(meta);
+    body.appendChild(meta);
+    if (book.description) {
+      const description = document.createElement("p");
+      description.className = "book-card-description";
+      description.textContent = book.description;
+      body.appendChild(description);
+    }
+    card.appendChild(body);
     card.addEventListener("click", () => openBookDetail(book.id));
     return card;
   }

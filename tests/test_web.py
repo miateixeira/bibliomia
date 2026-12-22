@@ -123,6 +123,9 @@ def test_browse_page_served(app_client: TestClient) -> None:
     assert 'id="sort-by"' in response.text
     assert 'id="filter-series"' not in response.text
     assert 'id="active-filters"' in response.text
+    assert 'id="view-toggle"' in response.text
+    assert 'id="density-select"' in response.text
+    assert 'id="result-count"' in response.text
     assert '<option value="series">Series</option>' in response.text
     assert 'id="filter-publisher"' not in response.text
     assert 'id="filter-year"' not in response.text
@@ -155,6 +158,9 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "bulk-delete" in response.text
     assert "normalize-genres" in response.text
     assert "bookYear" in response.text
+    assert "applyViewMode" in response.text
+    assert "DENSITY_STORAGE_PREFIX" in response.text
+    assert "book-card-description" in response.text
     assert "Reference only" in response.text
     assert "showScanError" in response.text
     assert "statusId: \"scan-status\"" in response.text
