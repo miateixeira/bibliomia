@@ -46,6 +46,14 @@ def test_app_js_served(app_client: TestClient) -> None:
     assert "resolveBarcode" in response.text
 
 
+def test_style_css_metadata_options_use_scoped_controls_and_grid(app_client: TestClient) -> None:
+    css = app_client.get("/static/style.css").text
+
+    assert 'input[type="radio"],\ninput[type="checkbox"]' in css
+    assert 'grid-template-columns: 1.25rem minmax(0, 1fr);' in css
+    assert '#save-form .metadata-option {' in css
+
+
 def test_add_copy_form_present(app_client: TestClient) -> None:
     response = app_client.get("/add")
 

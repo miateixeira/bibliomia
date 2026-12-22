@@ -147,6 +147,12 @@ textarea {
   color: var(--ink);
 }
 
+input[type="radio"],
+input[type="checkbox"] {
+  width: auto;
+  padding: 0;
+}
+
 input:focus,
 select:focus,
 textarea:focus {
@@ -608,12 +614,56 @@ textarea:focus {
 .metadata-review { margin: 0.75rem 0; }
 .metadata-review summary { cursor: pointer; font-weight: 500; color: var(--muted); }
 .metadata-review-options { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 0.5rem; }
-.metadata-field-group { padding: 0.6rem 0.7rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); }
-.metadata-field-group .form-label { margin-bottom: 0.35rem; }
-.metadata-option { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.3rem 0; font-size: 0.85rem; cursor: pointer; }
-.metadata-option input { margin-top: 0.2rem; }
-.metadata-option-value { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.metadata-option-source { color: var(--muted); font-size: 0.75rem; white-space: nowrap; }
+.metadata-field-group { padding: 0.7rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); }
+.metadata-field-group .form-label { margin-bottom: 0.5rem; }
+.metadata-option {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  gap: 0.15rem 0.6rem;
+  align-items: start;
+  padding: 0.55rem 0.65rem;
+  margin-bottom: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: 0.88rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.metadata-option:last-child { margin-bottom: 0; }
+#save-form .metadata-option {
+  display: grid;
+  margin: 0 0 0.4rem;
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 400;
+}
+#save-form .metadata-option:last-child { margin-bottom: 0; }
+.metadata-option input[type="radio"] {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  justify-self: start;
+  width: auto;
+  padding: 0;
+  margin: 0.2rem 0 0;
+}
+.metadata-option-value {
+  grid-column: 2;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.metadata-option-source {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: normal;
+}
+.metadata-option.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
 .metadata-option.selected .metadata-option-source { color: var(--accent-dark); }
 
 #book-detail {

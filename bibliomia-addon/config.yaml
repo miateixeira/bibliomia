@@ -1,6 +1,6 @@
 name: Bibliomia
 slug: bibliomia
-version: "0.1.45"
+version: "0.1.46"
 description: Self-hosted household library catalog and lending, inside Home Assistant.
 url: https://github.com/miateixeira/bibliomia
 arch:
