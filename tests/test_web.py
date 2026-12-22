@@ -126,6 +126,10 @@ def test_browse_page_served(app_client: TestClient) -> None:
     assert 'id="view-toggle"' in response.text
     assert 'id="density-select"' in response.text
     assert 'id="result-count"' in response.text
+    assert 'id="browse-toggle"' in response.text
+    assert 'data-browse="authors"' in response.text
+    assert 'data-browse="genres"' in response.text
+    assert 'library-controls' in response.text
     assert '<option value="series">Series</option>' in response.text
     assert 'id="filter-publisher"' not in response.text
     assert 'id="filter-year"' not in response.text
@@ -161,6 +165,10 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "applyViewMode" in response.text
     assert "DENSITY_STORAGE_PREFIX" in response.text
     assert "book-card-description" in response.text
+    assert "loadAuthorsBrowse" in response.text
+    assert "loadGenresBrowse" in response.text
+    assert "switchToLibrary" in response.text
+    assert "setResultCount" in response.text
     assert "Reference only" in response.text
     assert "showScanError" in response.text
     assert "statusId: \"scan-status\"" in response.text

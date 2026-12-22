@@ -95,6 +95,11 @@ class MetadataFieldOption(BaseModel):
     is_default: bool = False
 
 
+class FacetCount(BaseModel):
+    name: str
+    count: int
+
+
 class BookSearchResult(BaseModel):
     source: str
     title: str

@@ -1,7 +1,7 @@
 import re
 import unicodedata
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import String, cast, func, or_, select
@@ -26,6 +26,7 @@ from app.api.schemas import (
     CopyPatch,
     CopyRead,
     CoverOption,
+    FacetCount,
     LoanCreate,
     LoanRead,
     LoanReturn,
@@ -221,6 +222,7 @@ def list_books(
     q: str | None = Query(default=None),
     location_id: int | None = Query(default=None),
     owner: str | None = Query(default=None),
+    author: str | None = Query(default=None),
     genre: str | None = Query(default=None),
     series: str | None = Query(default=None),
     available: bool | None = Query(default=None),
@@ -252,6 +254,19 @@ def list_books(
         g = f"%{genre.strip().lower()}%"
         genres_text = func.lower(func.coalesce(cast(Book.genres_json, String), ""))
         statement = statement.where(genres_text.like(g))
+    if author:
+        target_author = _author_filter_key(author)
+        matching_ids = [
+            book_id
+            for book_id, authors in db.execute(
+                select(Book.id, Book.authors_json).where(Book.authors_json.is_not(None))
+            ).all()
+            if any(_author_filter_key(name) == target_author for name in (authors or []))
+        ]
+        if matching_ids:
+            statement = statement.where(Book.id.in_(matching_ids))
+        else:
+            statement = statement.where(Book.id == -1)
     if series:
         target_key = _series_key(series)
         matching_ids = [
@@ -426,6 +441,37 @@ def list_genres(
     return sorted(values, key=str.casefold)
 
 
+@router.get("/genres/summary", response_model=list[FacetCount], tags=["books"])
+def list_genre_counts(db: Annotated[Session, Depends(get_db)]) -> list[FacetCount]:
+    books = db.scalars(select(Book).where(Book.genres_json.is_not(None))).all()
+    counts: dict[str, dict[str, Any]] = {}
+    for book in books:
+        for genre in normalize_genres(book.genres_json or []):
+            key = genre.casefold()
+            entry = counts.setdefault(key, {"name": genre, "count": 0})
+            entry["count"] += 1
+    return [FacetCount(**entry) for entry in sorted(counts.values(), key=lambda item: item["name"].casefold())]
+
+
+@router.get("/authors", response_model=list[FacetCount], tags=["books"])
+def list_authors(db: Annotated[Session, Depends(get_db)]) -> list[FacetCount]:
+    books = db.scalars(select(Book)).all()
+    counts: dict[str, dict[str, Any]] = {}
+    for book in books:
+        seen_for_book: set[str] = set()
+        for author in book.authors_json or []:
+            if not isinstance(author, str) or not author.strip():
+                continue
+            name = " ".join(author.split()).strip()
+            key = _author_filter_key(name)
+            if not key or key in seen_for_book:
+                continue
+            seen_for_book.add(key)
+            entry = counts.setdefault(key, {"name": name, "count": 0})
+            entry["count"] += 1
+    return [FacetCount(**entry) for entry in sorted(counts.values(), key=lambda item: item["name"].casefold())]
+
+
 @router.get("/series", response_model=list[str], tags=["books"])
 def list_series(db: Annotated[Session, Depends(get_db)]) -> list[str]:
     values = db.scalars(
@@ -449,6 +495,10 @@ _SERIES_STOPWORDS = {
     "the", "a", "an", "of", "and", "or", "book", "books", "novel", "novels",
     "series", "chronicles", "saga", "trilogy", "volume", "vol",
 }
+
+
+def _author_filter_key(value: str | None) -> str:
+    return _fold_sort_text(value or "")
 
 
 def _series_key(value: str | None) -> str:

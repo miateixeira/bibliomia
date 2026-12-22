@@ -5,6 +5,9 @@ Bibliomia.initAccess().then((access) => {
 function initLibrary(access) {
   let locationsCache = [];
   let activeSeries = "";
+  let activeAuthor = "";
+  let authorsCache = [];
+  let genresBrowseCache = [];
 
   // Reset any form values restored by the browser so the Library always opens unfiltered.
   function resetFilters() {
@@ -15,9 +18,9 @@ function initLibrary(access) {
       el.value = id === "sort-by" ? "title" : "";
     }
     activeSeries = "";
+    activeAuthor = "";
     renderActiveFilters();
   }
-  resetFilters();
 
   const searchForm = document.getElementById("search-form");
   const searchInput = document.getElementById("search-input");
@@ -40,13 +43,17 @@ function initLibrary(access) {
   const viewToggle = document.getElementById("view-toggle");
   const densitySelect = document.getElementById("density-select");
   const resultCount = document.getElementById("result-count");
+  const browseToggle = document.getElementById("browse-toggle");
 
   const VIEW_STORAGE_KEY = "bibliomia.library.view";
   const DENSITY_STORAGE_PREFIX = "bibliomia.library.density.";
+  const BROWSE_STORAGE_KEY = "bibliomia.library.browse";
   const VIEWS = ["grid", "list"];
   const DENSITIES = ["compact", "comfortable", "expanded"];
+  const BROWSE_MODES = ["library", "authors", "genres"];
   const densities = { grid: "comfortable", list: "comfortable" };
   let currentView = "grid";
+  let currentBrowse = "library";
 
   function readStorage(key, fallback, allowed) {
     try {
@@ -75,11 +82,45 @@ function initLibrary(access) {
     writeStorage(DENSITY_STORAGE_PREFIX + currentView, densities[currentView]);
   }
 
+  function applyBrowseMode() {
+    browseToggle?.querySelectorAll("[data-browse]").forEach((button) => {
+      button.setAttribute("aria-pressed", button.dataset.browse === currentBrowse ? "true" : "false");
+    });
+    if (searchInput) {
+      searchInput.placeholder = currentBrowse === "authors"
+        ? "Search authors"
+        : currentBrowse === "genres"
+          ? "Search genres"
+          : "Title, author, ISBN, publisher";
+    }
+    const filters = document.getElementById("filters");
+    if (filters) filters.classList.toggle("hidden", currentBrowse !== "library");
+    if (sortBy) sortBy.disabled = currentBrowse !== "library";
+    if (currentBrowse !== "library") {
+      document.getElementById("active-filters")?.classList.add("hidden");
+    } else {
+      renderActiveFilters();
+    }
+    writeStorage(BROWSE_STORAGE_KEY, currentBrowse);
+  }
+
   currentView = readStorage(VIEW_STORAGE_KEY, "grid", VIEWS);
   for (const view of VIEWS) {
     densities[view] = readStorage(DENSITY_STORAGE_PREFIX + view, "comfortable", DENSITIES);
   }
+  currentBrowse = readStorage(BROWSE_STORAGE_KEY, "library", BROWSE_MODES);
+  resetFilters();
   applyViewMode();
+  applyBrowseMode();
+
+  browseToggle?.querySelectorAll("[data-browse]").forEach((button) => {
+    button.addEventListener("click", () => {
+      currentBrowse = button.dataset.browse;
+      if (searchInput) searchInput.value = "";
+      applyBrowseMode();
+      loadBrowse();
+    });
+  });
 
   viewToggle?.querySelectorAll("[data-view]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -290,11 +331,11 @@ function initLibrary(access) {
   searchForm?.addEventListener("submit", (e) => {
     e.preventDefault();
     clearTimeout(searchTimer);
-    loadBooks();
+    loadBrowse();
   });
   searchInput?.addEventListener("input", () => {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(loadBooks, 250);
+    searchTimer = setTimeout(loadBrowse, 250);
   });
   [locationFilter, availabilityFilter, ownerFilter, genreFilter, sortBy].filter(Boolean).forEach((el) => el.addEventListener("change", loadBooks));
   clearFilters?.addEventListener("click", () => {
@@ -350,11 +391,14 @@ function initLibrary(access) {
 
   async function loadBooks() {
     if (!booksList) return;
+    if (currentBrowse !== "library") return;
+    renderActiveFilters();
     const params = new URLSearchParams();
     const q = (searchInput?.value || "").trim();
     if (q) params.set("q", q);
     if (locationFilter?.value) params.set("location_id", locationFilter.value);
     if (ownerFilter?.value) params.set("owner", ownerFilter.value);
+    if (activeAuthor) params.set("author", activeAuthor);
     if (genreFilter?.value) params.set("genre", genreFilter.value);
     if (activeSeries) params.set("series", activeSeries);
     if (sortBy?.value) params.set("sort", sortBy.value);
@@ -455,45 +499,200 @@ function initLibrary(access) {
     return match ? match[1] : "";
   }
 
+  function loadBrowse() {
+    if (currentBrowse === "authors") return loadAuthorsBrowse();
+    if (currentBrowse === "genres") return loadGenresBrowse();
+    return loadBooks();
+  }
+
+  function setResultCount(count, noun) {
+    if (!resultCount) return;
+    resultCount.textContent = count + " " + (count === 1 ? noun : noun + "s");
+  }
+
+  function renderEmptyState(message) {
+    booksList.replaceChildren();
+    const card = document.createElement("div");
+    card.className = "card";
+    const p = document.createElement("p");
+    p.className = "meta";
+    p.textContent = message;
+    card.appendChild(p);
+    booksList.appendChild(card);
+  }
+
+  function entityCard(name, count, noun, onClick) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "book-card entity-card";
+    const body = document.createElement("div");
+    body.className = "book-card-body";
+    const title = document.createElement("p");
+    title.className = "book-card-title";
+    title.textContent = name;
+    body.appendChild(title);
+    const meta = document.createElement("p");
+    meta.className = "book-card-authors";
+    meta.textContent = count + " " + (count === 1 ? noun : noun + "s");
+    body.appendChild(meta);
+    card.appendChild(body);
+    card.addEventListener("click", onClick);
+    return card;
+  }
+
+  function matchesText(haystack, needle) {
+    const normalized = String(haystack || "")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+    const query = String(needle || "")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+    return !query || normalized.includes(query);
+  }
+
+  async function loadAuthorsBrowse() {
+    const result = await Bibliomia.api("v1/authors");
+    if (!result.ok) { Bibliomia.showError(result.error); return; }
+    authorsCache = result.data || [];
+    renderAuthorsBrowse();
+  }
+
+  function renderAuthorsBrowse() {
+    if (!booksList) return;
+    if (currentBrowse !== "authors") return;
+    const query = (searchInput?.value || "").trim();
+    const authors = authorsCache.filter((item) => matchesText(item.name, query));
+    booksList.replaceChildren();
+    setResultCount(authors.length, "author");
+    if (!authors.length) {
+      renderEmptyState(query ? "No authors match your search." : "No authors in the library yet.");
+      return;
+    }
+    for (const author of authors) {
+      booksList.appendChild(
+        entityCard(author.name, author.count, "book", () => switchToLibrary({ author: author.name }))
+      );
+    }
+  }
+
+  async function loadGenresBrowse() {
+    const result = await Bibliomia.api("v1/genres/summary");
+    if (!result.ok) { Bibliomia.showError(result.error); return; }
+    genresBrowseCache = result.data || [];
+    renderGenresBrowse();
+  }
+
+  function renderGenresBrowse() {
+    if (!booksList) return;
+    if (currentBrowse !== "genres") return;
+    const query = (searchInput?.value || "").trim();
+    const genres = genresBrowseCache.filter((item) => matchesText(item.name, query));
+    booksList.replaceChildren();
+    setResultCount(genres.length, "genre");
+    if (!genres.length) {
+      renderEmptyState(query ? "No genres match your search." : "No genres in the library yet.");
+      return;
+    }
+    for (const genre of genres) {
+      booksList.appendChild(
+        entityCard(genre.name, genre.count, "book", () => switchToLibrary({ genre: genre.name }))
+      );
+    }
+  }
+
+  function switchToLibrary(options) {
+    currentBrowse = "library";
+    if (searchInput) searchInput.value = "";
+    applyBrowseMode();
+    filterBy(options || {});
+  }
+
   function renderActiveFilters() {
     const container = document.getElementById("active-filters");
     if (!container) return;
     container.replaceChildren();
-    if (!activeSeries) {
+    if (currentBrowse !== "library") {
+      container.classList.add("hidden");
+      return;
+    }
+    const chips = [];
+    const addChip = (label, clear) => chips.push({ label: label, clear: clear });
+
+    const q = (searchInput?.value || "").trim();
+    if (q) addChip('Search: "' + q + '"', () => { if (searchInput) searchInput.value = ""; });
+
+    if (locationFilter?.value) {
+      const locationName = (locationsCache.find((loc) => String(loc.id) === locationFilter.value) || {}).name
+        || locationFilter.selectedOptions[0]?.textContent
+        || locationFilter.value;
+      addChip("Location: " + locationName, () => { locationFilter.value = ""; });
+    }
+    if (availabilityFilter?.value) {
+      addChip(
+        "Availability: " + (availabilityFilter.selectedOptions[0]?.textContent || availabilityFilter.value),
+        () => { availabilityFilter.value = ""; }
+      );
+    }
+    if (ownerFilter?.value) addChip("Owner: " + ownerFilter.value, () => { ownerFilter.value = ""; });
+    if (activeAuthor) addChip("Author: " + activeAuthor, () => { activeAuthor = ""; });
+    if (genreFilter?.value) addChip("Genre: " + genreFilter.value, () => { genreFilter.value = ""; });
+    if (activeSeries) addChip("Series: " + activeSeries, () => { activeSeries = ""; });
+
+    if (!chips.length) {
       container.classList.add("hidden");
       return;
     }
     container.classList.remove("hidden");
-    const chip = document.createElement("span");
-    chip.className = "filter-chip";
-    chip.appendChild(document.createTextNode("Series: " + activeSeries));
-    const clear = document.createElement("button");
-    clear.type = "button";
-    clear.setAttribute("aria-label", "Clear series filter");
-    clear.textContent = "✕";
-    clear.addEventListener("click", () => {
-      activeSeries = "";
-      renderActiveFilters();
-      loadBooks();
-    });
-    chip.appendChild(clear);
-    container.appendChild(chip);
+    for (const item of chips) {
+      const chip = document.createElement("span");
+      chip.className = "filter-chip";
+      chip.appendChild(document.createTextNode(item.label));
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.setAttribute("aria-label", "Clear " + item.label);
+      clear.textContent = "✕";
+      clear.addEventListener("click", () => {
+        item.clear();
+        renderActiveFilters();
+        loadBooks();
+      });
+      chip.appendChild(clear);
+      container.appendChild(chip);
+    }
+  }
+
+  function ensureSelectOption(el, value) {
+    if (!el || value == null) return;
+    const wanted = String(value);
+    if (!Array.from(el.options).some((o) => o.value.toLowerCase() === wanted.toLowerCase())) {
+      const opt = document.createElement("option");
+      opt.value = wanted;
+      opt.textContent = wanted;
+      el.appendChild(opt);
+    }
+    const match = Array.from(el.options).find((o) => o.value.toLowerCase() === wanted.toLowerCase());
+    if (match) el.value = match.value;
   }
 
   function filterBy(options) {
     options = options || {};
     // Author/series links are meant to show everything for that author/series,
     // so clear any other active filters first.
-    if (options.search != null || options.series != null) {
+    if (options.search != null || options.series != null || options.author != null) {
       if (searchInput) searchInput.value = "";
       for (const id of ["filter-location", "filter-availability", "filter-owner", "filter-genre"]) {
         const el = document.getElementById(id);
         if (el) el.value = "";
       }
       activeSeries = "";
+      activeAuthor = "";
     }
     if (searchInput && options.search != null) searchInput.value = options.search;
     if (options.series != null) activeSeries = String(options.series);
+    if (options.author != null) activeAuthor = String(options.author);
     let usedDropdownFilter = false;
     for (const [id, value] of [
       ["filter-location", options.location],
@@ -503,7 +702,8 @@ function initLibrary(access) {
     ]) {
       const el = document.getElementById(id);
       if (el && value != null) {
-        el.value = value;
+        if (id === "filter-genre") ensureSelectOption(el, value);
+        else el.value = value;
         usedDropdownFilter = true;
       }
     }
@@ -559,7 +759,7 @@ function initLibrary(access) {
         link.type = "button";
         link.className = "inline-link";
         link.textContent = author;
-        link.addEventListener("click", () => filterBy({ search: author }));
+        link.addEventListener("click", () => filterBy({ author: author }));
         p.appendChild(link);
       });
       meta.appendChild(p);
@@ -1319,7 +1519,7 @@ function initLibrary(access) {
   loadOwners();
   loadLocations();
   loadGenres();
-  loadBooks();
+  loadBrowse();
   Bibliomia.loadSummary(document.getElementById("summary"));
 
   const deepBookId = Number(new URLSearchParams(window.location.search).get("book"));

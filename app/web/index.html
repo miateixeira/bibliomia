@@ -29,7 +29,7 @@
   </header>
 
   <main>
-    <section class="panel">
+    <section class="panel library-controls">
       <form id="search-form" autocomplete="off">
         <label for="search-input">Search</label>
         <div class="row">
@@ -83,6 +83,11 @@
       </details>
       <div id="active-filters" class="active-filters hidden" aria-live="polite"></div>
       <div class="view-controls">
+        <div id="browse-toggle" class="segmented" role="group" aria-label="Browse mode">
+          <button type="button" data-browse="library" aria-pressed="true">Library</button>
+          <button type="button" data-browse="authors" aria-pressed="false">Authors</button>
+          <button type="button" data-browse="genres" aria-pressed="false">Genres</button>
+        </div>
         <div id="view-toggle" class="segmented" role="group" aria-label="Library view">
           <button type="button" data-view="grid" aria-pressed="true">Grid</button>
           <button type="button" data-view="list" aria-pressed="false">List</button>

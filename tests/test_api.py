@@ -647,6 +647,41 @@ def test_series_filter_matches_spelling_variants(client: TestClient) -> None:
     assert series == ["Legacy of Orïsha"]
 
 
+def test_author_filter_authors_list_and_genre_summary(client: TestClient) -> None:
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    for isbn, title, author, genres in [
+        ("0-441-47812-3", "Book A", "Ursula K. Le Guin", ["Science Fiction", "Fiction"]),
+        ("0-553-29335-4", "Book B", "Ursula K. Le Guin", ["Science Fiction"]),
+        ("0-394-74312-1", "Book C", "Frank Herbert", ["Science Fiction"]),
+    ]:
+        response = client.post(
+            "/v1/copies",
+            json={
+                "isbn": isbn,
+                "location_id": location["id"],
+                "owner_name": "Mia",
+                "book": {
+                    "title": title,
+                    "authors": [author],
+                    "genres": genres,
+                    "metadata_source": "manual",
+                },
+            },
+        )
+        assert response.status_code == 201, response.text
+
+    filtered = client.get("/v1/books", params={"author": "Ursula K. Le Guin"}).json()
+    assert sorted(book["title"] for book in filtered) == ["Book A", "Book B"]
+
+    authors = client.get("/v1/authors").json()
+    by_name = {item["name"]: item["count"] for item in authors}
+    assert by_name == {"Frank Herbert": 1, "Ursula K. Le Guin": 2}
+
+    genre_summary = client.get("/v1/genres/summary").json()
+    by_genre = {item["name"]: item["count"] for item in genre_summary}
+    assert by_genre == {"Fiction": 1, "Science Fiction": 3}
+
+
 def test_book_sort_by_author_uses_surname_not_first_name(client: TestClient) -> None:
     location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
     for isbn, title, author in [

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.44
+
+- Add Browse modes in the Library: Library (default), Authors, and Genres, with counts and search within each mode; selecting an author/genre returns to the Library filtered to it.
+- Make the Library search/filter/control panel sticky while scrolling.
+- Show active-filter chips for search, location, availability, owner, author, genre, and series, each individually clearable.
+- Add exact author filtering (`GET /v1/books?author=...`), `GET /v1/authors`, and `GET /v1/genres/summary`.
 ## 0.1.43
 
 - Add Grid/List view switching with Compact, Comfortable, and Expanded density levels per view, persisted in the browser.

@@ -512,6 +512,7 @@ textarea:focus {
 .book-grid.view-list.density-comfortable { --list-gap: 0.6rem; --list-cover: 44px; }
 .book-grid.view-list.density-expanded { --list-gap: 0.85rem; --list-cover: 64px; }
 
+.library-controls { position: sticky; top: 0; z-index: 40; }
 .view-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
 .segmented { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; overflow: hidden; }
 .segmented button { border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 0.3rem 0.75rem; font-size: 0.85rem; }
@@ -539,6 +540,9 @@ textarea:focus {
 .density-compact .book-card { padding: 0.5rem; }
 .density-expanded .book-card { padding: 1rem; }
 .book-card-body { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.entity-card { justify-content: center; min-height: 88px; }
+.entity-card .book-card-title { font-size: 1rem; }
+.entity-card .book-card-authors { font-size: 0.85rem; }
 .view-list .book-card-body { flex: 1; }
 .view-list.density-compact .book-card-series { display: none; }
 .book-card-description { display: none; margin: 0.25rem 0 0; color: var(--muted); font-size: 0.82rem; line-height: 1.4; }
