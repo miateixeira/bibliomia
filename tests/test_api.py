@@ -424,6 +424,46 @@ def test_search_books_returns_candidates(client: TestClient, monkeypatch) -> Non
     assert data[0]["isbn_13"] == "9780441172719"
 
 
+def test_resolve_includes_cover_candidates(client: TestClient, monkeypatch) -> None:
+    from app.api import routes as routes_module
+    from app.api.schemas import BookBase, CoverOption
+    from app.services.metadata import MetadataResult
+
+    async def fake_resolve(self, isbn_13: str):
+        return MetadataResult(
+            source="hardcover",
+            book=BookBase(
+                title="Cover Book",
+                cover_url="https://covers.example/hardcover.jpg",
+                metadata_source="hardcover",
+            ),
+            warnings=[],
+            cover_candidates=[
+                CoverOption(
+                    url="https://covers.example/hardcover.jpg",
+                    source="hardcover",
+                    label="Hardcover",
+                ),
+                CoverOption(
+                    url="https://covers.example/openlibrary.jpg",
+                    source="open_library",
+                    label="Open Library",
+                ),
+            ],
+        )
+
+    monkeypatch.setattr(routes_module.MetadataResolver, "resolve", fake_resolve)
+    response = client.post("/v1/books/resolve", json={"isbn": "9780140449136"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert [cover["url"] for cover in data["cover_candidates"]] == [
+        "https://covers.example/hardcover.jpg",
+        "https://covers.example/openlibrary.jpg",
+    ]
+    assert data["cover_candidates"][0]["source"] == "hardcover"
+
+
 def test_publication_dates_are_stored_as_year_only(client: TestClient) -> None:
     location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
     copy = client.post(
@@ -884,7 +924,7 @@ def test_refresh_book_metadata_previews_provider_result(
     client: TestClient, monkeypatch
 ) -> None:
     from app.api import routes as routes_module
-    from app.api.schemas import BookBase
+    from app.api.schemas import BookBase, CoverOption
     from app.services.metadata import MetadataResult
 
     location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
@@ -908,6 +948,10 @@ def test_refresh_book_metadata_previews_provider_result(
                 metadata_source="open_library",
             ),
             warnings=[],
+            cover_candidates=[
+                CoverOption(url="https://covers.example/a.jpg", source="open_library", label="Open Library"),
+                CoverOption(url="https://covers.example/b.jpg", source="google_books", label="Google Books"),
+            ],
         )
 
     monkeypatch.setattr(routes_module.MetadataResolver, "resolve", fake_resolve)
@@ -919,6 +963,10 @@ def test_refresh_book_metadata_previews_provider_result(
     assert data["current_book"]["title"] == "Old Title"
     assert data["proposed_book"]["title"] == "The Left Hand of Darkness"
     assert data["proposed_book"]["genres"] == ["Science fiction"]
+    assert [cover["url"] for cover in data["cover_candidates"]] == [
+        "https://covers.example/a.jpg",
+        "https://covers.example/b.jpg",
+    ]
 
 
 def test_resolve_returns_guidance_for_retail_upc(client: TestClient) -> None:

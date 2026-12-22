@@ -8,7 +8,7 @@ from urllib.parse import unquote
 
 import httpx
 
-from app.api.schemas import BookBase, BookSearchResult
+from app.api.schemas import BookBase, BookSearchResult, CoverOption
 from app.core.descriptions import DescriptionCandidate, choose_summary
 from app.core.genres import normalize_provider_genres
 from app.core.isbn import ISBNError, canonicalize_isbn
@@ -33,6 +33,7 @@ class MetadataResult:
     book: BookBase
     warnings: list[str]
     description_candidates: list[DescriptionCandidate] = field(default_factory=list)
+    cover_candidates: list[CoverOption] = field(default_factory=list)
 
 
 class MetadataResolver:
@@ -163,12 +164,17 @@ class MetadataResolver:
             summary_warnings.append(
                 "Description candidates were rejected as reviews/marketing copy; edit the description manually if needed."
             )
+        if updates.get("cover_url"):
+            updates["cover_url"] = _normalize_cover_url(updates["cover_url"])
+        elif primary.book.cover_url:
+            updates["cover_url"] = _normalize_cover_url(primary.book.cover_url)
         merged_book = primary.book.model_copy(update=updates)
         return MetadataResult(
             source=primary.source,
             book=merged_book,
             warnings=list(primary.warnings) + summary_warnings,
             description_candidates=candidates,
+            cover_candidates=_cover_candidates_for(results),
         )
 
     async def search(
@@ -1024,6 +1030,43 @@ SELECT ?item ?itemLabel ?authorLabel ?publisherLabel ?date ?genreLabel ?article 
             warnings=[],
             description_candidates=description_candidates,
         )
+
+
+_PROVIDER_LABELS = {
+    "hardcover": "Hardcover",
+    "google_books": "Google Books",
+    "open_library": "Open Library",
+    "library_of_congress": "Library of Congress",
+    "wikidata": "Wikidata",
+    "openalex": "OpenAlex",
+}
+
+
+def _normalize_cover_url(url: str | None) -> str | None:
+    if not url or not str(url).strip():
+        return None
+    value = str(url).strip()
+    if value.startswith("http://"):
+        value = "https://" + value[len("http://"):]
+    return value
+
+
+def _cover_candidates_for(results: list[MetadataResult]) -> list[CoverOption]:
+    out: list[CoverOption] = []
+    seen: set[str] = set()
+    for result in results:
+        url = _normalize_cover_url(result.book.cover_url)
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        out.append(
+            CoverOption(
+                url=url,
+                source=result.source,
+                label=_PROVIDER_LABELS.get(result.source, result.source),
+            )
+        )
+    return out
 
 
 def _first(values: list[str] | None) -> str | None:

@@ -1066,3 +1066,46 @@ def test_open_library_imprint_series_is_not_treated_as_series() -> None:
     assert result.source == "open_library"
     assert result.book.series_name is None
     assert result.book.publisher == "Dover Publications"
+
+
+def test_multiple_provider_covers_become_ordered_candidates() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/graphql":
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "editions": [
+                            {
+                                "title": "Covered Book",
+                                "release_year": 2020,
+                                "image": {"url": "http://covers.example/hardcover.jpg"},
+                                "book": {
+                                    "title": "Covered Book",
+                                    "description": (
+                                        "A hero travels across a strange land. "
+                                        "The journey changes everything."
+                                    ),
+                                },
+                            }
+                        ]
+                    }
+                },
+            )
+        if request.url.path == OL_ISBN_PATH:
+            return httpx.Response(200, json=OL_JSON)
+        if request.url.path == "/authors/OL123A.json":
+            return httpx.Response(200, json=OL_AUTHOR_JSON)
+        if request.url.path == "/api/books":
+            return httpx.Response(200, json={})
+        return httpx.Response(404)
+
+    result = _resolve(httpx.MockTransport(handler), hardcover_token="secret-token")
+
+    assert result is not None
+    assert result.source == "hardcover"
+    assert result.book.cover_url == "https://covers.example/hardcover.jpg"
+    assert [(cover.source, cover.url) for cover in result.cover_candidates] == [
+        ("hardcover", "https://covers.example/hardcover.jpg"),
+        ("open_library", "https://covers.openlibrary.org/b/id/8239012-L.jpg"),
+    ]

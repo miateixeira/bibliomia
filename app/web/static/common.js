@@ -1,4 +1,5 @@
 (function (global) {
+  let coverChoiceGroup = 0;
   const FORMATS = typeof Html5QrcodeSupportedFormats !== "undefined"
     ? [
         Html5QrcodeSupportedFormats.EAN_13,
@@ -793,6 +794,68 @@
     };
   }
 
+  function renderCoverChoices(container, candidates, selectedUrl, onChange) {
+    if (!container) return;
+    const unique = [];
+    const seen = new Set();
+    for (const candidate of candidates || []) {
+      const url = candidate && candidate.url ? String(candidate.url) : "";
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      unique.push({
+        url,
+        label: candidate.label || candidate.source || "Provider",
+      });
+    }
+    container.replaceChildren();
+    if (unique.length < 2) {
+      container.classList.add("hidden");
+      if (unique.length === 1 && typeof onChange === "function") onChange(unique[0].url);
+      return;
+    }
+    container.classList.remove("hidden");
+
+    const heading = document.createElement("p");
+    heading.className = "form-label";
+    heading.textContent = "Choose cover (" + unique.length + " available)";
+    container.appendChild(heading);
+
+    const grid = document.createElement("div");
+    grid.className = "cover-choices-grid";
+    const groupName = "cover-choice-" + (++coverChoiceGroup);
+    const currentUrl = selectedUrl && unique.some((item) => item.url === selectedUrl)
+      ? selectedUrl
+      : unique[0].url;
+
+    for (const candidate of unique) {
+      const option = document.createElement("label");
+      option.className = "cover-option" + (candidate.url === currentUrl ? " selected" : "");
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = groupName;
+      radio.value = candidate.url;
+      radio.checked = candidate.url === currentUrl;
+      option.appendChild(radio);
+      const img = document.createElement("img");
+      img.src = candidate.url;
+      img.alt = "Cover from " + candidate.label;
+      img.loading = "lazy";
+      img.addEventListener("error", () => img.classList.add("cover-missing"));
+      option.appendChild(img);
+      const label = document.createElement("span");
+      label.textContent = candidate.label;
+      option.appendChild(label);
+      radio.addEventListener("change", () => {
+        grid.querySelectorAll(".cover-option").forEach((el) => el.classList.remove("selected"));
+        option.classList.add("selected");
+        if (typeof onChange === "function") onChange(candidate.url);
+      });
+      grid.appendChild(option);
+    }
+    container.appendChild(grid);
+    if (typeof onChange === "function") onChange(currentUrl);
+  }
+
   async function loadSummary(element) {
     if (!element) return;
     const result = await api("v1/summary");
@@ -884,6 +947,7 @@
     api: api,
     setupScanner: setupScanner,
     isPlausibleIsbnBarcode: isPlausibleIsbnBarcode,
+    renderCoverChoices: renderCoverChoices,
     loadSummary: loadSummary,
     loadAccess: loadAccess,
     applyAccess: applyAccess,

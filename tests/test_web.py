@@ -59,6 +59,7 @@ def test_add_copy_form_present(app_client: TestClient) -> None:
     assert 'id="title-search-title"' in response.text
     assert 'id="title-search-results"' in response.text
     assert 'id="manual-add-button"' in response.text
+    assert 'id="cover-choices"' in response.text
     assert 'id="book-reference-only"' in response.text
     assert '<select id="save-owner" required></select>' in response.text
     assert 'id="book-title"' in response.text
@@ -136,6 +137,7 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "genreFilter" in response.text
     assert "activeSeries" in response.text
     assert "renderActiveFilters" in response.text
+    assert "cover_candidates" in response.text
     assert "book-card-series" in response.text
     assert "filterBy" in response.text
     assert "publisherFilter" not in response.text
@@ -183,6 +185,7 @@ def test_common_js_served(app_client: TestClient) -> None:
     assert "decodeWithZXingWasm" in response.text
     assert "decodeWithNativeDetector" in response.text
     assert "getDiagnostics" in response.text
+    assert "renderCoverChoices" in response.text
     assert "isPlausibleIsbnBarcode" in response.text
     assert "FORMATS_EAN13" in response.text
     assert "non-ISBN barcode" in response.text
@@ -200,6 +203,7 @@ def test_add_js_served(app_client: TestClient) -> None:
     assert response.status_code == 200
     assert "resolveBarcode" in response.text
     assert "populateOwners" in response.text
+    assert "renderCoverChoices" in response.text
     assert "createLocation" in response.text
     assert "NEW_LOCATION_VALUE" in response.text
     assert "v1/locations" in response.text

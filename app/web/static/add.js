@@ -27,6 +27,7 @@ const bookSeries = document.getElementById("book-series");
 const bookSeriesPosition = document.getElementById("book-series-position");
 const bookCover = document.getElementById("book-cover");
 const bookDescription = document.getElementById("book-description");
+const coverChoicesEl = document.getElementById("cover-choices");
 const bookReferenceOnly = document.getElementById("book-reference-only");
 const existingCopiesEl = document.getElementById("existing-copies");
 const manualAddButton = document.getElementById("manual-add-button");
@@ -244,6 +245,12 @@ function showSaveSection(data) {
   const bookGenres = document.getElementById("book-genres");
   if (bookGenres) bookGenres.value = (book.genres || []).join(", ");
   bookCover.value = book.cover_url || "";
+  Bibliomia.renderCoverChoices(
+    coverChoicesEl,
+    data.cover_candidates || [],
+    book.cover_url,
+    (url) => { bookCover.value = url; }
+  );
   bookDescription.value = book.description || "";
   if (bookReferenceOnly) bookReferenceOnly.checked = !!book.reference_only;
   setOwnerDefault();
@@ -392,6 +399,9 @@ function renderTitleSearchResults(candidates) {
         found_existing: false,
         source: candidate.source,
         warnings: [],
+        cover_candidates: candidate.cover_url
+          ? [{ url: candidate.cover_url, source: candidate.source, label: candidate.source }]
+          : [],
       };
       resultEl.replaceChildren();
       resultEl.classList.remove("hidden");

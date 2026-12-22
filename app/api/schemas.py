@@ -79,6 +79,12 @@ class BookRead(BookBase):
         )
 
 
+class CoverOption(BaseModel):
+    url: str
+    source: str
+    label: str | None = None
+
+
 class BookSearchResult(BaseModel):
     source: str
     title: str
@@ -211,6 +217,7 @@ class MetadataRefreshResponse(BaseModel):
     proposed_book: BookBase | None
     warnings: list[str] = Field(default_factory=list)
     current_book: BookRead
+    cover_candidates: list[CoverOption] = Field(default_factory=list)
 
 
 class NormalizeGenresResponse(BaseModel):
@@ -232,6 +239,7 @@ class ResolveResponse(BaseModel):
     candidates: list[str] = Field(default_factory=list)
     existing_copies: list[CopyRead] = Field(default_factory=list)
     possible_duplicates: list[BookRead] = Field(default_factory=list)
+    cover_candidates: list[CoverOption] = Field(default_factory=list)
 
 
 class BorrowerIdentity(BaseModel):

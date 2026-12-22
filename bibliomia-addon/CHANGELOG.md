@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.41
+
+- Collect cover images from all metadata providers and return them as ordered cover candidates.
+- Add a cover picker to Add Book and the Refresh metadata preview so the cover matching the physical copy can be selected before saving.
 ## 0.1.40
 
 - Split duplicated subtitles out of titles (e.g. “Flatland: A Romance of Many Dimensions” → title “Flatland”, subtitle “A Romance of Many Dimensions”) instead of dropping the subtitle.

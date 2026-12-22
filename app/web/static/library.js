@@ -713,6 +713,18 @@ function initLibrary(access) {
       list.appendChild(dd);
     }
     box.appendChild(list);
+
+    let selectedCover = proposed.cover_url || "";
+    const coverChoices = document.createElement("div");
+    coverChoices.className = "cover-choices";
+    box.appendChild(coverChoices);
+    Bibliomia.renderCoverChoices(
+      coverChoices,
+      data.cover_candidates || [],
+      selectedCover,
+      (url) => { selectedCover = url; }
+    );
+
     if (data.warnings && data.warnings.length) {
       const warn = document.createElement("p");
       warn.className = "meta";
@@ -746,7 +758,7 @@ function initLibrary(access) {
         published_date: proposed.published_date || null,
         series_name: proposed.series_name || null,
         series_position: proposed.series_position || null,
-        cover_url: proposed.cover_url || null,
+        cover_url: selectedCover || null,
         description: proposed.description || null,
         metadata_source: data.source || proposed.metadata_source || null,
       };

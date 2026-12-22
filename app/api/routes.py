@@ -25,6 +25,7 @@ from app.api.schemas import (
     CopyDeleteResponse,
     CopyPatch,
     CopyRead,
+    CoverOption,
     LoanCreate,
     LoanRead,
     LoanReturn,
@@ -115,6 +116,11 @@ async def resolve_book(
             book=BookRead.from_model(identifier.book),
             candidates=[isbn_13],
             existing_copies=[CopyRead.from_model(copy) for copy in existing_copies],
+            cover_candidates=(
+                [CoverOption(url=identifier.book.cover_url, source="library", label="Saved cover")]
+                if identifier.book.cover_url
+                else []
+            ),
         )
 
     result = await MetadataResolver(settings).resolve(isbn_13)
@@ -146,6 +152,7 @@ async def resolve_book(
         warnings=warnings,
         candidates=[isbn_13],
         possible_duplicates=possible_duplicates,
+        cover_candidates=result.cover_candidates,
     )
 
 
@@ -401,6 +408,7 @@ async def refresh_book_metadata(
         proposed_book=result.book,
         warnings=result.warnings,
         current_book=current,
+        cover_candidates=result.cover_candidates,
     )
 
 
