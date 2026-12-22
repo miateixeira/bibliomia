@@ -292,7 +292,7 @@ def test_google_marketing_copy_rejected_in_favor_of_open_library_summary() -> No
     assert result.book.description == "A science fiction novel."
 
 
-def test_google_description_is_shortened_and_cleaned() -> None:
+def test_google_description_is_cleaned() -> None:
     google_json = {
         "items": [
             {

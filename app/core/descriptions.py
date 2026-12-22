@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import re
+import unicodedata
 from dataclasses import dataclass
 
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -113,6 +114,24 @@ class DescriptionScore:
     reasons: tuple[str, ...] = ()
 
 
+_MOJIBAKE_MARKERS = ("Ã", "Â", "â€", "â€™", "â€œ", "â€\u009d", "Ð", "Ñ")
+
+
+def normalize_text(value: str) -> str:
+    """Normalize Unicode without dropping diacritics, repairing common mojibake."""
+    text = value
+    if any(marker in text for marker in _MOJIBAKE_MARKERS):
+        for encoding in ("latin-1", "cp1252"):
+            try:
+                repaired = text.encode(encoding).decode("utf-8")
+            except (UnicodeEncodeError, UnicodeDecodeError):
+                continue
+            if repaired and repaired.count("\ufffd") <= text.count("\ufffd"):
+                text = repaired
+                break
+    return unicodedata.normalize("NFC", text)
+
+
 def _description_text(value: object) -> str | None:
     if isinstance(value, str):
         return value
@@ -123,7 +142,7 @@ def _description_text(value: object) -> str | None:
 
 
 def _strip_boilerplate(raw: str) -> str:
-    text = raw.replace("\r\n", "\n").replace("\r", "\n")
+    text = normalize_text(raw).replace("\r\n", "\n").replace("\r", "\n")
     lines = text.split("\n")
     cut = len(lines)
     for index, line in enumerate(lines):
@@ -216,8 +235,12 @@ def _truncate_at_word(text: str, max_chars: int) -> str:
     return (cut or text[:max_chars]) + "..."
 
 
-def shorten_description(value: object, max_sentences: int = 5, max_chars: int = 1000) -> str | None:
-    """Clean provider descriptions and keep a compact but descriptive summary."""
+def shorten_description(
+    value: object,
+    max_sentences: int | None = None,
+    max_chars: int | None = None,
+) -> str | None:
+    """Clean provider descriptions; truncate only when explicit limits are given."""
     raw = _description_text(value)
     if not raw:
         return None
@@ -248,21 +271,21 @@ def shorten_description(value: object, max_sentences: int = 5, max_chars: int = 
     if not text:
         return None
 
-    sentences = [s.strip() for s in _SENTENCE_BOUNDARY_RE.split(text) if s.strip()]
-    if not sentences:
-        sentences = [text]
-    picked = sentences[:max_sentences]
-    result = " ".join(picked).strip()
-    result = _truncate_at_word(result, max_chars)
-    if result and result[-1] not in ".!?\"'”’":
-        result = result.rstrip(" ,;:-") + "..."
+    result = text.strip()
+    if max_sentences:
+        sentences = [s.strip() for s in _SENTENCE_BOUNDARY_RE.split(result) if s.strip()]
+        result = " ".join(sentences[:max_sentences]).strip()
+    if max_chars:
+        result = _truncate_at_word(result, max_chars)
+        if result and result[-1] not in ".!?\"'”’":
+            result = result.rstrip(" ,;:-") + "..."
     return result or None
 
 
 def choose_summary(
     candidates: list[DescriptionCandidate] | None,
-    max_sentences: int = 5,
-    max_chars: int = 1000,
+    max_sentences: int | None = None,
+    max_chars: int | None = None,
 ) -> tuple[str | None, DescriptionCandidate | None]:
     """Pick the best accepted summary-like candidate; stable tie-break preserves input order."""
     scored: list[tuple[float, int, DescriptionCandidate]] = []

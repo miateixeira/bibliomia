@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.35
+
+- Keep the full provider description instead of truncating it to a fixed sentence/character limit (explicit limits remain available for callers that want them).
+- Normalize description text to NFC and repair common UTF-8 mojibake so diacritics like “Zélie” are preserved correctly.
 ## 0.1.34
 
 - Change global metadata priority so Hardcover (when configured) is primary, ahead of Google Books, with the remaining providers unchanged.

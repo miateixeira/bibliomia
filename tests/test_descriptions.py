@@ -128,8 +128,35 @@ def test_critically_acclaimed_and_copies_sold_do_not_cause_rejection() -> None:
     assert result.accepted is True
 
 
-def test_summary_caps_at_five_sentences() -> None:
+def test_summary_keeps_full_length_by_default() -> None:
     text = "First sentence. Second sentence. Third sentence. Fourth sentence. Fifth sentence. Sixth sentence."
     summary, _ = choose_summary([DescriptionCandidate(text=text, source="manual")])
 
+    assert summary == text
+
+
+def test_summary_truncates_only_with_explicit_limit() -> None:
+    text = "First sentence. Second sentence. Third sentence. Fourth sentence. Fifth sentence. Sixth sentence."
+    summary, _ = choose_summary([DescriptionCandidate(text=text, source="manual")], max_sentences=5)
+
     assert summary == "First sentence. Second sentence. Third sentence. Fourth sentence. Fifth sentence."
+
+
+def test_diacritics_are_preserved_and_normalized() -> None:
+    import unicodedata
+
+    decomposed = unicodedata.normalize("NFD", "Zélie Adebola remembers the night the magic disappeared. She must fight to restore it.")
+    summary, _ = choose_summary([DescriptionCandidate(text=decomposed, source="google_books")])
+
+    assert summary is not None
+    assert "Zélie" in summary
+    assert summary == unicodedata.normalize("NFC", summary)
+    assert "Zl'ie" not in summary
+
+
+def test_mojibake_diacritics_are_repaired() -> None:
+    mojibake = "ZÃ©lie Adebola remembers the night the magic disappeared. She must fight to restore it."
+    summary, _ = choose_summary([DescriptionCandidate(text=mojibake, source="open_library")])
+
+    assert summary is not None
+    assert summary.startswith("Zélie Adebola")
