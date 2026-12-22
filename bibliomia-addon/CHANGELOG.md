@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.37
+
+- Style author and series links in the book detail sheet as plain inline text (accent color, underline on hover) instead of button-looking controls.
 ## 0.1.36
 
 - Prefer an accepted description from the primary provider instead of a higher-scoring shorter description from a lower-priority provider.

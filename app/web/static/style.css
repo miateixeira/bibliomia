@@ -625,6 +625,21 @@ textarea:focus {
 
 .book-card { text-align: left; color: var(--ink); }
 .button-link, .inline-link { color: var(--accent-dark); font-weight: 500; }
+button.inline-link {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.inline-link:hover,
+button.inline-link:focus-visible {
+  text-decoration: underline;
+}
 
 /* Sheet / modal */
 .sheet { position: fixed; inset: 0; z-index: 1000; }
