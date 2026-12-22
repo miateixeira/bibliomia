@@ -67,12 +67,6 @@
             </select>
           </div>
           <div>
-            <label for="filter-series">Series</label>
-            <select id="filter-series">
-              <option value="">Any series</option>
-            </select>
-          </div>
-          <div>
             <label for="sort-by">Sort by</label>
             <select id="sort-by">
               <option value="title">Title</option>
@@ -87,6 +81,7 @@
           <button id="clear-filters" type="button" class="secondary">Clear filters</button>
         </div>
       </details>
+      <div id="active-filters" class="active-filters hidden" aria-live="polite"></div>
     </section>
 
     <div id="status" class="banner hidden" role="status" aria-live="polite"></div>

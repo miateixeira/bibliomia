@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.39
+
+- Remove Series from the Library filter dropdown; series filtering now applies only when clicking a series in a book’s detail sheet.
+- Show the active series as a clearable chip, and clear other filters when following an author or series link.
 ## 0.1.38
 
 - Fix the series link in book details: ensure the series option exists in the filter dropdown, apply the filter, and open the filters panel so the active series filter is visible.

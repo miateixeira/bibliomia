@@ -4,15 +4,18 @@ Bibliomia.initAccess().then((access) => {
 
 function initLibrary(access) {
   let locationsCache = [];
+  let activeSeries = "";
 
   // Reset any form values restored by the browser so the Library always opens unfiltered.
   function resetFilters() {
-    const ids = ["search-input", "filter-location", "filter-availability", "filter-owner", "filter-genre", "filter-series", "sort-by"];
+    const ids = ["search-input", "filter-location", "filter-availability", "filter-owner", "filter-genre", "sort-by"];
     for (const id of ids) {
       const el = document.getElementById(id);
       if (!el) continue;
       el.value = id === "sort-by" ? "title" : "";
     }
+    activeSeries = "";
+    renderActiveFilters();
   }
   resetFilters();
 
@@ -23,7 +26,6 @@ function initLibrary(access) {
   const availabilityFilter = document.getElementById("filter-availability");
   const ownerFilter = document.getElementById("filter-owner");
   const genreFilter = document.getElementById("filter-genre");
-  const seriesFilter = document.getElementById("filter-series");
   const sortBy = document.getElementById("sort-by");
   const clearFilters = document.getElementById("clear-filters");
   const menuButton = document.getElementById("menu-button");
@@ -107,7 +109,6 @@ function initLibrary(access) {
     showBulkResult(result.data, "Removed");
     if (result.data && result.data.deleted_book_ids && result.data.deleted_book_ids.length) {
       await loadGenres();
-      await loadSeries();
     }
     await loadManageCopies();
     await loadBooks();
@@ -241,7 +242,7 @@ function initLibrary(access) {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(loadBooks, 250);
   });
-  [locationFilter, availabilityFilter, ownerFilter, genreFilter, seriesFilter, sortBy].filter(Boolean).forEach((el) => el.addEventListener("change", loadBooks));
+  [locationFilter, availabilityFilter, ownerFilter, genreFilter, sortBy].filter(Boolean).forEach((el) => el.addEventListener("change", loadBooks));
   clearFilters?.addEventListener("click", () => {
     resetFilters();
     loadBooks();
@@ -257,42 +258,6 @@ function initLibrary(access) {
       opt.value = String(loc.id);
       opt.textContent = loc.name;
       locationFilter.appendChild(opt);
-    }
-  }
-
-  async function ensureSeriesOption(name) {
-    if (!seriesFilter || !name) return;
-    const wanted = String(name).trim();
-    if (!wanted) return;
-    let match = Array.from(seriesFilter.options).find(
-      (o) => o.value.toLowerCase() === wanted.toLowerCase()
-    );
-    if (!match) {
-      const opt = document.createElement("option");
-      opt.value = wanted;
-      opt.textContent = wanted;
-      seriesFilter.appendChild(opt);
-      match = opt;
-    }
-    seriesFilter.value = match.value;
-  }
-
-  async function loadSeries() {
-    if (!seriesFilter) return;
-    const previous = seriesFilter.value;
-    const result = await Bibliomia.api("v1/series");
-    if (!result.ok) return;
-    [...seriesFilter.querySelectorAll("option")].slice(1).forEach((o) => o.remove());
-    for (const series of (result.data || [])) {
-      const opt = document.createElement("option");
-      opt.value = series;
-      opt.textContent = series;
-      seriesFilter.appendChild(opt);
-    }
-    if (previous && Array.from(seriesFilter.options).some((o) => o.value === previous)) {
-      seriesFilter.value = previous;
-    } else if (previous) {
-      seriesFilter.value = "";
     }
   }
 
@@ -337,7 +302,7 @@ function initLibrary(access) {
     if (locationFilter?.value) params.set("location_id", locationFilter.value);
     if (ownerFilter?.value) params.set("owner", ownerFilter.value);
     if (genreFilter?.value) params.set("genre", genreFilter.value);
-    if (seriesFilter?.value) params.set("series", seriesFilter.value);
+    if (activeSeries) params.set("series", activeSeries);
     if (sortBy?.value) params.set("sort", sortBy.value);
     if (availabilityFilter?.value === "available") params.set("available", "true");
     if (availabilityFilter?.value === "checked_out") params.set("available", "false");
@@ -413,17 +378,51 @@ function initLibrary(access) {
     return match ? match[1] : "";
   }
 
-  async function filterBy(options) {
+  function renderActiveFilters() {
+    const container = document.getElementById("active-filters");
+    if (!container) return;
+    container.replaceChildren();
+    if (!activeSeries) {
+      container.classList.add("hidden");
+      return;
+    }
+    container.classList.remove("hidden");
+    const chip = document.createElement("span");
+    chip.className = "filter-chip";
+    chip.appendChild(document.createTextNode("Series: " + activeSeries));
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.setAttribute("aria-label", "Clear series filter");
+    clear.textContent = "✕";
+    clear.addEventListener("click", () => {
+      activeSeries = "";
+      renderActiveFilters();
+      loadBooks();
+    });
+    chip.appendChild(clear);
+    container.appendChild(chip);
+  }
+
+  function filterBy(options) {
     options = options || {};
+    // Author/series links are meant to show everything for that author/series,
+    // so clear any other active filters first.
+    if (options.search != null || options.series != null) {
+      if (searchInput) searchInput.value = "";
+      for (const id of ["filter-location", "filter-availability", "filter-owner", "filter-genre"]) {
+        const el = document.getElementById(id);
+        if (el) el.value = "";
+      }
+      activeSeries = "";
+    }
     if (searchInput && options.search != null) searchInput.value = options.search;
-    if (options.series != null) await ensureSeriesOption(options.series);
+    if (options.series != null) activeSeries = String(options.series);
     let usedDropdownFilter = false;
     for (const [id, value] of [
       ["filter-location", options.location],
       ["filter-availability", options.availability],
       ["filter-owner", options.owner],
       ["filter-genre", options.genre],
-      ["filter-series", options.series],
     ]) {
       const el = document.getElementById(id);
       if (el && value != null) {
@@ -436,6 +435,7 @@ function initLibrary(access) {
       const filters = document.getElementById("filters");
       if (filters) filters.open = true;
     }
+    renderActiveFilters();
     loadBooks();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -482,7 +482,7 @@ function initLibrary(access) {
         link.type = "button";
         link.className = "inline-link";
         link.textContent = author;
-        link.addEventListener("click", () => filterBy({ owner: "", search: author }));
+        link.addEventListener("click", () => filterBy({ search: author }));
         p.appendChild(link);
       });
       meta.appendChild(p);
@@ -655,7 +655,6 @@ function initLibrary(access) {
       await openBookDetail(bookId);
       await loadBooks();
       await loadGenres();
-      await loadSeries();
     });
   }
 
@@ -761,7 +760,6 @@ function initLibrary(access) {
       await openBookDetail(bookId);
       await loadBooks();
       await loadGenres();
-      await loadSeries();
     });
   }
 
@@ -1036,7 +1034,6 @@ function initLibrary(access) {
         Bibliomia.closeSheet("book-sheet");
         Bibliomia.showStatus("Copy removed. The book record was also removed because no copies remain.");
         await loadGenres();
-        await loadSeries();
       } else {
         Bibliomia.showStatus("Copy removed.");
         await openBookDetail(book.id);
@@ -1219,7 +1216,6 @@ function initLibrary(access) {
   loadOwners();
   loadLocations();
   loadGenres();
-  loadSeries();
   loadBooks();
   Bibliomia.loadSummary(document.getElementById("summary"));
 

@@ -618,6 +618,9 @@ textarea:focus {
 .filters-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; margin-top: 0.75rem; }
 .filters-grid label, .form-label { display: block; margin-bottom: 0.35rem; color: var(--muted); font-size: 0.875rem; font-weight: 500; }
 .filter-actions { margin-top: 0.75rem; }
+.active-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.filter-chip { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.65rem; border-radius: 999px; background: var(--banner-bg); border: 1px solid var(--banner-border); color: var(--banner-ink); font-size: 0.85rem; }
+.filter-chip button { padding: 0; min-width: 0; border: 0; background: transparent; color: inherit; font-size: 0.9rem; line-height: 1; cursor: pointer; }
 .secondary { background: transparent; color: var(--ink); border: 1px solid var(--border-strong); }
 .secondary:hover { background: var(--hover-bg); }
 .danger { background: #a93a2b; }
