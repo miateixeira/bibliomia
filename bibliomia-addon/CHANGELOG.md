@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.38
+
+- Fix the series link in book details: ensure the series option exists in the filter dropdown, apply the filter, and open the filters panel so the active series filter is visible.
+- Reload series options after metadata edits, refreshes, and copy removals.
+- Match series filter values by normalized name so spelling variants (e.g. “Legacy of Orïsha” vs “The Orisha Legacy”) return all books in the series.
 ## 0.1.37
 
 - Style author and series links in the book detail sheet as plain inline text (accent color, underline on hover) instead of button-looking controls.

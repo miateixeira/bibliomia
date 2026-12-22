@@ -245,7 +245,18 @@ def list_books(
         genres_text = func.lower(func.coalesce(cast(Book.genres_json, String), ""))
         statement = statement.where(genres_text.like(g))
     if series:
-        statement = statement.where(func.lower(Book.series_name) == series.strip().lower())
+        target_key = _series_key(series)
+        matching_ids = [
+            book_id
+            for book_id, series_name in db.execute(
+                select(Book.id, Book.series_name).where(Book.series_name.is_not(None))
+            ).all()
+            if _series_key(series_name) == target_key
+        ]
+        if matching_ids:
+            statement = statement.where(Book.id.in_(matching_ids))
+        else:
+            statement = statement.where(Book.id == -1)
 
     if location_id is not None or available is not None or owner:
         statement = statement.join(Copy, Copy.book_id == Book.id)
@@ -410,7 +421,35 @@ def list_series(db: Annotated[Session, Depends(get_db)]) -> list[str]:
     values = db.scalars(
         select(Book.series_name).where(Book.series_name.is_not(None)).distinct()
     ).all()
-    return sorted({value.strip() for value in values if value and value.strip()}, key=str.casefold)
+    # Group spelling variants of the same series and show the shortest label.
+    by_key: dict[str, str] = {}
+    for value in values:
+        if not value or not value.strip():
+            continue
+        cleaned = value.strip()
+        key = _series_key(cleaned)
+        if not key:
+            continue
+        if key not in by_key or len(cleaned) < len(by_key[key]):
+            by_key[key] = cleaned
+    return sorted(by_key.values(), key=str.casefold)
+
+
+_SERIES_STOPWORDS = {
+    "the", "a", "an", "of", "and", "or", "book", "books", "novel", "novels",
+    "series", "chronicles", "saga", "trilogy", "volume", "vol",
+}
+
+
+def _series_key(value: str | None) -> str:
+    normalized = unicodedata.normalize("NFKD", value or "")
+    ascii_text = normalized.encode("ascii", "ignore").decode("ascii").casefold()
+    tokens = [
+        token
+        for token in re.split(r"[^a-z0-9]+", ascii_text)
+        if token and token not in _SERIES_STOPWORDS
+    ]
+    return " ".join(sorted(tokens))
 
 
 @router.post("/books/normalize-genres", response_model=NormalizeGenresResponse, tags=["books"])

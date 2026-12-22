@@ -561,6 +561,30 @@ def test_book_series_saved_filtered_sorted_and_listed(client: TestClient) -> Non
     assert series == ["Test Series"]
 
 
+def test_series_filter_matches_spelling_variants(client: TestClient) -> None:
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    for isbn, title, series in [
+        ("0-441-47812-3", "Variant One", "Legacy of Orïsha"),
+        ("0-553-29335-4", "Variant Two", "The Orisha Legacy"),
+    ]:
+        response = client.post(
+            "/v1/copies",
+            json={
+                "isbn": isbn,
+                "location_id": location["id"],
+                "owner_name": "Mia",
+                "book": {"title": title, "series_name": series, "metadata_source": "manual"},
+            },
+        )
+        assert response.status_code == 201, response.text
+
+    books = client.get("/v1/books", params={"series": "Legacy of Orïsha"}).json()
+    assert sorted(book["title"] for book in books) == ["Variant One", "Variant Two"]
+
+    series = client.get("/v1/series").json()
+    assert series == ["Legacy of Orïsha"]
+
+
 def test_book_sort_by_author_uses_surname_not_first_name(client: TestClient) -> None:
     location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
     for isbn, title, author in [

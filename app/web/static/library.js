@@ -107,6 +107,7 @@ function initLibrary(access) {
     showBulkResult(result.data, "Removed");
     if (result.data && result.data.deleted_book_ids && result.data.deleted_book_ids.length) {
       await loadGenres();
+      await loadSeries();
     }
     await loadManageCopies();
     await loadBooks();
@@ -259,6 +260,23 @@ function initLibrary(access) {
     }
   }
 
+  async function ensureSeriesOption(name) {
+    if (!seriesFilter || !name) return;
+    const wanted = String(name).trim();
+    if (!wanted) return;
+    let match = Array.from(seriesFilter.options).find(
+      (o) => o.value.toLowerCase() === wanted.toLowerCase()
+    );
+    if (!match) {
+      const opt = document.createElement("option");
+      opt.value = wanted;
+      opt.textContent = wanted;
+      seriesFilter.appendChild(opt);
+      match = opt;
+    }
+    seriesFilter.value = match.value;
+  }
+
   async function loadSeries() {
     if (!seriesFilter) return;
     const previous = seriesFilter.value;
@@ -395,9 +413,11 @@ function initLibrary(access) {
     return match ? match[1] : "";
   }
 
-  function filterBy(options) {
+  async function filterBy(options) {
     options = options || {};
     if (searchInput && options.search != null) searchInput.value = options.search;
+    if (options.series != null) await ensureSeriesOption(options.series);
+    let usedDropdownFilter = false;
     for (const [id, value] of [
       ["filter-location", options.location],
       ["filter-availability", options.availability],
@@ -406,7 +426,15 @@ function initLibrary(access) {
       ["filter-series", options.series],
     ]) {
       const el = document.getElementById(id);
-      if (el && value != null) el.value = value;
+      if (el && value != null) {
+        el.value = value;
+        usedDropdownFilter = true;
+      }
+    }
+    // The filters live in a collapsed <details>; open it so the active filter is visible.
+    if (usedDropdownFilter) {
+      const filters = document.getElementById("filters");
+      if (filters) filters.open = true;
     }
     loadBooks();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -627,6 +655,7 @@ function initLibrary(access) {
       await openBookDetail(bookId);
       await loadBooks();
       await loadGenres();
+      await loadSeries();
     });
   }
 
@@ -732,6 +761,7 @@ function initLibrary(access) {
       await openBookDetail(bookId);
       await loadBooks();
       await loadGenres();
+      await loadSeries();
     });
   }
 
@@ -1006,6 +1036,7 @@ function initLibrary(access) {
         Bibliomia.closeSheet("book-sheet");
         Bibliomia.showStatus("Copy removed. The book record was also removed because no copies remain.");
         await loadGenres();
+        await loadSeries();
       } else {
         Bibliomia.showStatus("Copy removed.");
         await openBookDetail(book.id);
