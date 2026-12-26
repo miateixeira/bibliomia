@@ -167,6 +167,15 @@ header menu:
 
 ## Development and contributing
 
+The contributor workflow (one issue → one branch → atomic commits → one pull
+request) is described in [`CONTRIBUTING.md`](CONTRIBUTING.md); AI agents must
+also follow [`AGENTS.md`](AGENTS.md). After cloning, enable the repository hooks
+with:
+
+```sh
+./scripts/setup-dev.sh
+```
+
 Developer setup, architecture, API, migration, and testing instructions are in
 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). The product spec and roadmap are
 in [`docs/SPEC.md`](docs/SPEC.md).
