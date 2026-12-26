@@ -39,11 +39,22 @@ def test_access_reports_running_version(app_client: TestClient) -> None:
     assert response.json()["version"] == APP_VERSION
 
 
-def test_app_js_served(app_client: TestClient) -> None:
-    response = app_client.get("/static/app.js")
+def test_legacy_frontend_assets_removed(app_client: TestClient) -> None:
+    for path in (
+        "/static/app.js",
+        "/static/browse.js",
+        "/static/checkout.js",
+        "/static/return.js",
+    ):
+        assert app_client.get(path).status_code == 404, path
 
-    assert response.status_code == 200
-    assert "resolveBarcode" in response.text
+
+def test_legacy_library_routes_serve_unified_library(app_client: TestClient) -> None:
+    for path in ("/browse", "/checkout", "/return"):
+        response = app_client.get(path)
+        assert response.status_code == 200, path
+        assert 'id="browse-toggle"' in response.text, path
+        assert "static/library.js" in response.text, path
 
 
 def test_style_css_metadata_options_use_scoped_controls_and_grid(app_client: TestClient) -> None:
