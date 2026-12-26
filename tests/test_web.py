@@ -308,6 +308,119 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         assert access["can_manage_copies"] is True
 
 
+def test_guest_can_browse_and_circulate_without_admin_access(tmp_path) -> None:
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from app.core.settings import Settings
+    from app.db.base import Base
+    from app.db.session import get_db
+    from app.main import create_app
+
+    db_path = tmp_path / "test.db"
+    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=engine)
+    factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    app = create_app(
+        Settings(
+            database_url=f"sqlite:///{db_path}",
+            guest_access="checkout_only",
+            household_members=["Mia"],
+        )
+    )
+
+    def override_db():
+        with factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_db
+    admin_headers = {"X-Ingress-Path": "/api/hassio_ingress/abc"}
+
+    with TestClient(app) as client:
+        location = client.post(
+            "/v1/locations",
+            headers=admin_headers,
+            json={"name": "Shelf A", "code": "shelf-a"},
+        ).json()
+        copy = client.post(
+            "/v1/copies",
+            headers=admin_headers,
+            json={
+                "isbn": "0-441-47812-3",
+                "location_id": location["id"],
+                "owner_name": "Mia",
+                "book": {
+                    "title": "The Left Hand of Darkness",
+                    "authors": ["Ursula K. Le Guin"],
+                    "genres": ["Science Fiction"],
+                    "metadata_source": "manual",
+                },
+            },
+        ).json()
+        assert copy["status"] == "available"
+
+        for path in (
+            "/",
+            "/browse",
+            "/checkout",
+            "/return",
+            "/health",
+            "/static/library.js",
+            "/v1/access",
+            "/v1/books",
+            f"/v1/books/{copy['book_id']}",
+            f"/v1/copies/{copy['id']}",
+            "/v1/genres",
+            "/v1/genres/summary",
+            "/v1/authors",
+            "/v1/series",
+            "/v1/locations",
+            "/v1/copies",
+            "/v1/borrowers",
+            "/v1/loans",
+            "/v1/loans/active",
+            "/v1/summary",
+        ):
+            assert client.get(path).status_code == 200, path
+
+        assert client.get("/v1/books/search").status_code == 400
+        assert client.get("/v1/authors").json() == [
+            {"name": "Ursula K. Le Guin", "count": 1}
+        ]
+        assert client.get("/v1/genres/summary").json() == [
+            {"name": "Science Fiction", "count": 1}
+        ]
+
+        resolved = client.post("/v1/books/resolve", json={"isbn": "9780441478125"})
+        assert resolved.status_code == 200
+        assert resolved.json()["found_existing"] is True
+        assert len(resolved.json()["existing_copies"]) == 1
+        assert client.post("/v1/books/resolve", json={"isbn": "bad"}).status_code == 400
+
+        loan_response = client.post(
+            "/v1/loans",
+            json={
+                "copy_id": copy["id"],
+                "borrower": {"display_name": "Guest Reader", "email": "guest@example.com"},
+            },
+        )
+        assert loan_response.status_code == 201, loan_response.text
+        loan = loan_response.json()
+
+        active = client.get("/v1/loans/active")
+        assert active.status_code == 200
+        assert [item["id"] for item in active.json()] == [loan["id"]]
+
+        returned = client.post(f"/v1/loans/{loan['id']}/return", json={})
+        assert returned.status_code == 200, returned.text
+        assert returned.json()["returned_at"] is not None
+
+        copy_after = client.get(f"/v1/copies/{copy['id']}")
+        assert copy_after.status_code == 200
+        assert copy_after.json()["status"] == "available"
+
+
 def test_access_includes_ha_household_members(monkeypatch) -> None:
     from app import main as main_module
     from app.core.settings import Settings

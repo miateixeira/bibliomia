@@ -5,52 +5,13 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router as api_router
+from app.core.access import GUEST_REDIRECT_PAGES, is_guest_allowed
 from app.core.settings import get_settings
 from app.services.ha_members import household_member_names
 from app.version import APP_VERSION
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 STATIC_DIR = WEB_DIR / "static"
-
-# Guest (non-ingress, direct LAN) access: browse + checkout/return only.
-# Admin-only actions (add copies, manage locations) are blocked.
-GUEST_ALLOWED_EXACT = {
-    "/health",
-    "/",
-    "/checkout",
-    "/return",
-    "/browse",
-    "/favicon.ico",
-    "/v1/access",
-    "/v1/books/resolve",
-    "/v1/books",
-    "/v1/loans",
-    "/v1/loans/active",
-    "/v1/summary",
-    "/v1/borrowers",
-    "/v1/locations",  # read-only for browse filters
-}
-GUEST_ALLOWED_PREFIXES = (
-    "/static/",
-    "/v1/copies",
-    "/v1/books/",  # GET book detail
-)
-GUEST_ALLOWED_LOAN_RETURN_RE = r"^/v1/loans/\d+/return$"
-
-# Pages that guests should be redirected away from (admin-only).
-GUEST_REDIRECT_PAGES = {"/add", "/locations"}
-
-
-def _is_guest_allowed(path: str) -> bool:
-    import re
-
-    if path in GUEST_ALLOWED_EXACT:
-        return True
-    if any(path == p or path.startswith(p) for p in GUEST_ALLOWED_PREFIXES):
-        return True
-    if re.match(GUEST_ALLOWED_LOAN_RETURN_RE, path):
-        return True
-    return False
 
 
 def _is_guest_request(request: Request) -> bool:
@@ -98,19 +59,10 @@ def create_app(settings=None) -> FastAPI:
                 return _no_store(
                     RedirectResponse(url=(root + "/browse") if root else "browse", status_code=302)
                 )
-            if not _is_guest_allowed(path):
-                return _no_store(JSONResponse({"detail": "Not available on guest access."}, status_code=403))
-            # Extra method restriction for guest: read/circulation only.
-            if path.startswith("/v1/borrowers") and request.method not in {"GET"}:
-                return _no_store(JSONResponse({"detail": "Not available on guest access."}, status_code=403))
-            if path.startswith("/v1/copies") and request.method not in {"GET"}:
-                return _no_store(JSONResponse({"detail": "Not available on guest access."}, status_code=403))
-            if path.startswith("/v1/books") and request.method not in {"GET"}:
-                return _no_store(JSONResponse({"detail": "Not available on guest access."}, status_code=403))
-            if path.startswith("/v1/locations") and request.method not in {"GET"}:
-                return _no_store(JSONResponse({"detail": "Not available on guest access."}, status_code=403))
-            if path == "/v1/loans" and request.method not in {"GET", "POST"}:
-                return _no_store(JSONResponse({"detail": "Not available on guest access."}, status_code=403))
+            if not is_guest_allowed(request.method, path):
+                return _no_store(
+                    JSONResponse({"detail": "Not available on guest access."}, status_code=403)
+                )
         return _no_store(await call_next(request))
 
     @app.get("/health", tags=["health"])
