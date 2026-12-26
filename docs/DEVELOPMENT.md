@@ -119,8 +119,10 @@ UV_CACHE_DIR=.uv-cache uv run alembic revision -m "describe change"
 ```
 
 Add a migration for every schema change. Do not edit the model without a
-migration. The test suite uses temporary SQLite databases and must not modify a
-developer's local `bibliomia.db`.
+migration. `tests/test_migrations.py` verifies both a fresh database reaching
+`head` and an upgrade from an earlier schema revision with seeded data. The
+test suite uses temporary SQLite databases and must not modify a developer's
+local `bibliomia.db`.
 
 ## Validation
 
