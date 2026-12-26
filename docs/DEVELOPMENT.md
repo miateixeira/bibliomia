@@ -160,10 +160,23 @@ releasing:
 - `app/version.py`
 - `bibliomia-addon/config.yaml`
 - `pyproject.toml`
+- `uv.lock` (refresh with `uv lock` after updating `pyproject.toml`)
+
+`tests/test_version.py` fails if any of these versions drift apart, and the
+frozen dependency install in CI also requires `uv.lock` to match
+`pyproject.toml`.
+
+Release checklist:
+
+1. Bump the version in all files above (`uv lock` after `pyproject.toml`).
+2. Add an entry to `bibliomia-addon/CHANGELOG.md`.
+3. Run `ruff check .`, `pytest -q`, and the `node --check` frontend checks.
+4. Commit and push to `main`, then tag `vX.Y.Z` and push the tag.
+5. Verify the GHCR image workflow succeeds for the tag.
 
 Releases are committed to `main`, tagged `vX.Y.Z`, and published as multi-arch
-GHCR images by `.github/workflows/publish-image.yml`. Add a changelog entry in
-`bibliomia-addon/CHANGELOG.md`. See `docs/SPEC.md` for the 1.0 roadmap.
+GHCR images by `.github/workflows/publish-image.yml`. See `docs/SPEC.md` for the
+1.0 roadmap.
 
 ## Contributing
 
