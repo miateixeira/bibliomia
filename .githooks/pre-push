@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+
+remote_name="${1:-origin}"
+
+while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main)
+      echo "error: direct pushes to '$remote_name/main' are not allowed." >&2
+      echo "Push your issue branch and open a pull request; the maintainer merges via Rebase and merge." >&2
+      exit 1
+      ;;
+  esac
+done
+
+exit 0

@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+
+msg_file="$1"
+header="$(sed -n '1p' "$msg_file")"
+
+case "$header" in
+  "Merge "*|"Revert "*|"fixup! "*|"squash! "*)
+    exit 0
+    ;;
+esac
+
+pattern='^(feat|fix|docs|test|refactor|chore|ci|build|release|perf)(\([a-z0-9._/-]+\))?!?: .+$'
+
+if ! printf '%s\n' "$header" | grep -Eq "$pattern"; then
+  echo "error: commit subject must follow Conventional Commits." >&2
+  echo "Example: feat(api): add author filter" >&2
+  echo "         docs(workflow): add contribution guide" >&2
+  echo "Got: $header" >&2
+  exit 1
+fi
+
+if [ "${#header}" -gt 100 ]; then
+  echo "error: commit subject is longer than 100 characters." >&2
+  exit 1
+fi
+
+exit 0
