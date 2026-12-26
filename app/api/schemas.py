@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -299,6 +299,12 @@ class LoanCreate(BaseModel):
     checkout_note: str | None = None
 
 
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
 class LoanRead(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
@@ -308,6 +314,7 @@ class LoanRead(BaseModel):
     checked_out_at: datetime
     due_at: datetime | None
     returned_at: datetime | None
+    is_overdue: bool
     checkout_note: str | None
     return_note: str | None
     copy_record: CopyRead = Field(alias="copy")
@@ -315,6 +322,11 @@ class LoanRead(BaseModel):
 
     @classmethod
     def from_model(cls, loan) -> "LoanRead":
+        is_overdue = (
+            loan.returned_at is None
+            and loan.due_at is not None
+            and _as_utc(loan.due_at) < datetime.now(UTC)
+        )
         return cls(
             id=loan.id,
             copy_id=loan.copy_id,
@@ -322,6 +334,7 @@ class LoanRead(BaseModel):
             checked_out_at=loan.checked_out_at,
             due_at=loan.due_at,
             returned_at=loan.returned_at,
+            is_overdue=is_overdue,
             checkout_note=loan.checkout_note,
             return_note=loan.return_note,
             copy_record=CopyRead.from_model(loan.copy),

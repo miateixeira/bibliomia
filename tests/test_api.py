@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -1363,6 +1364,85 @@ def test_loan_history_and_filters(client: TestClient) -> None:
     returned = client.get("/v1/loans", params={"active": "false"})
     assert [item["id"] for item in returned.json()] == [loan["id"]]
     assert client.get("/v1/loans/active").json() == []
+
+
+def test_active_loan_without_due_date_is_not_overdue(client: TestClient) -> None:
+    copy = _create_copy(client)
+    loan = client.post(
+        "/v1/loans",
+        json={"copy_id": copy["id"], "borrower": {"display_name": "Sam", "email": "s@h.i"}},
+    ).json()
+
+    assert loan["due_at"] is None
+    assert loan["is_overdue"] is False
+    assert client.get("/v1/loans/active").json()[0]["is_overdue"] is False
+    assert client.get("/v1/summary").json()["overdue_loans"] == 0
+
+
+def test_active_loan_with_future_due_date_is_not_overdue(client: TestClient) -> None:
+    copy = _create_copy(client)
+    due_at = (datetime.now(UTC) + timedelta(days=2)).isoformat()
+    loan = client.post(
+        "/v1/loans",
+        json={
+            "copy_id": copy["id"],
+            "borrower": {"display_name": "Sam", "email": "s@h.i"},
+            "due_at": due_at,
+        },
+    ).json()
+
+    assert loan["due_at"] is not None
+    assert loan["is_overdue"] is False
+    assert client.get("/v1/loans/active").json()[0]["is_overdue"] is False
+    assert client.get("/v1/summary").json()["overdue_loans"] == 0
+
+
+def test_active_loan_with_past_due_date_is_overdue_and_matches_summary(
+    client: TestClient,
+) -> None:
+    copy = _create_copy(client)
+    due_at = (datetime.now(UTC) - timedelta(days=2)).isoformat()
+    loan = client.post(
+        "/v1/loans",
+        json={
+            "copy_id": copy["id"],
+            "borrower": {"display_name": "Sam", "email": "s@h.i"},
+            "due_at": due_at,
+        },
+    ).json()
+
+    assert loan["is_overdue"] is True
+    active = client.get("/v1/loans/active").json()
+    assert [item["id"] for item in active] == [loan["id"]]
+    assert active[0]["is_overdue"] is True
+
+    summary = client.get("/v1/summary").json()
+    assert summary["active_loans"] == 1
+    assert summary["overdue_loans"] == 1
+
+
+def test_returned_loan_is_never_overdue(client: TestClient) -> None:
+    copy = _create_copy(client)
+    due_at = (datetime.now(UTC) - timedelta(days=2)).isoformat()
+    loan = client.post(
+        "/v1/loans",
+        json={
+            "copy_id": copy["id"],
+            "borrower": {"display_name": "Sam", "email": "s@h.i"},
+            "due_at": due_at,
+        },
+    ).json()
+    assert loan["is_overdue"] is True
+
+    returned = client.post(f"/v1/loans/{loan['id']}/return", json={}).json()
+    assert returned["returned_at"] is not None
+    assert returned["due_at"] is not None
+    assert returned["is_overdue"] is False
+
+    history = client.get("/v1/loans", params={"copy_id": copy["id"]}).json()
+    assert history[0]["is_overdue"] is False
+    assert client.get("/v1/loans/active").json() == []
+    assert client.get("/v1/summary").json()["overdue_loans"] == 0
 
 
 def test_summary_counts(client: TestClient) -> None:
