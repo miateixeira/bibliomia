@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- Fix guest access policy so `checkout_only` guests can load browse/filter data, resolve ISBNs, and complete checkout/return flows while admin mutations remain blocked.
+- Add CI workflows for lint, tests, and JavaScript syntax checks, and gate image publishing on passing checks.
+- Enforce version consistency across `app/version.py`, the add-on config, `pyproject.toml`, and `uv.lock`.
+- Add migration tests for fresh databases and upgrades from earlier schema revisions with seeded data.
+- Remove unused legacy frontend pages and scripts while keeping `/browse`, `/checkout`, and `/return` as Library URL aliases.
+
 ## 0.1.46
 
 - Fix the metadata conflict review UI: radio buttons no longer inherit full-width form input styles, and each provider option is now a readable card with the value in a full-width text column and the source label stacked below.
