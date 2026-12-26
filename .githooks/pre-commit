@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+
+if [ "$branch" = "main" ]; then
+  echo "error: direct commits on 'main' are not allowed." >&2
+  echo "Create an issue branch instead: ./scripts/start-issue.sh <issue-number> <slug>" >&2
+  exit 1
+fi
+
+exit 0
