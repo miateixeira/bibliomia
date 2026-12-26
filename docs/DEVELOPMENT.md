@@ -147,6 +147,11 @@ Ruff uses a 100-character line length and targets Python 3.12. The frontend has
 no bundler; keep JavaScript compatible with current mobile Safari/Chrome and
 run `node --check` after edits.
 
+CI runs the same checks on pull requests and pushes to `main`
+(`.github/workflows/ci.yml`). Image publishing calls that workflow as a
+required check, so images are only built after lint, tests, and JS syntax
+checks pass.
+
 ## Versioning and releases
 
 The running version is stored in `app/version.py`. Keep these in sync when
