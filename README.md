@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/branding/logo-master.png" alt="Bibliomia" width="360">
+</p>
+
 # Bibliomia
 
 Bibliomia is a self-hosted household library catalog and lending app that runs
