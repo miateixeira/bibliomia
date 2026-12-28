@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="logo.png" alt="Bibliomia" width="250">
+</p>
+
 # Bibliomia add-on
 
 Home Assistant add-on for Bibliomia — a household physical-library catalog and
