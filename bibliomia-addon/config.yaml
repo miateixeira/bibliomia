@@ -21,9 +21,8 @@ map:
   - type: data
     read_only: false
 options:
-  default_owner_name: "Mia"
-  household_members:
-    - "Mia"
+  default_owner_name: ""
+  household_members: []
   google_books_api_key: ""
   hardcover_api_token: ""
   metadata_timeout_seconds: 5

@@ -8,8 +8,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="BIBLIOMIA_", env_file=".env", extra="ignore")
 
     database_url: str = "sqlite:///./bibliomia.db"
-    default_owner_name: str = "Mia"
-    household_members: list[str] = Field(default_factory=lambda: ["Mia"])
+    default_owner_name: str = ""
+    household_members: list[str] = Field(default_factory=list)
     google_books_api_key: str | None = None
     hardcover_api_token: str | None = None
     metadata_timeout_seconds: float = 5.0

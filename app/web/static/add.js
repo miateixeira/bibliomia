@@ -443,9 +443,7 @@ function renderMetadataReview(options) {
 
 function populateOwners() {
   if (!saveOwner) return;
-  const members = (ACCESS.household_members && ACCESS.household_members.length)
-    ? ACCESS.household_members
-    : (ACCESS.default_owner_name ? [ACCESS.default_owner_name] : []);
+  const members = Bibliomia.ownerOptions(ACCESS);
   saveOwner.replaceChildren();
   const placeholder = document.createElement("option");
   placeholder.value = "";
@@ -465,11 +463,13 @@ function populateOwners() {
 
 function setOwnerDefault() {
   if (!saveOwner) return;
-  const def = ACCESS.default_owner_name || "";
-  if (def && Array.from(saveOwner.options).some((o) => o.value === def)) {
-    saveOwner.value = def;
-  } else if (saveOwner.options.length > 1) {
-    // keep placeholder selected
+  const def = (ACCESS.default_owner_name || "").trim();
+  const match = def
+    ? Array.from(saveOwner.options).find((o) => o.value.toLowerCase() === def.toLowerCase())
+    : null;
+  if (match) {
+    saveOwner.value = match.value;
+  } else {
     saveOwner.selectedIndex = 0;
   }
 }

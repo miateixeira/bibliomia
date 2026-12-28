@@ -204,6 +204,7 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "setResultCount" in response.text
     assert "Reference only" in response.text
     assert "showScanError" in response.text
+    assert "ownerOptions" in response.text
     assert "loadActiveLoans" in response.text
     assert "renderActiveLoans" in response.text
     assert "active-loans-sheet" in response.text
@@ -243,6 +244,7 @@ def test_common_js_served(app_client: TestClient) -> None:
     assert "decodeWithZXingWasm" in response.text
     assert "decodeWithNativeDetector" in response.text
     assert "can_view_active_loans" in response.text
+    assert "ownerOptions" in response.text
     assert "sheetReturnFocus" in response.text
     assert "focusFirstInSheet" in response.text
     assert "focusableElements" in response.text
@@ -268,6 +270,8 @@ def test_add_js_served(app_client: TestClient) -> None:
     assert response.status_code == 200
     assert "resolveBarcode" in response.text
     assert "populateOwners" in response.text
+    assert "ownerOptions" in response.text
+    assert "setOwnerDefault" in response.text
     assert "renderCoverChoices" in response.text
     assert "renderMetadataReview" in response.text
     assert "createLocation" in response.text
@@ -318,8 +322,8 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         assert access["role"] == "guest"
         assert access["can_manage_locations"] is False
         assert access["can_view_active_loans"] is False
-        assert "Mia" in access["household_members"]
-        assert client.get("/v1/books", params={"owner": "Mia"}).status_code == 200
+        assert access["household_members"] == []
+        assert access["default_owner_name"] == ""
 
         # Guest: admin pages redirect / locations mgmt hidden
         loc = client.get("/locations", follow_redirects=False)
@@ -463,19 +467,61 @@ def test_guest_can_browse_and_circulate_without_admin_access(tmp_path) -> None:
         assert copy_after.json()["status"] == "available"
 
 
-def test_access_includes_ha_household_members(monkeypatch) -> None:
+def test_access_resolves_ha_person_names_then_configured_fallbacks(monkeypatch) -> None:
     from app import main as main_module
     from app.core.settings import Settings
+    from app.services import ha_members
 
-    monkeypatch.setattr(
-        main_module,
-        "household_member_names",
-        lambda configured: ["Mia", "Alex"],
-    )
+    monkeypatch.setattr(ha_members, "_ha_person_names", lambda: ["Alex", "Mia"])
     app = main_module.create_app(
-        Settings(database_url="sqlite://", household_members=["Mia"])
+        Settings(
+            database_url="sqlite://",
+            household_members=["Sam", "Mia"],
+            default_owner_name="mia",
+        )
     )
     with TestClient(app) as client:
         access = client.get("/v1/access", headers={"X-Ingress-Path": "/"}).json()
 
-    assert access["household_members"] == ["Mia", "Alex"]
+    assert access["household_members"] == ["Alex", "Mia", "Sam"]
+    assert access["default_owner_name"] == "Mia"
+
+
+def test_access_default_owner_is_blank_when_not_available(monkeypatch) -> None:
+    from app import main as main_module
+    from app.core.settings import Settings
+    from app.services import ha_members
+
+    monkeypatch.setattr(ha_members, "_ha_person_names", lambda: ["Alex"])
+    app = main_module.create_app(
+        Settings(
+            database_url="sqlite://",
+            household_members=["Sam"],
+            default_owner_name="Unknown Person",
+        )
+    )
+    with TestClient(app) as client:
+        access = client.get("/v1/access", headers={"X-Ingress-Path": "/"}).json()
+
+    assert access["household_members"] == ["Alex", "Sam"]
+    assert access["default_owner_name"] == ""
+
+
+def test_configured_owners_work_when_ha_discovery_is_unavailable(monkeypatch) -> None:
+    from app import main as main_module
+    from app.core.settings import Settings
+    from app.services import ha_members
+
+    monkeypatch.setattr(ha_members, "_ha_person_names", lambda: [])
+    app = main_module.create_app(
+        Settings(
+            database_url="sqlite://",
+            household_members=["Alex", "Sam"],
+            default_owner_name="Sam",
+        )
+    )
+    with TestClient(app) as client:
+        access = client.get("/v1/access", headers={"X-Ingress-Path": "/"}).json()
+
+    assert access["household_members"] == ["Alex", "Sam"]
+    assert access["default_owner_name"] == "Sam"

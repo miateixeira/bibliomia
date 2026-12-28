@@ -43,6 +43,7 @@ from app.core.isbn import BarcodeType, ISBNError, canonicalize_isbn, classify_ba
 from app.core.settings import Settings, get_settings
 from app.db.models import Book, BookIdentifier, Borrower, Copy, Loan, Location
 from app.db.session import get_db
+from app.services.ha_members import household_member_names
 from app.services.metadata import MetadataResolver
 
 router = APIRouter()
@@ -799,12 +800,16 @@ def create_copy(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Owner is required.",
         )
-    allowed = [m.strip() for m in settings.household_members if m and m.strip()]
-    if allowed and owner_name not in allowed:
+    allowed = household_member_names(settings.household_members)
+    matched_owner = next(
+        (name for name in allowed if name.casefold() == owner_name.casefold()), None
+    )
+    if matched_owner is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Owner must be one of the configured household members.",
         )
+    owner_name = matched_owner
     copy = Copy(
         book=book,
         location=location,
