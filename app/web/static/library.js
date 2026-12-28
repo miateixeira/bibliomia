@@ -150,6 +150,11 @@ function initLibrary(access) {
   const manageClear = document.getElementById("manage-clear-selected");
   const manageMove = document.getElementById("manage-move-selected");
   const manageRemove = document.getElementById("manage-remove-selected");
+  const manageRemoveConfirmation = document.getElementById("manage-remove-confirmation");
+  const manageRemoveConfirmText = document.getElementById("manage-remove-confirm-text");
+  const manageRemoveConfirm = document.getElementById("manage-remove-confirm");
+  const manageRemoveCancel = document.getElementById("manage-remove-cancel");
+  let pendingManageRemoveIds = [];
   const normalizeGenresButton = document.getElementById("normalize-genres");
 
   normalizeGenresButton?.addEventListener("click", async () => {
@@ -165,19 +170,42 @@ function initLibrary(access) {
     await loadBooks();
   });
 
+  function hideManageRemoveConfirmation() {
+    pendingManageRemoveIds = [];
+    manageRemoveConfirmation?.classList.add("hidden");
+    if (manageRemoveConfirmText) manageRemoveConfirmText.textContent = "";
+  }
+
+  function showManageRemoveConfirmation(ids) {
+    if (!manageRemoveConfirmation) return;
+    pendingManageRemoveIds = ids.slice();
+    if (manageRemoveConfirmText) {
+      manageRemoveConfirmText.textContent =
+        "Remove " + ids.length + " selected " + (ids.length === 1 ? "copy" : "copies")
+        + " from the library? Checked-out copies will be skipped. Removing a book's last copy also deletes the book record, and removed copies lose their loan history. This cannot be undone.";
+    }
+    manageRemoveConfirmation.classList.remove("hidden");
+    manageRemoveCancel?.focus({ preventScroll: true });
+  }
+
   manageCopiesOpen?.addEventListener("click", async () => {
     headerMenu?.classList.add("hidden");
     manageCopiesOpen.setAttribute("aria-expanded", "false");
-    Bibliomia.openSheet("manage-copies-sheet");
+    hideManageRemoveConfirmation();
+    Bibliomia.openSheet("manage-copies-sheet", menuButton);
     await loadManageCopies();
   });
   manageSelectAll?.addEventListener("click", () => {
+    hideManageRemoveConfirmation();
     manageList?.querySelectorAll("input[type=checkbox]").forEach((cb) => { cb.checked = true; });
   });
   manageClear?.addEventListener("click", () => {
+    hideManageRemoveConfirmation();
     manageList?.querySelectorAll("input[type=checkbox]").forEach((cb) => { cb.checked = false; });
   });
+  manageList?.addEventListener("change", () => hideManageRemoveConfirmation());
   manageMove?.addEventListener("click", async () => {
+    hideManageRemoveConfirmation();
     const ids = selectedManageIds();
     if (!ids.length) { showManageMessage("Select at least one copy.", true); return; }
     const locationId = Number(manageLocation?.value);
@@ -193,19 +221,27 @@ function initLibrary(access) {
     await loadBooks();
     Bibliomia.loadSummary(document.getElementById("summary"));
   });
-  manageRemove?.addEventListener("click", async () => {
+  manageRemove?.addEventListener("click", () => {
     const ids = selectedManageIds();
     if (!ids.length) { showManageMessage("Select at least one copy.", true); return; }
-    const ok = window.confirm(
-      "Remove " + ids.length + " selected copy(ies) from the library? Checked-out copies will be skipped. Removing a book's last copy also deletes the book record, and removed copies lose their loan history. This cannot be undone."
-    );
-    if (!ok) return;
+    showManageRemoveConfirmation(ids);
+  });
+  manageRemoveCancel?.addEventListener("click", () => {
+    hideManageRemoveConfirmation();
+    manageRemove?.focus({ preventScroll: true });
+  });
+  manageRemoveConfirm?.addEventListener("click", async () => {
+    const ids = pendingManageRemoveIds.slice();
+    if (!ids.length) { hideManageRemoveConfirmation(); return; }
+    if (manageRemoveConfirm) manageRemoveConfirm.disabled = true;
     const result = await Bibliomia.api("v1/copies/bulk-delete", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ copy_ids: ids }),
     });
-    if (!result.ok) { showManageMessage(result.error, true); return; }
+    if (manageRemoveConfirm) manageRemoveConfirm.disabled = false;
+    hideManageRemoveConfirmation();
+    if (!result.ok) { showManageMessage(result.error, true); manageRemove?.focus(); return; }
     showBulkResult(result.data, "Removed");
     if (result.data && result.data.deleted_book_ids && result.data.deleted_book_ids.length) {
       await loadGenres();
@@ -482,7 +518,7 @@ function initLibrary(access) {
   activeLoansOpen?.addEventListener("click", async () => {
     headerMenu?.classList.add("hidden");
     menuButton?.setAttribute("aria-expanded", "false");
-    Bibliomia.openSheet("active-loans-sheet");
+    Bibliomia.openSheet("active-loans-sheet", menuButton);
     await loadActiveLoans();
   });
 
@@ -514,7 +550,7 @@ function initLibrary(access) {
     scanResult.classList.add("hidden");
     scanResult.replaceChildren();
     manualInput.value = "";
-    Bibliomia.openSheet("scan-sheet");
+    Bibliomia.openSheet("scan-sheet", scanOpenButton);
   });
 
   const { stop: stopScan } = Bibliomia.setupScanner((text) => {
@@ -691,7 +727,7 @@ function initLibrary(access) {
       body.appendChild(description);
     }
     card.appendChild(body);
-    card.addEventListener("click", () => openBookDetail(book.id));
+    card.addEventListener("click", (event) => openBookDetail(book.id, { trigger: event.currentTarget }));
     return card;
   }
 
@@ -922,7 +958,7 @@ function initLibrary(access) {
     options = options || {};
     bookDetail.replaceChildren();
     bookSheetTitle.textContent = "Book";
-    Bibliomia.openSheet("book-sheet");
+    Bibliomia.openSheet("book-sheet", options.trigger);
 
     const [bookRes, copiesRes] = await Promise.all([
       Bibliomia.api("v1/books/" + bookId),
@@ -1664,8 +1700,8 @@ function initLibrary(access) {
     if (copies.length === 0) {
       if (data.found_existing && data.book && data.book.id) {
         clearScanStatus();
-        openBookDetail(data.book.id);
         Bibliomia.closeSheet("scan-sheet");
+        openBookDetail(data.book.id);
         return;
       }
       showNotFound(data);

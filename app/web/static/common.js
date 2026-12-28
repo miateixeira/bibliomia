@@ -1,5 +1,6 @@
 (function (global) {
   let coverChoiceGroup = 0;
+  const sheetReturnFocus = new Map();
   const FORMATS = typeof Html5QrcodeSupportedFormats !== "undefined"
     ? [
         Html5QrcodeSupportedFormats.EAN_13,
@@ -950,8 +951,21 @@
     const result = await api("v1/summary");
     if (!result.ok || !result.data) return;
     const summary = result.data;
-    const total = summary.copies || 0;
-    element.textContent = total + (total === 1 ? " book" : " books") + " in the library";
+    const books = summary.books || 0;
+    const copies = summary.copies || 0;
+    const activeLoans = summary.active_loans || 0;
+    const overdueLoans = summary.overdue_loans || 0;
+    const parts = [
+      books + " " + (books === 1 ? "book" : "books"),
+      copies + " " + (copies === 1 ? "copy" : "copies") + " in the library",
+    ];
+    if (activeLoans > 0) {
+      parts.push(activeLoans + " " + (activeLoans === 1 ? "active loan" : "active loans"));
+    }
+    if (overdueLoans > 0) {
+      parts.push(overdueLoans + " overdue");
+    }
+    element.textContent = parts.join(" · ");
   }
 
   async function loadAccess() {
@@ -997,21 +1011,73 @@
     return access;
   }
 
-  function openSheet(id) {
+  function isFocusableElement(element) {
+    if (!element || !element.isConnected) return false;
+    if (element.classList.contains("hidden")) return false;
+    return Boolean(element.offsetWidth || element.offsetHeight || element.getClientRects().length);
+  }
+
+  function focusableElements(root) {
+    const selector = [
+      "a[href]",
+      "button:not([disabled])",
+      "input:not([disabled]):not([type='hidden'])",
+      "select:not([disabled])",
+      "textarea:not([disabled])",
+      "[tabindex]:not([tabindex='-1'])",
+    ].join(",");
+    return Array.from(root.querySelectorAll(selector)).filter(isFocusableElement);
+  }
+
+  function focusFirstInSheet(sheet) {
+    const preferred = sheet.querySelector("[data-close-sheet]");
+    const target = isFocusableElement(preferred) ? preferred : focusableElements(sheet)[0];
+    if (target) {
+      target.focus({ preventScroll: true });
+      return;
+    }
+    const panel = sheet.querySelector(".sheet-panel");
+    if (panel) {
+      panel.setAttribute("tabindex", "-1");
+      panel.focus({ preventScroll: true });
+    }
+  }
+
+  function openSheet(id, trigger) {
     const sheet = document.getElementById(id);
-    if (!sheet) return;
+    if (!sheet || !sheet.classList.contains("hidden")) return;
+    const candidate = trigger || document.activeElement;
+    if (candidate && candidate instanceof HTMLElement && !sheet.contains(candidate) && isFocusableElement(candidate)) {
+      sheetReturnFocus.set(id, candidate);
+    } else {
+      sheetReturnFocus.delete(id);
+    }
     sheet.classList.remove("hidden");
     sheet.setAttribute("aria-hidden", "false");
     document.body.classList.add("sheet-open");
+    focusFirstInSheet(sheet);
   }
 
   function closeSheet(id) {
     const sheet = document.getElementById(id);
-    if (!sheet) return;
+    if (!sheet || sheet.classList.contains("hidden")) return;
     sheet.classList.add("hidden");
     sheet.setAttribute("aria-hidden", "true");
-    if (!document.querySelector(".sheet:not(.hidden)")) {
+    const otherSheetOpen = Boolean(document.querySelector(".sheet:not(.hidden)"));
+    if (!otherSheetOpen) {
       document.body.classList.remove("sheet-open");
+    }
+    const trigger = sheetReturnFocus.get(id);
+    sheetReturnFocus.delete(id);
+    if (otherSheetOpen) return;
+    if (trigger && isFocusableElement(trigger)) {
+      trigger.focus({ preventScroll: true });
+      return;
+    }
+    const fallback = document.getElementById("menu-button")
+      || document.querySelector("header button, main button, main a[href], button, a[href]");
+    if (fallback && isFocusableElement(fallback)) {
+      fallback.focus({ preventScroll: true });
     }
   }
 
@@ -1024,7 +1090,30 @@
     const backdrop = sheet.querySelector(".sheet-backdrop");
     if (backdrop) backdrop.addEventListener("click", () => closeSheet(id));
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !sheet.classList.contains("hidden")) closeSheet(id);
+      if (sheet.classList.contains("hidden")) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeSheet(id);
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const focusables = focusableElements(sheet);
+      if (!focusables.length) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey) {
+        if (active === first || !sheet.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !sheet.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
     });
   }
 

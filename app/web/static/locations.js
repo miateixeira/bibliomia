@@ -57,8 +57,24 @@ form.addEventListener("submit", async (event) => {
 });
 
 async function loadLocations() {
+  if (listEl) {
+    listEl.replaceChildren();
+    const loading = document.createElement("p");
+    loading.className = "meta";
+    loading.textContent = "Loading locations...";
+    listEl.appendChild(loading);
+  }
   const result = await Bibliomia.api("v1/locations?include_inactive=true");
   if (!result.ok) {
+    if (listEl) {
+      listEl.replaceChildren();
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "secondary";
+      retry.textContent = "Try again";
+      retry.addEventListener("click", loadLocations);
+      listEl.appendChild(retry);
+    }
     showError(result.error);
     return;
   }

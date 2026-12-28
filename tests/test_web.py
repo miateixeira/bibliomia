@@ -147,6 +147,14 @@ def test_browse_page_served(app_client: TestClient) -> None:
     assert 'id="active-loans-sheet"' in response.text
     assert 'id="active-loans-list"' in response.text
     assert 'id="active-loans-status"' in response.text
+    assert 'id="manage-remove-confirmation"' in response.text
+    assert 'id="manage-remove-confirm-text"' in response.text
+    assert 'id="manage-remove-confirm"' in response.text
+    assert 'id="manage-remove-cancel"' in response.text
+    assert 'role="dialog" aria-modal="true" aria-label="Scan book"' in response.text
+    assert 'role="dialog" aria-modal="true" aria-label="Book details"' in response.text
+    assert 'role="dialog" aria-modal="true" aria-label="Manage copies"' in response.text
+    assert 'role="dialog" aria-modal="true" aria-label="Active loans"' in response.text
     assert 'id="view-toggle"' in response.text
     assert 'id="density-select"' in response.text
     assert 'id="result-count"' in response.text
@@ -201,6 +209,9 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "active-loans-sheet" in response.text
     assert "is_overdue" in response.text
     assert "formatLoanDate" in response.text
+    assert "showManageRemoveConfirmation" in response.text
+    assert "manage-remove-confirmation" in response.text
+    assert "window.confirm" not in response.text
     assert "statusId: \"scan-status\"" in response.text
 
 
@@ -232,6 +243,11 @@ def test_common_js_served(app_client: TestClient) -> None:
     assert "decodeWithZXingWasm" in response.text
     assert "decodeWithNativeDetector" in response.text
     assert "can_view_active_loans" in response.text
+    assert "sheetReturnFocus" in response.text
+    assert "focusFirstInSheet" in response.text
+    assert "focusableElements" in response.text
+    assert "active_loans" in response.text
+    assert "overdue_loans" in response.text
     assert "getDiagnostics" in response.text
     assert "renderCoverChoices" in response.text
     assert "renderFieldOptions" in response.text
@@ -267,6 +283,8 @@ def test_locations_js_served(app_client: TestClient) -> None:
 
     assert response.status_code == 200
     assert "loadLocations" in response.text
+    assert "Loading locations" in response.text
+    assert "Try again" in response.text
 def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
