@@ -19,11 +19,13 @@ Home Assistant backups.
 ## Options
 
 - `default_owner_name`: optional owner preselected in the Add book owner
-  dropdown. Choose whichever household member you want selected by default.
+  dropdown. It must match one of the available owner options; blank or unmatched
+  values show the neutral “Select an owner” prompt.
 - `household_members`: optional fallback/additional owner names. Bibliomia
   discovers Home Assistant `person.*` accounts automatically and uses those
   names as the primary owner options; add names here for people without a
-  `person.*` entity, e.g. `["Alex", "Sam"]`.
+  `person.*` entity or when HA discovery is unavailable, e.g.
+  `["Alex", "Sam"]`. Leave empty to use HA persons only.
 - `google_books_api_key`: Google Books API key used for metadata lookups
   (second priority after Hardcover when configured). Recommended so lookups do
   not hit the anonymous daily quota.

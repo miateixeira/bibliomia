@@ -45,8 +45,8 @@ from a local `.env` file. See `.env.example` for a complete template.
 | Variable | Purpose |
 | --- | --- |
 | `BIBLIOMIA_DATABASE_URL` | SQLite URL. Local default: `sqlite:///./bibliomia.db`; add-on uses `sqlite:////data/bibliomia.db`. |
-| `BIBLIOMIA_DEFAULT_OWNER_NAME` | Owner preselected in the Add book dropdown. |
-| `BIBLIOMIA_HOUSEHOLD_MEMBERS` | JSON array of fallback/additional owner names. In the add-on, Home Assistant `person.*` names are discovered first. |
+| `BIBLIOMIA_DEFAULT_OWNER_NAME` | Optional owner preselected in the Add book dropdown. Must match an available owner; blank/unmatched shows the placeholder. |
+| `BIBLIOMIA_HOUSEHOLD_MEMBERS` | Optional JSON array of fallback/additional owner names. In the add-on, Home Assistant `person.*` names are discovered first; configured names fill in missing entities or fallback when discovery is unavailable. |
 | `BIBLIOMIA_GOOGLE_BOOKS_API_KEY` | Optional Google Books API key. |
 | `BIBLIOMIA_HARDCOVER_API_TOKEN` | Optional Hardcover API token; makes Hardcover the primary metadata provider. |
 | `BIBLIOMIA_METADATA_TIMEOUT_SECONDS` | Metadata provider request timeout (1–30 seconds). |

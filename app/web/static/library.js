@@ -615,9 +615,7 @@ function initLibrary(access) {
 
   function loadOwners() {
     if (!ownerFilter) return;
-    const members = (access.household_members && access.household_members.length)
-      ? access.household_members
-      : (access.default_owner_name ? [access.default_owner_name] : []);
+    const members = Bibliomia.ownerOptions(access);
     for (const name of members) {
       const opt = document.createElement("option");
       opt.value = name;

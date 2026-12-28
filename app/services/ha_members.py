@@ -55,10 +55,10 @@ def _ha_person_names() -> list[str]:
 
 
 def household_member_names(configured: list[str] | None) -> list[str]:
-    """Configured members first, then HA person entities, de-duplicated."""
+    """HA person names first, then configured fallback/additional names, de-duplicated."""
     names: list[str] = []
     seen: set[str] = set()
-    for name in list(configured or []) + _ha_person_names():
+    for name in list(_ha_person_names()) + list(configured or []):
         if not isinstance(name, str):
             continue
         cleaned = " ".join(name.split()).strip()
@@ -70,3 +70,15 @@ def household_member_names(configured: list[str] | None) -> list[str]:
         seen.add(key)
         names.append(cleaned)
     return names
+
+
+def resolve_default_owner_name(members: list[str], configured_default: str | None) -> str:
+    """Return the matching owner option, or an empty string when unmatched/blank."""
+    requested = " ".join((configured_default or "").split()).strip()
+    if not requested:
+        return ""
+    requested_key = requested.casefold()
+    for member in members:
+        if member.casefold() == requested_key:
+            return member
+    return ""

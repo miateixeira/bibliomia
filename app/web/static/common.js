@@ -968,6 +968,13 @@
     element.textContent = parts.join(" · ");
   }
 
+  function ownerOptions(access) {
+    const members = access && Array.isArray(access.household_members)
+      ? access.household_members
+      : [];
+    return members.map((name) => String(name || "").trim()).filter(Boolean);
+  }
+
   async function loadAccess() {
     const result = await api("v1/access");
     if (!result.ok || !result.data) {
@@ -1130,6 +1137,7 @@
     applyFieldToBook: applyFieldToBook,
     loadSummary: loadSummary,
     loadAccess: loadAccess,
+    ownerOptions: ownerOptions,
     applyAccess: applyAccess,
     initAccess: initAccess,
     openSheet: openSheet,

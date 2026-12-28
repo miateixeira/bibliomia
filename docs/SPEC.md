@@ -90,12 +90,14 @@ Deferred to post-1.0:
 ## 6. Decisions
 
 - **License:** MIT.
-- **Owner options:** The primary owner options should be the names of the
+- **Owner options:** The primary owner options are the names of the
   individuals with Home Assistant accounts (`person.*` entities). A configured
   `household_members` list remains available as fallback/additional names when
-  discovery is unavailable. The user chooses the default owner through add-on
-  configuration (`default_owner_name`); no personal name is baked into public
-  defaults.
+  discovery is unavailable or a person has no entity. The user chooses the
+  default owner through add-on configuration (`default_owner_name`); it is
+  preselected only when it matches an available owner, otherwise the UI shows a
+  neutral placeholder. No personal name is baked into public defaults, and copy
+  validation uses the same resolved owner list as `/v1/access`.
 - **Active loans visibility:** Admin-only for now. Guests must not see the
   Active loans menu or sheet; guest return flows must continue to work.
 - **Icon/logo:** `bibliomia-addon/icon.png` and `bibliomia-addon/logo.png` use a

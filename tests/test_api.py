@@ -135,6 +135,31 @@ def test_create_copy_rejects_owner_outside_household(client: TestClient) -> None
     assert "household members" in response.json()["detail"]
 
 
+def test_create_copy_accepts_ha_discovered_owner(client: TestClient, monkeypatch) -> None:
+    from app.services import ha_members
+
+    monkeypatch.setattr(ha_members, "_ha_person_names", lambda: ["HA Reader"])
+    location = client.post(
+        "/v1/locations",
+        json={"name": "Test Location", "code": "test-location"},
+    ).json()
+
+    response = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "ha reader",
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["owner_name"] == "HA Reader"
+    listed = client.get("/v1/books", params={"owner": "HA Reader"}).json()
+    assert [book["title"] for book in listed] == ["The Left Hand of Darkness"]
+
+
 def test_move_copy_to_different_location(client: TestClient) -> None:
     shelf_a = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
     shelf_b = client.post("/v1/locations", json={"name": "Shelf B", "code": "shelf-b"}).json()

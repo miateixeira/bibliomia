@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.routes import router as api_router
 from app.core.access import GUEST_REDIRECT_PAGES, is_guest_allowed
 from app.core.settings import get_settings
-from app.services.ha_members import household_member_names
+from app.services.ha_members import household_member_names, resolve_default_owner_name
 from app.version import APP_VERSION
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -44,6 +44,7 @@ def create_app(settings=None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title="Bibliomia", version=APP_VERSION, root_path=settings.root_path)
     app.state.settings = settings
+    app.dependency_overrides[get_settings] = lambda: settings
 
     @app.middleware("http")
     async def guest_access_guard(request: Request, call_next):
@@ -74,9 +75,9 @@ def create_app(settings=None) -> FastAPI:
         role = _role_for_request(request)
         is_admin = role == "admin"
         members = household_member_names(request.app.state.settings.household_members)
-        default_owner = request.app.state.settings.default_owner_name
-        if default_owner and all(m.casefold() != default_owner.casefold() for m in members):
-            members = [default_owner] + members
+        default_owner = resolve_default_owner_name(
+            members, request.app.state.settings.default_owner_name
+        )
         return {
             "version": APP_VERSION,
             "role": role,
