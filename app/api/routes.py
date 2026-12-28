@@ -800,7 +800,7 @@ def create_copy(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Owner is required.",
         )
-    allowed = household_member_names(settings.household_members)
+    allowed = household_member_names(settings.household_members, settings.owner_persons)
     matched_owner = next(
         (name for name in allowed if name.casefold() == owner_name.casefold()), None
     )

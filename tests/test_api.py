@@ -138,7 +138,9 @@ def test_create_copy_rejects_owner_outside_household(client: TestClient) -> None
 def test_create_copy_accepts_ha_discovered_owner(client: TestClient, monkeypatch) -> None:
     from app.services import ha_members
 
-    monkeypatch.setattr(ha_members, "_ha_person_names", lambda: ["HA Reader"])
+    monkeypatch.setattr(
+        ha_members, "_ha_person_entries", lambda: [("person.reader", "HA Reader")]
+    )
     location = client.post(
         "/v1/locations",
         json={"name": "Test Location", "code": "test-location"},

@@ -74,7 +74,10 @@ def create_app(settings=None) -> FastAPI:
     def access_info(request: Request) -> dict[str, object]:
         role = _role_for_request(request)
         is_admin = role == "admin"
-        members = household_member_names(request.app.state.settings.household_members)
+        members = household_member_names(
+            request.app.state.settings.household_members,
+            request.app.state.settings.owner_persons,
+        )
         default_owner = resolve_default_owner_name(
             members, request.app.state.settings.default_owner_name
         )

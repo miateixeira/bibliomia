@@ -9,6 +9,7 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./bibliomia.db"
     default_owner_name: str = ""
+    owner_persons: list[str] = Field(default_factory=list)
     household_members: list[str] = Field(default_factory=list)
     google_books_api_key: str | None = None
     hardcover_api_token: str | None = None

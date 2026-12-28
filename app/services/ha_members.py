@@ -9,26 +9,26 @@ import httpx
 
 _CACHE_SECONDS = 60.0
 _cache_time = 0.0
-_cache_names: list[str] = []
+_cache_entries: list[tuple[str, str]] = []
 
 
 def _reset_cache() -> None:
-    global _cache_time, _cache_names
+    global _cache_time, _cache_entries
     _cache_time = 0.0
-    _cache_names = []
+    _cache_entries = []
 
 
-def _ha_person_names() -> list[str]:
-    """Return ``person.*`` friendly names via the Supervisor Core API proxy."""
-    global _cache_time, _cache_names
+def _ha_person_entries() -> list[tuple[str, str]]:
+    """Return ``(entity_id, friendly_name)`` pairs via the Supervisor Core API proxy."""
+    global _cache_time, _cache_entries
     token = os.environ.get("SUPERVISOR_TOKEN", "").strip()
     if not token:
         return []
     now = time.monotonic()
     if now - _cache_time < _CACHE_SECONDS:
-        return list(_cache_names)
+        return list(_cache_entries)
 
-    names: list[str] = []
+    entries: list[tuple[str, str]] = []
     try:
         response = httpx.get(
             "http://supervisor/core/api/states",
@@ -44,21 +44,48 @@ def _ha_person_names() -> list[str]:
                     continue
                 attributes = state.get("attributes") or {}
                 name = attributes.get("friendly_name") if isinstance(attributes, dict) else None
-                if isinstance(name, str) and name.strip() and name.strip() not in names:
-                    names.append(name.strip())
+                if isinstance(name, str) and name.strip():
+                    entries.append((entity_id.strip(), name.strip()))
     except (httpx.HTTPError, ValueError):
-        names = []
+        entries = []
 
     _cache_time = now
-    _cache_names = names
-    return list(names)
+    _cache_entries = entries
+    return list(entries)
 
 
-def household_member_names(configured: list[str] | None) -> list[str]:
-    """HA person names first, then configured fallback/additional names, de-duplicated."""
+def _ha_person_names() -> list[str]:
+    """Return friendly names for discovered HA person entities."""
+    return [name for _, name in _ha_person_entries()]
+
+
+def _clean_casefold(value: str) -> str:
+    return " ".join(value.split()).strip().casefold()
+
+
+def household_member_names(
+    configured: list[str] | None,
+    owner_persons: list[str] | None = None,
+) -> list[str]:
+    """HA person names first (optionally filtered), then configured fallback names."""
+    allowed = {
+        _clean_casefold(value)
+        for value in (owner_persons or [])
+        if isinstance(value, str) and _clean_casefold(value)
+    }
+    ordered: list[str] = []
+    for entity_id, name in _ha_person_entries():
+        if allowed:
+            entity_key = entity_id.strip().casefold()
+            name_key = _clean_casefold(name)
+            if entity_key not in allowed and name_key not in allowed:
+                continue
+        ordered.append(name)
+    ordered.extend(list(configured or []))
+
     names: list[str] = []
     seen: set[str] = set()
-    for name in list(_ha_person_names()) + list(configured or []):
+    for name in ordered:
         if not isinstance(name, str):
             continue
         cleaned = " ".join(name.split()).strip()

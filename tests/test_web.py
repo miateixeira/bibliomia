@@ -472,10 +472,19 @@ def test_access_resolves_ha_person_names_then_configured_fallbacks(monkeypatch) 
     from app.core.settings import Settings
     from app.services import ha_members
 
-    monkeypatch.setattr(ha_members, "_ha_person_names", lambda: ["Alex", "Mia"])
+    monkeypatch.setattr(
+        ha_members,
+        "_ha_person_entries",
+        lambda: [
+            ("person.alex", "Alex"),
+            ("person.test", "Test"),
+            ("person.mia", "Mia"),
+        ],
+    )
     app = main_module.create_app(
         Settings(
             database_url="sqlite://",
+            owner_persons=["person.alex", "Mia"],
             household_members=["Sam", "Mia"],
             default_owner_name="mia",
         )
@@ -492,7 +501,9 @@ def test_access_default_owner_is_blank_when_not_available(monkeypatch) -> None:
     from app.core.settings import Settings
     from app.services import ha_members
 
-    monkeypatch.setattr(ha_members, "_ha_person_names", lambda: ["Alex"])
+    monkeypatch.setattr(
+        ha_members, "_ha_person_entries", lambda: [("person.alex", "Alex")]
+    )
     app = main_module.create_app(
         Settings(
             database_url="sqlite://",
@@ -512,7 +523,7 @@ def test_configured_owners_work_when_ha_discovery_is_unavailable(monkeypatch) ->
     from app.core.settings import Settings
     from app.services import ha_members
 
-    monkeypatch.setattr(ha_members, "_ha_person_names", lambda: [])
+    monkeypatch.setattr(ha_members, "_ha_person_entries", lambda: [])
     app = main_module.create_app(
         Settings(
             database_url="sqlite://",

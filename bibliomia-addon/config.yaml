@@ -22,6 +22,7 @@ map:
     read_only: false
 options:
   default_owner_name: ""
+  owner_persons: []
   household_members: []
   google_books_api_key: ""
   hardcover_api_token: ""
@@ -29,6 +30,8 @@ options:
   guest_access: "checkout_only"
 schema:
   default_owner_name: str
+  owner_persons:
+    - str
   household_members:
     - str
   google_books_api_key: str?
