@@ -55,16 +55,17 @@ Configure these options in the add-on's **Configuration** tab:
 | Option | Description |
 | --- | --- |
 | `default_owner_name` | Optional owner preselected in the Add book dropdown. Must match an available owner option to take effect; leave blank to show the neutral “Select an owner” prompt. |
-| `household_members` | Optional fallback/additional owner names. Owner options come from Home Assistant `person.*` accounts first; add names here for household members who do not have a `person.*` entity or when HA discovery is unavailable. Leave empty to rely on HA persons only. |
+| `owner_persons` | Optional subset of Home Assistant `person.*` accounts to show as owner options. List entity IDs or friendly names, e.g. `["person.alex", "person.sam"]` or `["Alex", "Sam"]`. Leave empty to include all discovered HA persons. |
+| `household_members` | Optional fallback/additional owner names. Add names here for household members who do not have a `person.*` entity or when HA discovery is unavailable. Leave empty to rely on HA persons only. |
 | `google_books_api_key` | Optional Google Books API key. Recommended so metadata lookups do not hit anonymous daily quotas. |
 | `hardcover_api_token` | Optional Hardcover personal API token. When set, Hardcover is used as the primary metadata source ahead of Google Books. Create one at `https://hardcover.app/account/api`. |
 | `metadata_timeout_seconds` | Metadata provider timeout in seconds (1–30, default `5`). |
 | `guest_access` | `checkout_only` (default, recommended) or `full`. Controls direct LAN access when a guest port is exposed. |
 
-Owner choices are resolved from Home Assistant `person.*` account names first,
-then any configured `household_members` not already present. If no owner
-options exist yet, add a Home Assistant person or configure a fallback member
-before adding books.
+Owner choices are resolved from Home Assistant `person.*` accounts first
+(filtered by `owner_persons` when set), then any configured `household_members`
+not already present. If no owner options exist yet, add a Home Assistant
+person or configure a fallback member before adding books.
 
 ### Optional guest LAN port
 

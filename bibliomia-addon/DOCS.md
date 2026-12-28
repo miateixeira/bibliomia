@@ -21,6 +21,10 @@ Home Assistant backups.
 - `default_owner_name`: optional owner preselected in the Add book owner
   dropdown. It must match one of the available owner options; blank or unmatched
   values show the neutral “Select an owner” prompt.
+- `owner_persons`: optional subset of Home Assistant `person.*` accounts to
+  show as owner options. List entity IDs or friendly names, e.g.
+  `["person.alex", "person.sam"]` or `["Alex", "Sam"]`. Leave empty to include
+  all discovered HA persons.
 - `household_members`: optional fallback/additional owner names. Bibliomia
   discovers Home Assistant `person.*` accounts automatically and uses those
   names as the primary owner options; add names here for people without a
