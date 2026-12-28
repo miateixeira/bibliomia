@@ -44,6 +44,10 @@ function initLibrary(access) {
   const densitySelect = document.getElementById("density-select");
   const resultCount = document.getElementById("result-count");
   const browseToggle = document.getElementById("browse-toggle");
+  const activeLoansOpen = document.getElementById("active-loans-open");
+  const activeLoansList = document.getElementById("active-loans-list");
+  const activeLoansStatus = document.getElementById("active-loans-status");
+  const activeLoansSummary = document.getElementById("active-loans-summary");
 
   const VIEW_STORAGE_KEY = "bibliomia.library.view";
   const DENSITY_STORAGE_PREFIX = "bibliomia.library.density.";
@@ -136,6 +140,7 @@ function initLibrary(access) {
   Bibliomia.wireSheet("scan-sheet");
   Bibliomia.wireSheet("book-sheet");
   Bibliomia.wireSheet("manage-copies-sheet");
+  Bibliomia.wireSheet("active-loans-sheet");
 
   const manageCopiesOpen = document.getElementById("manage-copies-open");
   const manageList = document.getElementById("manage-copies-list");
@@ -284,6 +289,202 @@ function initLibrary(access) {
     }
     if (previous && locationsCache.some((l) => String(l.id) === previous)) manageLocation.value = previous;
   }
+
+  function hideActiveLoansMessage() {
+    if (activeLoansStatus) activeLoansStatus.classList.add("hidden");
+  }
+
+  function showActiveLoansMessage(message, isError) {
+    if (!activeLoansStatus) return;
+    activeLoansStatus.textContent = message;
+    activeLoansStatus.className = "banner" + (isError ? " error" : "");
+    activeLoansStatus.classList.remove("hidden");
+  }
+
+  function formatLoanDate(value) {
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return date.toLocaleDateString();
+  }
+
+  function loanTime(value) {
+    if (!value) return null;
+    const time = new Date(value).getTime();
+    return Number.isNaN(time) ? null : time;
+  }
+
+  function sortActiveLoans(loans) {
+    return [...loans].sort((a, b) => {
+      if (!!a.is_overdue !== !!b.is_overdue) return a.is_overdue ? -1 : 1;
+      const aDue = loanTime(a.due_at);
+      const bDue = loanTime(b.due_at);
+      if (aDue !== bDue) {
+        if (aDue == null) return 1;
+        if (bDue == null) return -1;
+        return aDue - bDue;
+      }
+      const aOut = loanTime(a.checked_out_at) || 0;
+      const bOut = loanTime(b.checked_out_at) || 0;
+      return bOut - aOut;
+    });
+  }
+
+  function showLoanReturnConfirm(area, loan, title, borrowerName, locationName) {
+    area.replaceChildren();
+    area.classList.remove("hidden");
+    const prompt = document.createElement("p");
+    prompt.className = "meta";
+    prompt.textContent = "Return \"" + title + "\" from " + borrowerName + "? Reshelve at " + locationName + ".";
+    area.appendChild(prompt);
+    const buttons = document.createElement("div");
+    buttons.className = "row";
+    const confirm = document.createElement("button");
+    confirm.type = "button";
+    confirm.textContent = "Confirm return";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "secondary";
+    cancel.textContent = "Cancel";
+    buttons.appendChild(confirm);
+    buttons.appendChild(cancel);
+    area.appendChild(buttons);
+    cancel.addEventListener("click", () => {
+      area.classList.add("hidden");
+      area.replaceChildren();
+    });
+    confirm.addEventListener("click", async () => {
+      confirm.disabled = true;
+      const result = await Bibliomia.api("v1/loans/" + encodeURIComponent(loan.id) + "/return", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      if (!result.ok) {
+        confirm.disabled = false;
+        showActiveLoansMessage(result.error, true);
+        return;
+      }
+      await loadActiveLoans({ preserveStatus: true });
+      showActiveLoansMessage("Returned \"" + title + "\". Reshelve at " + locationName + ".", false);
+      await Bibliomia.loadSummary(document.getElementById("summary"));
+      await loadBrowse();
+    });
+  }
+
+  function renderActiveLoans(loans) {
+    if (!activeLoansList) return;
+    const sorted = sortActiveLoans(loans || []);
+    activeLoansList.replaceChildren();
+    const overdueCount = sorted.filter((loan) => !!loan.is_overdue).length;
+    if (activeLoansSummary) {
+      if (!sorted.length) {
+        activeLoansSummary.textContent = "0 active loans";
+      } else {
+        activeLoansSummary.textContent =
+          sorted.length + (sorted.length === 1 ? " active loan" : " active loans")
+          + (overdueCount ? " · " + overdueCount + " overdue" : "");
+      }
+    }
+    if (!sorted.length) {
+      const empty = document.createElement("p");
+      empty.className = "meta";
+      empty.textContent = "No active loans.";
+      activeLoansList.appendChild(empty);
+      return;
+    }
+    for (const loan of sorted) {
+      const copy = loan.copy || {};
+      const book = copy.book || {};
+      const borrowerName = (loan.borrower && loan.borrower.display_name) || "Unknown borrower";
+      const title = book.title || "Unknown book";
+      const authors = (book.authors || []).filter(Boolean).join(", ");
+      const locationName = (copy.location && copy.location.name) || "No location";
+      const inventory = copy.inventory_code ? " · " + copy.inventory_code : "";
+
+      const row = document.createElement("div");
+      row.className = "active-loan-row" + (loan.is_overdue ? " overdue" : "");
+
+      const titleEl = document.createElement("p");
+      titleEl.className = "active-loan-title";
+      titleEl.textContent = title;
+      row.appendChild(titleEl);
+      if (authors) {
+        const authorsEl = document.createElement("p");
+        authorsEl.className = "active-loan-authors";
+        authorsEl.textContent = authors;
+        row.appendChild(authorsEl);
+      }
+      const borrowerEl = document.createElement("p");
+      borrowerEl.className = "active-loan-meta";
+      borrowerEl.textContent = "Borrowed by " + borrowerName;
+      row.appendChild(borrowerEl);
+      const locationEl = document.createElement("p");
+      locationEl.className = "active-loan-meta";
+      locationEl.textContent = "Location: " + locationName + inventory;
+      row.appendChild(locationEl);
+      const datesEl = document.createElement("p");
+      datesEl.className = "active-loan-meta";
+      datesEl.textContent = "Checked out: " + (formatLoanDate(loan.checked_out_at) || "unknown")
+        + " · Due: " + (loan.due_at ? formatLoanDate(loan.due_at) : "No due date");
+      row.appendChild(datesEl);
+
+      const actions = document.createElement("div");
+      actions.className = "active-loan-actions";
+      if (loan.is_overdue) {
+        const badge = document.createElement("span");
+        badge.className = "overdue-badge";
+        badge.textContent = "Overdue";
+        actions.appendChild(badge);
+      }
+      const returnBtn = document.createElement("button");
+      returnBtn.type = "button";
+      returnBtn.className = "secondary";
+      returnBtn.textContent = "Return";
+      actions.appendChild(returnBtn);
+      row.appendChild(actions);
+
+      const actionArea = document.createElement("div");
+      actionArea.className = "active-loan-action-area hidden";
+      returnBtn.addEventListener("click", () => {
+        showLoanReturnConfirm(actionArea, loan, title, borrowerName, locationName);
+      });
+      row.appendChild(actionArea);
+      activeLoansList.appendChild(row);
+    }
+  }
+
+  async function loadActiveLoans(options) {
+    options = options || {};
+    if (!activeLoansList) return;
+    if (!options.preserveStatus) hideActiveLoansMessage();
+    if (activeLoansSummary) activeLoansSummary.textContent = "";
+    activeLoansList.replaceChildren();
+    const loading = document.createElement("p");
+    loading.className = "meta";
+    loading.textContent = "Loading active loans...";
+    activeLoansList.appendChild(loading);
+    const result = await Bibliomia.api("v1/loans/active");
+    if (!result.ok) {
+      activeLoansList.replaceChildren();
+      showActiveLoansMessage(result.error, true);
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "secondary";
+      retry.textContent = "Try again";
+      retry.addEventListener("click", () => loadActiveLoans());
+      activeLoansList.appendChild(retry);
+      return;
+    }
+    renderActiveLoans(result.data || []);
+  }
+
+  activeLoansOpen?.addEventListener("click", async () => {
+    headerMenu?.classList.add("hidden");
+    menuButton?.setAttribute("aria-expanded", "false");
+    Bibliomia.openSheet("active-loans-sheet");
+    await loadActiveLoans();
+  });
 
   menuButton?.addEventListener("click", () => {
     const open = headerMenu.classList.toggle("hidden");

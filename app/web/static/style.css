@@ -779,6 +779,17 @@ body.sheet-open { overflow: hidden; }
 .manage-copy-row input { margin-top: 0.2rem; }
 .history-list { margin: 0.5rem 0 0.75rem; padding-left: 1.25rem; font-size: 0.9rem; }
 .history-list li { margin-bottom: 0.35rem; }
+.active-loans-list { display: flex; flex-direction: column; gap: 0.65rem; margin-top: 0.75rem; }
+.active-loan-row { padding: 0.75rem 0.8rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); }
+.active-loan-row.overdue { border-color: var(--error-ink); border-left-width: 4px; }
+.active-loan-title { margin: 0; font-weight: 500; }
+.active-loan-authors { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.85rem; font-style: italic; }
+.active-loan-meta { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.82rem; }
+.active-loan-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.55rem; }
+.active-loan-actions button { padding: 0.35rem 0.75rem; font-size: 0.85rem; }
+.overdue-badge { display: inline-flex; align-items: center; padding: 0.15rem 0.55rem; border: 1px solid var(--error-ink); border-radius: 999px; background: var(--error-bg); color: var(--error-ink); font-size: 0.75rem; font-weight: 500; }
+.active-loan-action-area { margin-top: 0.6rem; padding: 0.6rem 0.7rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+.active-loan-action-area .row { margin-top: 0.5rem; }
 
 @media (min-width: 800px) {
   .sheet-panel { left: 50%; right: auto; top: 5vh; bottom: auto; width: min(760px, calc(100vw - 2rem)); transform: translateX(-50%); border-radius: 16px; max-height: 90vh; }
