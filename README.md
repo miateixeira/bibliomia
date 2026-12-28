@@ -55,7 +55,7 @@ Configure these options in the add-on's **Configuration** tab:
 | Option | Description |
 | --- | --- |
 | `default_owner_name` | Optional owner preselected in the Add book dropdown. Must match an available owner option to take effect; leave blank to show the neutral “Select an owner” prompt. |
-| `owner_persons` | Optional subset of Home Assistant `person.*` accounts to show as owner options. List entity IDs or friendly names, e.g. `["person.alex", "person.sam"]` or `["Alex", "Sam"]`. Leave empty to include all discovered HA persons. |
+| `owner_persons` | Optional default filter for Home Assistant `person.*` accounts shown as owner options. List entity IDs or friendly names, e.g. `["person.alex", "person.sam"]` or `["Alex", "Sam"]`. Leave empty to include all discovered HA persons. Admins can also pick people via checkboxes in the in-app **Owner settings** sheet; a saved in-app selection overrides this option until reset. |
 | `household_members` | Optional fallback/additional owner names. Add names here for household members who do not have a `person.*` entity or when HA discovery is unavailable. Leave empty to rely on HA persons only. |
 | `google_books_api_key` | Optional Google Books API key. Recommended so metadata lookups do not hit anonymous daily quotas. |
 | `hardcover_api_token` | Optional Hardcover personal API token. When set, Hardcover is used as the primary metadata source ahead of Google Books. Create one at `https://hardcover.app/account/api`. |
@@ -122,6 +122,7 @@ Admins have additional actions in the header menu:
 - **Manage locations**
 - **Manage copies** for bulk moving or removing copies
 - **Clean genres** for normalizing existing genre labels
+- **Owner settings** to choose which Home Assistant `person.*` accounts appear as owner options
 - **Active loans**
 
 Checked-out copies cannot be removed until they are returned. Removing the last

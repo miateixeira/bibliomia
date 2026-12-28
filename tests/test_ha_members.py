@@ -86,3 +86,15 @@ def test_empty_owner_persons_includes_all_discovered_ha_persons(monkeypatch) -> 
     )
 
     assert ha_members.household_member_names([], []) == ["Alex", "Test"]
+
+
+def test_empty_saved_owner_selection_excludes_ha_persons(monkeypatch) -> None:
+    monkeypatch.setattr(
+        ha_members,
+        "_ha_person_entries",
+        lambda: [("person.alex", "Alex"), ("person.test", "Test")],
+    )
+
+    assert ha_members.household_member_names(
+        ["Fallback"], [], owner_persons_restrict=True
+    ) == ["Fallback"]

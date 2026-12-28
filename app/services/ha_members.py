@@ -54,6 +54,11 @@ def _ha_person_entries() -> list[tuple[str, str]]:
     return list(entries)
 
 
+def ha_person_entries() -> list[tuple[str, str]]:
+    """Return discovered HA person entries as ``(entity_id, friendly_name)`` pairs."""
+    return list(_ha_person_entries())
+
+
 def _ha_person_names() -> list[str]:
     """Return friendly names for discovered HA person entities."""
     return [name for _, name in _ha_person_entries()]
@@ -63,23 +68,37 @@ def _clean_casefold(value: str) -> str:
     return " ".join(value.split()).strip().casefold()
 
 
+def owner_person_matches(
+    entity_id: str,
+    name: str,
+    filter_values: list[str] | None,
+    *,
+    restrict_if_empty: bool = False,
+) -> bool:
+    """Return whether an HA person matches entity IDs/friendly names in a filter."""
+    allowed = {
+        _clean_casefold(value)
+        for value in (filter_values or [])
+        if isinstance(value, str) and _clean_casefold(value)
+    }
+    if not allowed:
+        return not restrict_if_empty
+    return entity_id.strip().casefold() in allowed or _clean_casefold(name) in allowed
+
+
 def household_member_names(
     configured: list[str] | None,
     owner_persons: list[str] | None = None,
+    *,
+    owner_persons_restrict: bool = False,
 ) -> list[str]:
     """HA person names first (optionally filtered), then configured fallback names."""
-    allowed = {
-        _clean_casefold(value)
-        for value in (owner_persons or [])
-        if isinstance(value, str) and _clean_casefold(value)
-    }
     ordered: list[str] = []
-    for entity_id, name in _ha_person_entries():
-        if allowed:
-            entity_key = entity_id.strip().casefold()
-            name_key = _clean_casefold(name)
-            if entity_key not in allowed and name_key not in allowed:
-                continue
+    for entity_id, name in ha_person_entries():
+        if not owner_person_matches(
+            entity_id, name, owner_persons, restrict_if_empty=owner_persons_restrict
+        ):
+            continue
         ordered.append(name)
     ordered.extend(list(configured or []))
 

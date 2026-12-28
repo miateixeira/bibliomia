@@ -5,9 +5,35 @@ from app.main import create_app
 from app.version import APP_VERSION
 
 
+def _app_with_temp_db(settings, db_path):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from app.db.base import Base
+    from app.db.session import get_db
+    from app.main import create_app as make_app
+
+    engine = create_engine(
+        f"sqlite:///{db_path}", connect_args={"check_same_thread": False}
+    )
+    Base.metadata.create_all(bind=engine)
+    factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    app = make_app(settings)
+
+    def override_db():
+        with factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_db
+    return app
+
+
 @pytest.fixture
-def app_client() -> TestClient:
-    with TestClient(create_app()) as test_client:
+def app_client(tmp_path) -> TestClient:
+    from app.core.settings import Settings
+
+    app = _app_with_temp_db(Settings(database_url=f"sqlite:///{tmp_path / 'web.db'}"), tmp_path / "web.db")
+    with TestClient(app) as test_client:
         yield test_client
 
 
@@ -145,6 +171,13 @@ def test_browse_page_served(app_client: TestClient) -> None:
     assert 'id="active-loans-open"' in response.text
     assert 'data-requires="can_view_active_loans"' in response.text
     assert 'id="active-loans-sheet"' in response.text
+    assert 'id="owner-settings-open"' in response.text
+    assert 'data-requires="can_manage_owners"' in response.text
+    assert 'id="owner-settings-sheet"' in response.text
+    assert 'id="owner-settings-list"' in response.text
+    assert 'id="owner-settings-status"' in response.text
+    assert 'id="owner-settings-save"' in response.text
+    assert 'id="owner-settings-reset"' in response.text
     assert 'id="active-loans-list"' in response.text
     assert 'id="active-loans-status"' in response.text
     assert 'id="manage-remove-confirmation"' in response.text
@@ -212,6 +245,10 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "formatLoanDate" in response.text
     assert "showManageRemoveConfirmation" in response.text
     assert "manage-remove-confirmation" in response.text
+    assert "loadOwnerSettings" in response.text
+    assert "renderOwnerSettings" in response.text
+    assert "owner-settings-sheet" in response.text
+    assert "v1/owner-settings" in response.text
     assert "window.confirm" not in response.text
     assert "statusId: \"scan-status\"" in response.text
 
@@ -244,6 +281,7 @@ def test_common_js_served(app_client: TestClient) -> None:
     assert "decodeWithZXingWasm" in response.text
     assert "decodeWithNativeDetector" in response.text
     assert "can_view_active_loans" in response.text
+    assert "can_manage_owners" in response.text
     assert "ownerOptions" in response.text
     assert "sheetReturnFocus" in response.text
     assert "focusFirstInSheet" in response.text
@@ -296,7 +334,6 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
     from app.core.settings import Settings
     from app.db.base import Base
     from app.db.session import get_db
-    from app.main import create_app
 
     db_path = tmp_path / "test.db"
     engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
@@ -322,6 +359,7 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         assert access["role"] == "guest"
         assert access["can_manage_locations"] is False
         assert access["can_view_active_loans"] is False
+        assert access["can_manage_owners"] is False
         assert access["household_members"] == []
         assert access["default_owner_name"] == ""
 
@@ -340,6 +378,9 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         assert client.post("/v1/copies/bulk-move", json={"copy_ids": [1], "location_id": 1}).status_code == 403
         assert client.post("/v1/copies/bulk-delete", json={"copy_ids": [1]}).status_code == 403
         assert client.post("/v1/books/normalize-genres").status_code == 403
+        assert client.get("/v1/owner-settings").status_code == 403
+        assert client.put("/v1/owner-settings", json={"entity_ids": []}).status_code == 403
+        assert client.delete("/v1/owner-settings").status_code == 403
 
         # Ingress/admin: full access
         headers = {"X-Ingress-Path": "/api/hassio_ingress/abc"}
@@ -352,6 +393,8 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         assert access["can_manage_locations"] is True
         assert access["can_manage_copies"] is True
         assert access["can_view_active_loans"] is True
+        assert access["can_manage_owners"] is True
+        assert client.get("/v1/owner-settings", headers=headers).status_code == 200
 
 
 def test_guest_can_browse_and_circulate_without_admin_access(tmp_path) -> None:
@@ -361,7 +404,6 @@ def test_guest_can_browse_and_circulate_without_admin_access(tmp_path) -> None:
     from app.core.settings import Settings
     from app.db.base import Base
     from app.db.session import get_db
-    from app.main import create_app
 
     db_path = tmp_path / "test.db"
     engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
@@ -467,8 +509,9 @@ def test_guest_can_browse_and_circulate_without_admin_access(tmp_path) -> None:
         assert copy_after.json()["status"] == "available"
 
 
-def test_access_resolves_ha_person_names_then_configured_fallbacks(monkeypatch) -> None:
-    from app import main as main_module
+def test_access_resolves_ha_person_names_then_configured_fallbacks(
+    monkeypatch, tmp_path
+) -> None:
     from app.core.settings import Settings
     from app.services import ha_members
 
@@ -481,13 +524,15 @@ def test_access_resolves_ha_person_names_then_configured_fallbacks(monkeypatch) 
             ("person.mia", "Mia"),
         ],
     )
-    app = main_module.create_app(
+    db_path = tmp_path / "access.db"
+    app = _app_with_temp_db(
         Settings(
-            database_url="sqlite://",
+            database_url=f"sqlite:///{db_path}",
             owner_persons=["person.alex", "Mia"],
             household_members=["Sam", "Mia"],
             default_owner_name="mia",
-        )
+        ),
+        db_path,
     )
     with TestClient(app) as client:
         access = client.get("/v1/access", headers={"X-Ingress-Path": "/"}).json()
@@ -496,20 +541,21 @@ def test_access_resolves_ha_person_names_then_configured_fallbacks(monkeypatch) 
     assert access["default_owner_name"] == "Mia"
 
 
-def test_access_default_owner_is_blank_when_not_available(monkeypatch) -> None:
-    from app import main as main_module
+def test_access_default_owner_is_blank_when_not_available(monkeypatch, tmp_path) -> None:
     from app.core.settings import Settings
     from app.services import ha_members
 
     monkeypatch.setattr(
         ha_members, "_ha_person_entries", lambda: [("person.alex", "Alex")]
     )
-    app = main_module.create_app(
+    db_path = tmp_path / "access.db"
+    app = _app_with_temp_db(
         Settings(
-            database_url="sqlite://",
+            database_url=f"sqlite:///{db_path}",
             household_members=["Sam"],
             default_owner_name="Unknown Person",
-        )
+        ),
+        db_path,
     )
     with TestClient(app) as client:
         access = client.get("/v1/access", headers={"X-Ingress-Path": "/"}).json()
@@ -518,18 +564,21 @@ def test_access_default_owner_is_blank_when_not_available(monkeypatch) -> None:
     assert access["default_owner_name"] == ""
 
 
-def test_configured_owners_work_when_ha_discovery_is_unavailable(monkeypatch) -> None:
-    from app import main as main_module
+def test_configured_owners_work_when_ha_discovery_is_unavailable(
+    monkeypatch, tmp_path
+) -> None:
     from app.core.settings import Settings
     from app.services import ha_members
 
     monkeypatch.setattr(ha_members, "_ha_person_entries", lambda: [])
-    app = main_module.create_app(
+    db_path = tmp_path / "access.db"
+    app = _app_with_temp_db(
         Settings(
-            database_url="sqlite://",
+            database_url=f"sqlite:///{db_path}",
             household_members=["Alex", "Sam"],
             default_owner_name="Sam",
-        )
+        ),
+        db_path,
     )
     with TestClient(app) as client:
         access = client.get("/v1/access", headers={"X-Ingress-Path": "/"}).json()

@@ -96,6 +96,7 @@ def test_existing_database_upgrades_to_head_without_data_loss(
 
     head = ScriptDirectory.from_config(config).get_current_head()
     assert _current_revision(engine) == head
+    assert "app_settings" in set(inspect(engine).get_table_names())
 
     with Session(engine) as session:
         book = session.get(Book, 1)

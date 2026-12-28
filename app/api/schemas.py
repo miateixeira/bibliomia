@@ -100,6 +100,23 @@ class FacetCount(BaseModel):
     count: int
 
 
+class OwnerPersonOption(BaseModel):
+    entity_id: str
+    name: str
+    selected: bool
+
+
+class OwnerSettingsRead(BaseModel):
+    persons: list[OwnerPersonOption]
+    has_saved_selection: bool
+    selection_source: str
+    fallback_members: list[str]
+
+
+class OwnerSettingsUpdate(BaseModel):
+    entity_ids: list[str]
+
+
 class BookSearchResult(BaseModel):
     source: str
     title: str

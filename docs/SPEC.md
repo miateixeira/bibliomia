@@ -94,13 +94,16 @@ Deferred to post-1.0:
   individuals with Home Assistant accounts (`person.*` entities). An optional
   `owner_persons` configuration list can restrict which HA `person.*` accounts
   appear as owner options (matching entity IDs or friendly names); leaving it
-  empty includes all discovered HA persons. A configured `household_members`
-  list remains available as fallback/additional names when discovery is
-  unavailable or a person has no entity. The user chooses the default owner
-  through add-on configuration (`default_owner_name`); it is preselected only
-  when it matches an available owner, otherwise the UI shows a neutral
-  placeholder. No personal name is baked into public defaults, and copy
-  validation uses the same resolved owner list as `/v1/access`.
+  empty includes all discovered HA persons. Admins can also choose the subset
+  with checkboxes in the in-app **Owner settings** sheet; that selection is
+  persisted in `app_settings`, overrides `owner_persons` until reset, and is
+  editable only by admins. A configured `household_members` list remains
+  available as fallback/additional names when discovery is unavailable or a
+  person has no entity. The user chooses the default owner through add-on
+  configuration (`default_owner_name`); it is preselected only when it matches
+  an available owner, otherwise the UI shows a neutral placeholder. No personal
+  name is baked into public defaults, and copy validation uses the same
+  resolved owner list as `/v1/access`.
 - **Active loans visibility:** Admin-only for now. Guests must not see the
   Active loans menu or sheet; guest return flows must continue to work.
 - **Icon/logo:** `bibliomia-addon/icon.png` and `bibliomia-addon/logo.png` use a
