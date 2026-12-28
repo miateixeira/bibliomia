@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- Expose `is_overdue` on loan API responses, computed consistently with the summary overdue count.
+- Add an admin-only **Active loans** sheet in the Library with overdue-first sorting, borrower/location details, inline-confirmed return actions, loading/error/empty states, and automatic Library/summary refresh after returns.
+- Improve sheet accessibility with focus trapping, Escape/backdrop closing, trigger focus restoration, and accessible dialog labels.
+- Replace the browser confirm prompt for bulk copy removal with an inline confirmation panel; keep explicit copy-removal confirmation in book details.
+- Make the header summary distinguish books and copies and include active/overdue loan counts.
+- Add loading/error/retry handling for Manage locations.
+- Adopt the issue/branch/PR workflow and PR policy checks, and ignore local `.opencode/` workspace files.
+
 ## 0.2.0
 
 - Fix guest access policy so `checkout_only` guests can load browse/filter data, resolve ISBNs, and complete checkout/return flows while admin mutations remain blocked.
