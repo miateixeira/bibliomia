@@ -142,6 +142,11 @@ def test_browse_page_served(app_client: TestClient) -> None:
     assert 'id="sort-by"' in response.text
     assert 'id="filter-series"' not in response.text
     assert 'id="active-filters"' in response.text
+    assert 'id="active-loans-open"' in response.text
+    assert 'data-requires="can_view_active_loans"' in response.text
+    assert 'id="active-loans-sheet"' in response.text
+    assert 'id="active-loans-list"' in response.text
+    assert 'id="active-loans-status"' in response.text
     assert 'id="view-toggle"' in response.text
     assert 'id="density-select"' in response.text
     assert 'id="result-count"' in response.text
@@ -191,6 +196,11 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "setResultCount" in response.text
     assert "Reference only" in response.text
     assert "showScanError" in response.text
+    assert "loadActiveLoans" in response.text
+    assert "renderActiveLoans" in response.text
+    assert "active-loans-sheet" in response.text
+    assert "is_overdue" in response.text
+    assert "formatLoanDate" in response.text
     assert "statusId: \"scan-status\"" in response.text
 
 
@@ -221,6 +231,7 @@ def test_common_js_served(app_client: TestClient) -> None:
     assert "decodePhotoFile" in response.text
     assert "decodeWithZXingWasm" in response.text
     assert "decodeWithNativeDetector" in response.text
+    assert "can_view_active_loans" in response.text
     assert "getDiagnostics" in response.text
     assert "renderCoverChoices" in response.text
     assert "renderFieldOptions" in response.text
@@ -288,6 +299,7 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         access = client.get("/v1/access").json()
         assert access["role"] == "guest"
         assert access["can_manage_locations"] is False
+        assert access["can_view_active_loans"] is False
         assert "Mia" in access["household_members"]
         assert client.get("/v1/books", params={"owner": "Mia"}).status_code == 200
 
@@ -317,6 +329,7 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         assert access["can_add_copy"] is True
         assert access["can_manage_locations"] is True
         assert access["can_manage_copies"] is True
+        assert access["can_view_active_loans"] is True
 
 
 def test_guest_can_browse_and_circulate_without_admin_access(tmp_path) -> None:
