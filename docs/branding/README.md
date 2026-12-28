@@ -2,7 +2,7 @@
 
 The Bibliomia identity is the **Bookmark House** mark: a warm cream
 house-shaped bookmark, brass roof and chimney, and open-book arcs in parchment,
-on a deep pine rounded tile. Dark mode is the default presentation.
+on a deep pine background. Dark mode is the default presentation.
 
 ## Palette
 
@@ -15,17 +15,17 @@ on a deep pine rounded tile. Dark mode is the default presentation.
 | Accent terracotta | `#B9654A` |
 | Dark ink | `#1E2A28` |
 
-## Source files
+## Master files
 
-- `bibliomia-mark.svg` — vector app icon source (250×250)
-- `bibliomia-logo.svg` — vector horizontal lockup with wordmark (250×100)
+- `icon-master.png` — 1024×1024 square app icon master
+- `logo-master.png` — 1493×640 wide horizontal logo master
 
 ## Exported assets
 
-- `bibliomia-addon/icon.png` — 250×250 Home Assistant add-on icon
-- `bibliomia-addon/logo.png` — 250×100 Home Assistant add-on logo
-- `app/web/static/favicon.svg` — vector favicon
-- `app/web/static/favicon.png` — 64×64 PNG favicon
-- `app/web/static/apple-touch-icon.png` — 180×180 touch icon
+- `bibliomia-addon/icon.png` — 250×250 Home Assistant add-on icon with rounded transparent corners
+- `bibliomia-addon/logo.png` — 250×100 Home Assistant add-on logo with rounded transparent corners
+- `app/web/static/favicon.png` — 64×64 favicon derived from the icon master
+- `app/web/static/apple-touch-icon.png` — 180×180 opaque touch icon derived from the icon master
 
-Regenerate the PNG exports from the SVG sources with `rsvg-convert`.
+The PNG exports are generated from the masters with ImageMagick/`rsvg-convert`
+for resizing and rounded-corner masking.
