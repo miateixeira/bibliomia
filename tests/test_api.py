@@ -162,6 +162,131 @@ def test_create_copy_accepts_ha_discovered_owner(client: TestClient, monkeypatch
     assert [book["title"] for book in listed] == ["The Left Hand of Darkness"]
 
 
+def test_owner_settings_lists_and_saves_ha_person_selection(
+    client: TestClient, monkeypatch
+) -> None:
+    from app.services import ha_members
+
+    monkeypatch.setattr(
+        ha_members,
+        "_ha_person_entries",
+        lambda: [
+            ("person.alex", "Alex"),
+            ("person.test", "Test"),
+            ("person.mia", "Mia"),
+        ],
+    )
+
+    initial = client.get("/v1/owner-settings")
+    assert initial.status_code == 200
+    data = initial.json()
+    assert data["has_saved_selection"] is False
+    assert data["selection_source"] == "all"
+    assert data["fallback_members"] == ["Mia", "Alex"]
+    assert [(p["entity_id"], p["selected"]) for p in data["persons"]] == [
+        ("person.alex", True),
+        ("person.test", True),
+        ("person.mia", True),
+    ]
+
+    updated = client.put(
+        "/v1/owner-settings",
+        json={"entity_ids": ["person.alex", "person.mia"]},
+    )
+    assert updated.status_code == 200
+    saved = updated.json()
+    assert saved["has_saved_selection"] is True
+    assert saved["selection_source"] == "app"
+    assert [(p["entity_id"], p["selected"]) for p in saved["persons"]] == [
+        ("person.alex", True),
+        ("person.test", False),
+        ("person.mia", True),
+    ]
+
+    reloaded = client.get("/v1/owner-settings").json()
+    assert reloaded["has_saved_selection"] is True
+    assert [p["entity_id"] for p in reloaded["persons"] if p["selected"]] == [
+        "person.alex",
+        "person.mia",
+    ]
+
+    access = client.get("/v1/access", headers={"X-Ingress-Path": "/"}).json()
+    assert access["household_members"] == ["Alex", "Mia"]
+    assert access["default_owner_name"] == "Mia"
+
+
+def test_owner_settings_saved_selection_controls_copy_validation(
+    client: TestClient, monkeypatch
+) -> None:
+    from app.services import ha_members
+
+    monkeypatch.setattr(
+        ha_members,
+        "_ha_person_entries",
+        lambda: [
+            ("person.reader", "HA Reader"),
+            ("person.test", "Test"),
+        ],
+    )
+    response = client.put("/v1/owner-settings", json={"entity_ids": ["person.reader"]})
+    assert response.status_code == 200
+
+    location = client.post(
+        "/v1/locations",
+        json={"name": "Shelf A", "code": "shelf-a"},
+    ).json()
+    accepted = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "ha reader",
+            "book": {"title": "Selected Owner Book", "metadata_source": "manual"},
+        },
+    )
+    assert accepted.status_code == 201, accepted.text
+    assert accepted.json()["owner_name"] == "HA Reader"
+
+    rejected = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-553-29335-4",
+            "location_id": location["id"],
+            "owner_name": "Test",
+            "book": {"title": "Filtered Owner Book", "metadata_source": "manual"},
+        },
+    )
+    assert rejected.status_code == 400
+
+
+def test_owner_settings_rejects_unknown_person_and_resets(
+    client: TestClient, monkeypatch
+) -> None:
+    from app.services import ha_members
+
+    monkeypatch.setattr(
+        ha_members,
+        "_ha_person_entries",
+        lambda: [("person.alex", "Alex"), ("person.test", "Test")],
+    )
+    unknown = client.put(
+        "/v1/owner-settings", json={"entity_ids": ["person.unknown"]}
+    )
+    assert unknown.status_code == 400
+    assert "Unknown Home Assistant person" in unknown.json()["detail"]
+
+    assert (
+        client.put("/v1/owner-settings", json={"entity_ids": ["person.alex"]}).status_code
+        == 200
+    )
+    reset = client.delete("/v1/owner-settings")
+    assert reset.status_code == 200
+    data = reset.json()
+    assert data["has_saved_selection"] is False
+    assert data["selection_source"] == "all"
+    assert all(person["selected"] for person in data["persons"])
+
+
 def test_move_copy_to_different_location(client: TestClient) -> None:
     shelf_a = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
     shelf_b = client.post("/v1/locations", json={"name": "Shelf B", "code": "shelf-b"}).json()

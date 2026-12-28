@@ -1,13 +1,17 @@
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.orm import Session
 
 from app.api.routes import router as api_router
 from app.core.access import GUEST_REDIRECT_PAGES, is_guest_allowed
-from app.core.settings import get_settings
-from app.services.ha_members import household_member_names, resolve_default_owner_name
+from app.core.settings import Settings, get_settings
+from app.db.session import get_db
+from app.services.ha_members import resolve_default_owner_name
+from app.services.owner_settings import resolved_owner_names
 from app.version import APP_VERSION
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -71,16 +75,15 @@ def create_app(settings=None) -> FastAPI:
         return {"status": "ok", "version": APP_VERSION}
 
     @app.get("/v1/access", tags=["access"])
-    def access_info(request: Request) -> dict[str, object]:
+    def access_info(
+        request: Request,
+        db: Annotated[Session, Depends(get_db)],
+        settings: Annotated[Settings, Depends(get_settings)],
+    ) -> dict[str, object]:
         role = _role_for_request(request)
         is_admin = role == "admin"
-        members = household_member_names(
-            request.app.state.settings.household_members,
-            request.app.state.settings.owner_persons,
-        )
-        default_owner = resolve_default_owner_name(
-            members, request.app.state.settings.default_owner_name
-        )
+        members = resolved_owner_names(db, settings)
+        default_owner = resolve_default_owner_name(members, settings.default_owner_name)
         return {
             "version": APP_VERSION,
             "role": role,
@@ -90,6 +93,7 @@ def create_app(settings=None) -> FastAPI:
             "can_add_copy": is_admin,
             "can_manage_locations": is_admin,
             "can_manage_copies": is_admin,
+            "can_manage_owners": is_admin,
             "can_view_active_loans": is_admin,
             "household_members": members,
             "default_owner_name": default_owner,

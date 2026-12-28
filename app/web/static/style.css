@@ -789,9 +789,16 @@ body.sheet-open { overflow: hidden; }
 .active-loan-actions button { padding: 0.35rem 0.75rem; font-size: 0.85rem; }
 .overdue-badge { display: inline-flex; align-items: center; padding: 0.15rem 0.55rem; border: 1px solid var(--error-ink); border-radius: 999px; background: var(--error-bg); color: var(--error-ink); font-size: 0.75rem; font-weight: 500; }
 .action-confirmation,
+.action-confirmation,
 .active-loan-action-area { margin-top: 0.6rem; padding: 0.6rem 0.7rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
 .action-confirmation .row,
 .active-loan-action-area .row { margin-top: 0.5rem; }
+.owner-settings-list { display: flex; flex-direction: column; gap: 0.45rem; margin-top: 0.75rem; }
+.owner-person-option { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.6rem 0.7rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); cursor: pointer; }
+.owner-person-option input { width: auto; margin: 0.2rem 0 0; padding: 0; flex: none; }
+.owner-person-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.owner-person-name { font-weight: 500; }
+.owner-person-entity { color: var(--muted); font-size: 0.78rem; font-family: monospace; overflow-wrap: anywhere; }
 
 @media (min-width: 800px) {
   .sheet-panel { left: 50%; right: auto; top: 5vh; bottom: auto; width: min(760px, calc(100vw - 2rem)); transform: translateX(-50%); border-radius: 16px; max-height: 90vh; }

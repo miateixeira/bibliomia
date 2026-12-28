@@ -21,10 +21,12 @@ Home Assistant backups.
 - `default_owner_name`: optional owner preselected in the Add book owner
   dropdown. It must match one of the available owner options; blank or unmatched
   values show the neutral “Select an owner” prompt.
-- `owner_persons`: optional subset of Home Assistant `person.*` accounts to
-  show as owner options. List entity IDs or friendly names, e.g.
+- `owner_persons`: optional default filter for Home Assistant `person.*`
+  accounts to show as owner options. List entity IDs or friendly names, e.g.
   `["person.alex", "person.sam"]` or `["Alex", "Sam"]`. Leave empty to include
-  all discovered HA persons.
+  all discovered HA persons. Admins can also choose people with checkboxes in
+  the in-app **Owner settings** sheet; a saved selection overrides this option
+  until reset to defaults.
 - `household_members`: optional fallback/additional owner names. Bibliomia
   discovers Home Assistant `person.*` accounts automatically and uses those
   names as the primary owner options; add names here for people without a
@@ -102,6 +104,9 @@ Admins can open **Add book** from the header menu.
   deletes the book record; removed copies lose their loan history.
 - **Manage locations (admins):** create and edit shelf locations.
 - **Clean genres (admins):** re-normalize existing stored genre labels.
+- **Owner settings (admins):** choose which discovered Home Assistant
+  `person.*` accounts appear as owner options using checkboxes, or reset to
+  configuration defaults.
 
 ## Guest access (home Wi-Fi, no HA login)
 

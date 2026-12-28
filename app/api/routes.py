@@ -34,6 +34,8 @@ from app.api.schemas import (
     LocationRead,
     MetadataRefreshResponse,
     NormalizeGenresResponse,
+    OwnerSettingsRead,
+    OwnerSettingsUpdate,
     ResolveRequest,
     ResolveResponse,
     SummaryRead,
@@ -43,8 +45,14 @@ from app.core.isbn import BarcodeType, ISBNError, canonicalize_isbn, classify_ba
 from app.core.settings import Settings, get_settings
 from app.db.models import Book, BookIdentifier, Borrower, Copy, Loan, Location
 from app.db.session import get_db
-from app.services.ha_members import household_member_names
+from app.services.ha_members import ha_person_entries
 from app.services.metadata import MetadataResolver
+from app.services.owner_settings import (
+    clear_saved_owner_person_ids,
+    owner_settings_payload,
+    resolved_owner_names,
+    set_saved_owner_person_ids,
+)
 
 router = APIRouter()
 
@@ -800,7 +808,7 @@ def create_copy(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Owner is required.",
         )
-    allowed = household_member_names(settings.household_members, settings.owner_persons)
+    allowed = resolved_owner_names(db, settings)
     matched_owner = next(
         (name for name in allowed if name.casefold() == owner_name.casefold()), None
     )
@@ -1049,6 +1057,47 @@ def return_loan(
 
     loan = db.scalar(_loan_statement().where(Loan.id == loan.id))
     return LoanRead.from_model(loan)
+
+
+@router.get("/owner-settings", response_model=OwnerSettingsRead, tags=["settings"])
+def get_owner_settings(
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OwnerSettingsRead:
+    return OwnerSettingsRead(**owner_settings_payload(db, settings))
+
+
+@router.put("/owner-settings", response_model=OwnerSettingsRead, tags=["settings"])
+def update_owner_settings(
+    payload: OwnerSettingsUpdate,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OwnerSettingsRead:
+    available = {entity_id for entity_id, _ in ha_person_entries()}
+    requested = [item.strip() for item in payload.entity_ids if isinstance(item, str)]
+    unknown = sorted({item for item in requested if item not in available})
+    if unknown:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unknown Home Assistant person(s): " + ", ".join(unknown),
+        )
+    selected: list[str] = []
+    seen: set[str] = set()
+    for entity_id in requested:
+        if entity_id in available and entity_id not in seen:
+            seen.add(entity_id)
+            selected.append(entity_id)
+    set_saved_owner_person_ids(db, selected)
+    return OwnerSettingsRead(**owner_settings_payload(db, settings))
+
+
+@router.delete("/owner-settings", response_model=OwnerSettingsRead, tags=["settings"])
+def reset_owner_settings(
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OwnerSettingsRead:
+    clear_saved_owner_person_ids(db)
+    return OwnerSettingsRead(**owner_settings_payload(db, settings))
 
 
 @router.get("/summary", response_model=SummaryRead, tags=["summary"])

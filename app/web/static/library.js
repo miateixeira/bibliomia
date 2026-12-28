@@ -48,6 +48,14 @@ function initLibrary(access) {
   const activeLoansList = document.getElementById("active-loans-list");
   const activeLoansStatus = document.getElementById("active-loans-status");
   const activeLoansSummary = document.getElementById("active-loans-summary");
+  const ownerSettingsOpen = document.getElementById("owner-settings-open");
+  const ownerSettingsList = document.getElementById("owner-settings-list");
+  const ownerSettingsStatus = document.getElementById("owner-settings-status");
+  const ownerSettingsNote = document.getElementById("owner-settings-note");
+  const ownerSettingsSave = document.getElementById("owner-settings-save");
+  const ownerSettingsReset = document.getElementById("owner-settings-reset");
+  const ownerSettingsSelectAll = document.getElementById("owner-settings-select-all");
+  const ownerSettingsClear = document.getElementById("owner-settings-clear");
 
   const VIEW_STORAGE_KEY = "bibliomia.library.view";
   const DENSITY_STORAGE_PREFIX = "bibliomia.library.density.";
@@ -141,6 +149,7 @@ function initLibrary(access) {
   Bibliomia.wireSheet("book-sheet");
   Bibliomia.wireSheet("manage-copies-sheet");
   Bibliomia.wireSheet("active-loans-sheet");
+  Bibliomia.wireSheet("owner-settings-sheet");
 
   const manageCopiesOpen = document.getElementById("manage-copies-open");
   const manageList = document.getElementById("manage-copies-list");
@@ -520,6 +529,161 @@ function initLibrary(access) {
     menuButton?.setAttribute("aria-expanded", "false");
     Bibliomia.openSheet("active-loans-sheet", menuButton);
     await loadActiveLoans();
+  });
+
+  function hideOwnerSettingsMessage() {
+    if (ownerSettingsStatus) ownerSettingsStatus.classList.add("hidden");
+  }
+
+  function showOwnerSettingsMessage(message, isError) {
+    if (!ownerSettingsStatus) return;
+    ownerSettingsStatus.textContent = message;
+    ownerSettingsStatus.className = "banner" + (isError ? " error" : "");
+    ownerSettingsStatus.classList.remove("hidden");
+  }
+
+  function selectedOwnerPersonIds() {
+    if (!ownerSettingsList) return [];
+    return [...ownerSettingsList.querySelectorAll('input[type="checkbox"]:checked')].map((cb) => cb.value);
+  }
+
+  function renderOwnerSettings(data) {
+    if (!ownerSettingsList) return;
+    ownerSettingsList.replaceChildren();
+    const persons = (data && data.persons) || [];
+    const fallback = (data && data.fallback_members) || [];
+    const fallbackNote = fallback.length
+      ? " Fallback names from configuration: " + fallback.join(", ") + "."
+      : "";
+    if (ownerSettingsSave) ownerSettingsSave.disabled = persons.length === 0;
+    if (ownerSettingsReset) ownerSettingsReset.disabled = !(data && data.has_saved_selection);
+    if (ownerSettingsNote) {
+      if (!persons.length) {
+        ownerSettingsNote.textContent = fallback.length
+          ? "No Home Assistant person accounts were discovered." + fallbackNote
+          : "No Home Assistant person accounts were discovered. Add people in Home Assistant or configure fallback names in the add-on options.";
+      } else if (data && data.has_saved_selection) {
+        ownerSettingsNote.textContent = "Custom selection saved." + fallbackNote;
+      } else {
+        const source = data && data.selection_source === "config"
+          ? "configured owner_persons filter"
+          : "all discovered Home Assistant persons";
+        ownerSettingsNote.textContent = "Using default: " + source + "." + fallbackNote;
+      }
+    }
+    if (!persons.length) {
+      const empty = document.createElement("p");
+      empty.className = "meta";
+      empty.textContent = "No Home Assistant persons discovered.";
+      ownerSettingsList.appendChild(empty);
+      return;
+    }
+    for (const person of persons) {
+      const label = document.createElement("label");
+      label.className = "owner-person-option";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = person.entity_id;
+      checkbox.checked = !!person.selected;
+      label.appendChild(checkbox);
+      const text = document.createElement("span");
+      text.className = "owner-person-text";
+      const name = document.createElement("span");
+      name.className = "owner-person-name";
+      name.textContent = person.name || person.entity_id;
+      text.appendChild(name);
+      const entity = document.createElement("span");
+      entity.className = "owner-person-entity";
+      entity.textContent = person.entity_id;
+      text.appendChild(entity);
+      label.appendChild(text);
+      ownerSettingsList.appendChild(label);
+    }
+  }
+
+  async function loadOwnerSettings() {
+    if (!ownerSettingsList) return;
+    hideOwnerSettingsMessage();
+    ownerSettingsList.replaceChildren();
+    if (ownerSettingsNote) ownerSettingsNote.textContent = "";
+    if (ownerSettingsSave) ownerSettingsSave.disabled = true;
+    if (ownerSettingsReset) ownerSettingsReset.disabled = true;
+    const loading = document.createElement("p");
+    loading.className = "meta";
+    loading.textContent = "Loading owner settings...";
+    ownerSettingsList.appendChild(loading);
+    const result = await Bibliomia.api("v1/owner-settings");
+    if (!result.ok) {
+      ownerSettingsList.replaceChildren();
+      showOwnerSettingsMessage(result.error, true);
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "secondary";
+      retry.textContent = "Try again";
+      retry.addEventListener("click", () => loadOwnerSettings());
+      ownerSettingsList.appendChild(retry);
+      return;
+    }
+    renderOwnerSettings(result.data || {});
+  }
+
+  async function refreshOwnersAfterSettingsChange() {
+    const fresh = await Bibliomia.loadAccess();
+    if (fresh && Array.isArray(fresh.household_members)) {
+      access.household_members = fresh.household_members;
+      access.default_owner_name = fresh.default_owner_name || "";
+    }
+    if (!ownerFilter) return;
+    const previous = ownerFilter.value;
+    while (ownerFilter.options.length > 1) ownerFilter.remove(1);
+    loadOwners();
+    if (previous && Array.from(ownerFilter.options).some((o) => o.value === previous)) {
+      ownerFilter.value = previous;
+    } else if (previous) {
+      ownerFilter.value = "";
+      loadBooks();
+    }
+  }
+
+  ownerSettingsOpen?.addEventListener("click", async () => {
+    headerMenu?.classList.add("hidden");
+    menuButton?.setAttribute("aria-expanded", "false");
+    Bibliomia.openSheet("owner-settings-sheet", menuButton);
+    await loadOwnerSettings();
+  });
+  ownerSettingsSelectAll?.addEventListener("click", () => {
+    ownerSettingsList?.querySelectorAll('input[type="checkbox"]').forEach((cb) => { cb.checked = true; });
+  });
+  ownerSettingsClear?.addEventListener("click", () => {
+    ownerSettingsList?.querySelectorAll('input[type="checkbox"]').forEach((cb) => { cb.checked = false; });
+  });
+  ownerSettingsSave?.addEventListener("click", async () => {
+    if (ownerSettingsSave) ownerSettingsSave.disabled = true;
+    const result = await Bibliomia.api("v1/owner-settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entity_ids: selectedOwnerPersonIds() }),
+    });
+    if (ownerSettingsSave) ownerSettingsSave.disabled = false;
+    if (!result.ok) {
+      showOwnerSettingsMessage(result.error, true);
+      return;
+    }
+    renderOwnerSettings(result.data || {});
+    showOwnerSettingsMessage("Owner options saved.", false);
+    await refreshOwnersAfterSettingsChange();
+  });
+  ownerSettingsReset?.addEventListener("click", async () => {
+    if (ownerSettingsReset) ownerSettingsReset.disabled = true;
+    const result = await Bibliomia.api("v1/owner-settings", { method: "DELETE" });
+    if (!result.ok) {
+      if (ownerSettingsReset) ownerSettingsReset.disabled = false;
+      showOwnerSettingsMessage(result.error, true);
+      return;
+    }
+    renderOwnerSettings(result.data || {});
+    showOwnerSettingsMessage("Reset to configuration defaults.", false);
+    await refreshOwnersAfterSettingsChange();
   });
 
   menuButton?.addEventListener("click", () => {
