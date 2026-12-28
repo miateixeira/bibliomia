@@ -46,6 +46,9 @@ def test_index_page_served(app_client: TestClient) -> None:
     assert "Your household library" not in response.text
     assert f"static/library.js?v={APP_VERSION}" in response.text
     assert f"static/vendor/zxing-wasm-reader.js?v={APP_VERSION}" in response.text
+    assert f'rel="icon" type="image/svg+xml" href="static/favicon.svg?v={APP_VERSION}"' in response.text
+    assert f'rel="icon" type="image/png" sizes="64x64" href="static/favicon.png?v={APP_VERSION}"' in response.text
+    assert f'rel="apple-touch-icon" href="static/apple-touch-icon.png?v={APP_VERSION}"' in response.text
     assert f'content="{APP_VERSION}"' in response.text
     assert f"Bibliomia v{APP_VERSION}" in response.text
     assert "no-store" in response.headers["cache-control"]
@@ -95,6 +98,8 @@ def test_add_copy_form_present(app_client: TestClient) -> None:
     response = app_client.get("/add")
 
     assert response.status_code == 200
+    assert f'static/favicon.svg?v={APP_VERSION}' in response.text
+    assert f'static/apple-touch-icon.png?v={APP_VERSION}' in response.text
     assert "Save copy" in response.text
     assert 'id="save-location"' in response.text
     assert 'id="new-location-panel"' in response.text
@@ -111,6 +116,37 @@ def test_add_copy_form_present(app_client: TestClient) -> None:
     assert '<select id="save-owner" required></select>' in response.text
     assert 'id="book-title"' in response.text
     assert 'id="book-genres"' in response.text
+
+
+def test_favicon_and_touch_icons_served(app_client: TestClient) -> None:
+    svg = app_client.get("/static/favicon.svg")
+    png = app_client.get("/static/favicon.png")
+    touch = app_client.get("/static/apple-touch-icon.png")
+
+    assert svg.status_code == 200
+    assert "<svg" in svg.text
+    assert png.status_code == 200
+    assert png.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert touch.status_code == 200
+    assert touch.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_brand_asset_dimensions() -> None:
+    import struct
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    expected = {
+        root / "bibliomia-addon" / "icon.png": (250, 250),
+        root / "bibliomia-addon" / "logo.png": (250, 100),
+        root / "app" / "web" / "static" / "favicon.png": (64, 64),
+        root / "app" / "web" / "static" / "apple-touch-icon.png": (180, 180),
+    }
+    for path, dimensions in expected.items():
+        data = path.read_bytes()
+        assert data[:8] == b"\x89PNG\r\n\x1a\n", path
+        width, height = struct.unpack(">II", data[16:24])
+        assert (width, height) == dimensions, path
 
 
 def test_vendor_scanner_served(app_client: TestClient) -> None:
@@ -259,6 +295,8 @@ def test_locations_page_served(app_client: TestClient) -> None:
     assert response.status_code == 200
     assert 'id="location-form"' in response.text
     assert 'href="./"' in response.text
+    assert f'static/favicon.svg?v={APP_VERSION}' in response.text
+    assert f'static/apple-touch-icon.png?v={APP_VERSION}' in response.text
 
 
 def test_nav_links_present(app_client: TestClient) -> None:
