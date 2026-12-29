@@ -4,7 +4,7 @@
 
 - Restore the neutral charcoal/parchment app header while keeping pine-tinted active controls, filter chips, hover surfaces, and dark banners; make both the app header and Library search/filter/sort controls sticky together and keep the Add Book sticky copy panel below the header.
 - Apply the custom theme-aware chevron and proper right padding to every select dropdown (Library filters/sort/density, Add Book, Manage copies, and Move copy).
-- Prepare launch documentation and assets: refreshed README screenshots, a 12-second demo GIF, one-click My Home Assistant install link, FAQ, current Apps/Add-ons install wording, social preview artwork, themed README badges with adjacent-color alternation, and a Ko-fi donation link.
+- Prepare launch documentation and assets: refreshed README screenshots with real book covers in a compact 2×2 grid, one-click My Home Assistant install link, FAQ, current Apps/Add-ons install wording, social preview artwork, themed README badges with adjacent-color alternation, and a Ko-fi donation link.
 - Remove the Clean genres admin action (genres normalize automatically on edit/import), remove legacy standalone Docker/Caddy deployment files and unused add-on `build.yaml`, move the production entrypoint to the repo root, and clean dead CSS, unused icons, legacy JS/Python helpers, and stale docs references.
 
 ## 1.0.1

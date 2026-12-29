@@ -9,7 +9,7 @@ and presentation, and removing legacy maintenance/development leftovers.
 
 ### Highlights
 
-- **Launch-ready README:** refreshed screenshots, a 12-second demo GIF showing Library browse → Book detail → Add Book compact preview → metadata conflicts, a My Home Assistant one-click install link, and an FAQ.
+- **Launch-ready README:** refreshed screenshots with real book covers in a compact 2×2 grid (Library grid, Book detail, Add Book metadata review, and Locations), a My Home Assistant one-click install link, and an FAQ.
 - **Documentation terminology:** install steps now point to Home Assistant's **Settings → Apps → Install app** (with older Add-ons wording noted), and README badges use the Pine & Brass palette with a Ko-fi donation link.
 - **Header and sticky controls:** restored the neutral surface header (charcoal in dark mode, parchment in light mode) while keeping pine-tinted active tabs, filter chips, hover surfaces, banners, and selected states. The app header and Library search/filter/sort controls now stay sticky together, with the Add Book copy panel offset safely below the header.
 - **Dropdown polish:** all selects now use the custom theme-aware chevron with consistent right padding, including Add Book location/owner, Manage copies, and Book detail Move copy.
