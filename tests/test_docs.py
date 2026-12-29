@@ -247,6 +247,11 @@ def test_launch_prep_docs_and_assets() -> None:
     ):
         assert question in readme, question
 
+    assert "docs/screenshots/demo.gif" in readme
+    demo_gif = (ROOT / "docs" / "screenshots" / "demo.gif").read_bytes()
+    assert demo_gif[:6] in (b"GIF87a", b"GIF89a")
+    assert len(demo_gif) > 100_000
+
     assert "docs/branding/social-preview.png" in branding
     assert "1280×640" in branding
     assert "Settings → General → Social preview" in branding
