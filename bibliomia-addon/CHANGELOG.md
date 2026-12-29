@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1
+
+- Polish the Library and Book detail UI: consistent inset select chevrons, readable Grid card hover states, removed visible Compactness label, close the Book detail sheet when filtering by author/series, and make the whole app header sticky instead of the Library controls.
+- Add more pine to the UI with a deep pine sticky header and pine-tinted active, selected, hover, chip, and banner surfaces while preserving AA contrast in light and dark themes.
+- Add permanent deletion for unused locations: `DELETE /v1/locations/{id}` with copy/child-location safety checks, plus a confirmed Delete action on the Locations page.
+- Compact the Add Book found-metadata preview into a small cover/title/author/source/ISBN/conflict-count row, remove description duplication, show conflict field counts, and clamp title-search descriptions to two lines.
+- Fix the add-on README logo link so it renders correctly in Home Assistant's add-on view.
+
 ## 1.0.0
 
 - Publish the first stable Home Assistant add-on release of Bibliomia: household cataloging, multi-provider metadata, covers, copies, locations, owners, lending with due dates and loan history, admin active loans, guest circulation, backups, and multi-arch GHCR images.
