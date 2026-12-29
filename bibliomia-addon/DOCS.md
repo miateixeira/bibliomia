@@ -64,8 +64,8 @@ The Library is the home screen for everyone:
 - **Summary and version:** the header shows the library summary, and the header
   menu shows the running version (`Bibliomia vX.Y.Z`).
 
-The search/filter/control panel stays sticky while scrolling, and active-filter
-chips let you clear individual filters.
+The app header stays sticky while scrolling, and active-filter chips let you
+clear individual filters.
 
 ## Adding and editing books
 
