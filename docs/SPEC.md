@@ -32,7 +32,7 @@ Users can:
 - **Readable and forgiving UI:** metadata mistakes are editable; destructive
   actions are confirmed; errors explain what to do next.
 
-## 3. Current baseline (v0.4.1)
+## 3. Current baseline (v1.0.0)
 
 Already shipped:
 
@@ -62,8 +62,7 @@ Already shipped:
 - CI, PR policy, version consistency, migration coverage, and multi-arch GHCR
   publishing workflows.
 
-Remaining v1.0.0 work: release verification, tag, GHCR publish, and add-on
-upgrade check (#11).
+v1.0.0 is the public Home Assistant add-on release baseline.
 
 ## 4. v1.0.0 goals
 
