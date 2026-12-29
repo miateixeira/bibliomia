@@ -13,12 +13,35 @@
 # Bibliomia
 
 Bibliomia is a self-hosted household library catalog and lending app that runs
-as a **Home Assistant add-on**. Catalog your physical books by ISBN or manually,
-organize copies by shelf and owner, and keep track of who has borrowed what —
-all from your Home Assistant sidebar.
+as a **Home Assistant add-on** (called an **app** in Home Assistant 2026.2+).
+Catalog your physical books by ISBN or manually, organize copies by shelf and
+owner, and keep track of who has borrowed what — all from your Home Assistant
+sidebar.
 
 Your library data stays local in Home Assistant. No hosted service, account,
 or telemetry is required.
+
+## Install in Home Assistant
+
+Add this repository directly from your Home Assistant instance:
+
+[![Open your Home Assistant instance and show the add app repository dialog with a specific repository URL pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmiateixeira%2Fbibliomia)
+
+Or add it manually:
+
+1. In Home Assistant, go to **Settings → Apps → Install app** (older versions:
+   **Settings → Add-ons → Add-on Store**).
+2. Open the three-dot menu and choose **Repositories**.
+3. Add this repository URL: `https://github.com/miateixeira/bibliomia`
+4. Install **Bibliomia**.
+5. Configure the app options, start it, and open **Bibliomia** from the Home
+   Assistant sidebar.
+
+The app stores its SQLite database at `/data/bibliomia.db`; Home Assistant
+backups include it automatically.
+
+See [bibliomia-addon/DOCS.md](bibliomia-addon/DOCS.md) for app-specific setup
+and troubleshooting.
 
 ## Screenshots
 
@@ -58,21 +81,6 @@ or telemetry is required.
   names. `/data/bibliomia.db` is included in Home Assistant backups.
 - **Dark and light themes**, including following the Home Assistant theme when
   opened in the sidebar.
-
-## Install in Home Assistant
-
-1. In Home Assistant, go to **Settings → Add-ons → Add-on Store**.
-2. Open the three-dot menu and choose **Repositories**.
-3. Add this repository URL: `https://github.com/miateixeira/bibliomia`
-4. Install **Bibliomia** from the add-on store.
-5. Configure the add-on options, start it, and open **Bibliomia** from the
-   Home Assistant sidebar.
-
-The add-on stores its SQLite database at `/data/bibliomia.db`; Home Assistant
-backups include it automatically.
-
-See [bibliomia-addon/DOCS.md](bibliomia-addon/DOCS.md) for add-on-specific
-setup and troubleshooting.
 
 ## Configuration
 
@@ -219,6 +227,40 @@ header menu:
 - Bibliomia does not send analytics or telemetry. Metadata lookups send book
   identifiers/titles to the configured metadata providers to retrieve catalog
   data; selected cover images may load from the provider that supplied them.
+
+## FAQ
+
+**Is Bibliomia free and local?**
+Yes. Bibliomia is MIT-licensed, and your library lives in
+`/data/bibliomia.db` inside Home Assistant with no hosted account or telemetry.
+Metadata lookups contact the configured providers; selected cover images may
+load from provider URLs.
+
+**Does it work without internet?**
+The app, barcode scanning, local OCR, library browsing, and lending work
+locally. Fetching new metadata, cover images, and provider lookups need
+internet access.
+
+**Does it work with Home Assistant Container or a standalone Docker host?**
+The supported install is the Home Assistant app/add-on (Home Assistant OS or
+Supervised with Supervisor/ingress). Home Assistant Container does not run
+apps/add-ons; a legacy standalone Docker Compose path remains in
+[`deploy/`](deploy/README.md) for reference only.
+
+**Will updates preserve my library?**
+Yes. Schema migrations run automatically on start, and `/data/bibliomia.db` is
+included in Home Assistant backups. Back up `bibliomia.db` (plus any
+`-wal`/`-shm` files if present) before major updates.
+
+**Do guests need Home Assistant accounts?**
+No. Optionally map the guest port with `guest_access: checkout_only` (the
+default); guests can browse, search, scan or enter ISBNs, check out, and return
+books on your LAN. Keep the guest port LAN-only and never expose it publicly.
+
+**Is scanning or OCR cloud-based?**
+No. Barcode decoding and OCR assets (Tesseract.js/WASM/English traineddata) are
+vendored with the app, loaded only when a non-ISBN barcode needs OCR, and make
+no external requests. Manual ISBN entry is always available.
 
 ## Development and contributing
 
