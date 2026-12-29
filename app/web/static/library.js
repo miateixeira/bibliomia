@@ -1344,6 +1344,11 @@ function initLibrary(access) {
     if (match) el.value = match.value;
   }
 
+  function filterFromDetail(options) {
+    Bibliomia.closeSheet("book-sheet");
+    filterBy(options);
+  }
+
   function filterBy(options) {
     options = options || {};
     // Author/series links are meant to show everything for that author/series,
@@ -1356,6 +1361,13 @@ function initLibrary(access) {
       }
       activeSeries = "";
       activeAuthor = "";
+    }
+    if (options.series != null || options.author != null) {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("book")) {
+        url.searchParams.delete("book");
+        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+      }
     }
     if (searchInput && options.search != null) searchInput.value = options.search;
     if (options.series != null) activeSeries = String(options.series);
@@ -1438,8 +1450,7 @@ function initLibrary(access) {
       link.className = "inline-link";
       link.textContent = book.series_name + (book.series_position ? " #" + book.series_position : "");
       link.addEventListener("click", () => {
-        Bibliomia.closeSheet("book-sheet");
-        filterBy({ series: book.series_name });
+        filterFromDetail({ series: book.series_name });
       });
       series.appendChild(link);
       meta.appendChild(series);
@@ -1463,7 +1474,7 @@ function initLibrary(access) {
         link.type = "button";
         link.className = "inline-link";
         link.textContent = author;
-        link.addEventListener("click", () => filterBy({ author: author }));
+        link.addEventListener("click", () => filterFromDetail({ author: author }));
         p.appendChild(link);
       });
       meta.appendChild(p);
