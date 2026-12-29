@@ -1,7 +1,7 @@
 # Bibliomia 1.0 Product Spec & Roadmap
 
 Status: Active
-Last updated: 2026-12-26
+Last updated: 2026-12-28
 
 ## 1. Product summary
 
@@ -106,8 +106,17 @@ Deferred to post-1.0:
   resolved owner list as `/v1/access`.
 - **Active loans visibility:** Admin-only for now. Guests must not see the
   Active loans menu or sheet; guest return flows must continue to work.
-- **Icon/logo:** `bibliomia-addon/icon.png` and `bibliomia-addon/logo.png` use a
-  placeholder book mark until final artwork is provided.
+- **Icon/logo:** `bibliomia-addon/icon.png` and `bibliomia-addon/logo.png` use
+  the final Pine & Brass Bookmark House artwork derived from
+  `docs/branding/icon-master.png` and `docs/branding/logo-master.png`.
+- **Visual system:** Dark mode is the default and uses a warm neutral charcoal
+  canvas (`#151512`); light mode uses warm parchment (`#f4eee2`). Deep pine
+  `#214e43`, brass `#d99a4e`, cream `#f7f0df`, parchment `#cfc3aa`, and
+  terracotta `#c46b4d` form the brand accents. Primary actions are brass in dark
+  mode and pine in light mode. Controls and covers use flat 2px geometry and
+  sheets use 3px geometry, with no pill controls, card stacks, gradients, or
+  decorative illustrations. Fraunces and DM Sans are bundled locally with their
+  licenses; no external font requests are made. See `docs/DESIGN.md`.
 - **Guest access trust model:** The optional guest port is for trusted home LAN
   use only. Do not expose it directly to the public internet.
 - **Backup/export:** Home Assistant backups cover `/data/bibliomia.db` for
@@ -189,6 +198,10 @@ Deferred to post-1.0:
 - Controls are keyboard accessible and have accessible labels.
 - Loading, empty, error, and network-failure states are clear.
 - Core flows work at narrow mobile widths.
+- Shared design tokens, locally bundled fonts, an inline SVG icon set, visible
+  focus rings, and non-color-only statuses are used consistently across pages.
+- Theme selection defaults to dark, follows the Home Assistant parent theme when
+  embedded without a stored preference, and updates `meta[name="theme-color"]`.
 
 ## 8. Non-functional requirements
 
@@ -208,12 +221,13 @@ Deferred to post-1.0:
 | --- | --- | --- |
 | v0.2.0 | Hardening, cleanup, release guardrails | 1–5 |
 | v0.3.0 | Admin active loans and UX polish | 6–8 |
-| v1.0.0 | Owner onboarding, final docs verification, public HA add-on release | 9–11 |
+| v0.4.0 | Flat Pine & Brass charcoal UI overhaul | 24–30 |
+| v1.0.0 | Owner onboarding, final docs verification, public HA add-on release | 9–11, 31 |
 | Post-1.0 | Future enhancements | Backlog |
 
 ## 10. Definition of done for v1.0.0
 
-- All v0.2.0/v0.3.0/v1.0.0 issues closed.
+- All v0.2.0/v0.3.0/v0.4.0/v1.0.0 issues closed.
 - CI green on main and the v1.0.0 tag.
 - No guest-access regressions; full guest flow manually verified.
 - Active loans view is admin-only and verified for active, overdue,
@@ -234,4 +248,4 @@ Deferred to post-1.0:
 - Normalized author/genre tables
 - Additional metadata provider tuning
 - README screenshots/GIFs
-- Final add-on icon/logo artwork (placeholder approved for 1.0)
+- Additional brand or marketing artwork
