@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0
+
+- Publish the first stable Home Assistant add-on release of Bibliomia: household cataloging, multi-provider metadata, covers, copies, locations, owners, lending with due dates and loan history, admin active loans, guest circulation, backups, and multi-arch GHCR images.
+- Add a local, lazy-loaded OCR fallback for non-ISBN barcodes that reads printed ISBN-10/ISBN-13 candidates from photos or live camera frames with validation, normalization, single-match resolution, selectable candidates, timeout/error manual fallback, throttled live retries, and OCR diagnostics; all OCR assets are vendored and make no external requests.
+- Add title/author metadata lookup for books without an ISBN in Add Book and Book detail Refresh metadata, and allow `None (keep current)` / `Don't include` conflict choices for every field including title and authors.
+- Finalize v1.0 user, add-on, and developer documentation with current README screenshots, add docs/packaging consistency tests, and align the release checklist with the issue/branch/PR workflow.
+
 ## 0.4.1
 
 - Top-align Library grid cards so book covers line up across each row regardless of metadata length.
