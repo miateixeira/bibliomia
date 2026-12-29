@@ -200,6 +200,76 @@ def test_brand_asset_dimensions() -> None:
         assert (width, height) == dimensions, path
 
 
+def _relative_luminance(hex_color: str) -> float:
+    value = hex_color.lstrip("#")
+    channels = [int(value[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+
+    def linear(channel: float) -> float:
+        return channel / 12.92 if channel <= 0.03928 else ((channel + 0.055) / 1.055) ** 2.4
+
+    red, green, blue = (linear(channel) for channel in channels)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def _contrast_ratio(foreground: str, background: str) -> float:
+    high, low = sorted(
+        (_relative_luminance(foreground), _relative_luminance(background)), reverse=True
+    )
+    return (high + 0.05) / (low + 0.05)
+
+
+def test_v040_final_ui_qa_contracts(app_client: TestClient) -> None:
+    css = app_client.get("/static/style.css").text
+
+    assert "--faint: #69655c;" in css
+    assert "--faint: #98948a;" in css
+    for foreground, background in (
+        ("#69655c", "#f4eee2"),
+        ("#69655c", "#fffbf3"),
+        ("#98948a", "#151512"),
+        ("#98948a", "#1d1d19"),
+        ("#b3afa2", "#1d1d19"),
+        ("#5f6a62", "#fffbf3"),
+        ("#1e2a28", "#d99a4e"),
+        ("#f7f0df", "#214e43"),
+    ):
+        assert _contrast_ratio(foreground, background) >= 4.5, (foreground, background)
+
+    assert "#03a9f4" not in css
+    assert "#0288d1" not in css
+    assert "border-radius: 999px" not in css
+    assert "linear-gradient" not in css
+    assert ".detail-series .inline-link" in css
+    assert ".metadata-review > summary" in css
+    assert (
+        'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),\n'
+        "  select,\n"
+        "  textarea {\n"
+        "    min-height: 40px;"
+    ) in css
+
+    for path in (
+        "/",
+        "/add",
+        "/locations",
+        "/static/style.css",
+        "/static/common.js",
+        "/static/library.js",
+        "/static/add.js",
+        "/static/locations.js",
+        "/static/theme.js",
+    ):
+        body = app_client.get(path).text
+        assert "fonts.googleapis" not in body, path
+        assert "http://" not in body, path
+        assert "https://" not in body, path
+        if path in ("/", "/add", "/locations"):
+            assert 'class="panel"' not in body, path
+        if path.endswith(".js") or path in ("/", "/add", "/locations"):
+            for glyph in ("☰", "✕", "＋", "✎", "→", "←", "×", "✓"):
+                assert glyph not in body, (path, glyph)
+
+
 def test_vendor_scanner_served(app_client: TestClient) -> None:
     response = app_client.get("/static/vendor/html5-qrcode.min.js")
 
