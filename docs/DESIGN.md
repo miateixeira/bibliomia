@@ -19,6 +19,9 @@ rounded app cards.
   titles; DM Sans carries UI labels, controls, metadata, and body copy.
 - **Quiet hierarchy.** Hairline borders, rules, spacing, and restrained accents
   do more work than shadows or backgrounds.
+- **Pine & Brass shell.** Deep pine anchors the sticky app header and
+  selected/active surfaces, balancing the warm charcoal or parchment canvas and
+  brass accents.
 - **Status is never color-only.** Availability, overdue, warning, and error
   states pair color with text and/or a marker.
 - **Local by default.** Fonts and icons ship with the app; no external font
@@ -34,7 +37,7 @@ by every page. Do not hard-code theme colors in component rules.
 | Token | Value | Role |
 | --- | --- | --- |
 | `--bg` | `#151512` | Warm neutral charcoal page canvas |
-| `--surface` / `--card` | `#1d1d19` | Panels, sheets, headers |
+| `--surface` / `--card` | `#1d1d19` | Panels, sheets, menus |
 | `--surface-raised` | `#24241f` | Quiet raised surfaces |
 | `--surface-hover` | `#2c2b25` | Hover background |
 | `--border` | `#36352f` | Hairline dividers and borders |
@@ -44,15 +47,18 @@ by every page. Do not hard-code theme colors in component rules.
 | `--faint` | `#98948a` | Placeholder and disabled text |
 | `--accent` | `#d99a4e` | Brass primary action and active accent |
 | `--accent-ink` | `#1e2a28` | Text on brass primary actions |
-| `--pine-tint` | `#252a23` | Selected/quiet pine surface |
-| `--banner-bg` / `--banner-border` | `#1f231d` / `#394035` | Informational banner |
+| `--pine-tint` / `--pine-border` | `#1f332d` / `#3c5a4e` | Pine selected/active surfaces |
+| `--banner-bg` / `--banner-border` | `#1f2e29` / `#385549` | Pine-tinted informational banner |
+| `--header-bg` / `--header-border` | `#1c3a32` / `#10231e` | Deep pine sticky app header |
+| `--header-ink` / `--header-muted` | `#f7f0df` / `#c4d5cb` | Header brand and summary text |
+| `--header-accent` / `--header-overdue` | `#f0c785` / `#f7b8a6` | Header summary accents |
 
 ### Light theme
 
 | Token | Value | Role |
 | --- | --- | --- |
 | `--bg` | `#f4eee2` | Warm parchment page canvas |
-| `--surface` / `--card` | `#fffbf3` | Panels, sheets, headers |
+| `--surface` / `--card` | `#fffbf3` | Panels, sheets, menus |
 | `--surface-raised` | `#faf4e8` | Quiet raised surfaces |
 | `--surface-hover` / `--hover-bg` | `#efe6d5` | Hover background |
 | `--border` | `#d8cebb` | Hairline dividers and borders |
@@ -62,6 +68,10 @@ by every page. Do not hard-code theme colors in component rules.
 | `--faint` | `#69655c` | Placeholder and disabled text |
 | `--accent` | `#214e43` | Pine primary action and active accent |
 | `--accent-ink` | `#f7f0df` | Text on pine primary actions |
+| `--pine-tint` / `--pine-border` | `#e2eee7` / `#b9d1c4` | Pine selected/active surfaces |
+| `--header-bg` / `--header-border` | `#214e43` / `#173a32` | Deep pine sticky app header |
+| `--header-ink` / `--header-muted` | `#f7f0df` / `#cfddd3` | Header brand and summary text |
+| `--header-accent` / `--header-overdue` | `#f0c785` / `#f7d0c4` | Header summary accents |
 
 ### Brand accents
 
@@ -115,8 +125,11 @@ class. Glyphs such as `☰` and `✕` are not used in UI controls.
 ### Buttons
 
 - **Primary:** filled `--accent` (brass in dark mode, pine in light mode) with
-  `--accent-ink`. One primary action per view or card area.
-- **Secondary:** transparent with `--border-strong` border and `--ink` text.
+  `--accent-ink`. The header CTA uses a high-contrast theme fill on the pine
+  header (cream in light mode, brass in dark mode). One primary action per view
+  or card area.
+- **Secondary:** transparent with `--border-strong` border and `--ink` text;
+  hover uses a pine-tinted surface/border.
 - **Quiet/inline:** text or inline link treatment without heavy chrome.
 - **Danger:** `--danger` fill/outline with `--danger-ink` and explicit wording;
   destructive actions keep inline confirmation.
@@ -139,9 +152,10 @@ are plain text/lines without illustrations or shimmer.
 
 ### Tabs, tags, and filters
 
-Tabs are underlined or square segmented controls, not pills. Filter tags are
-compact 2px rectangles with a clear icon button. Active state uses accent or
-pine tint plus text weight/border, not color alone.
+Tabs are underlined or square segmented controls, not pills. Active segmented
+tabs use a pine-tinted surface with an accent underline. Filter tags are compact
+2px rectangles with a clear icon button. Active state uses pine tint plus text
+weight/border/underline, not color alone.
 
 ### Sheets
 
