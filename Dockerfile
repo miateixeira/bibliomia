@@ -12,7 +12,7 @@ COPY alembic.ini ./
 ENV PATH="/app/.venv/bin:$PATH"
 ENV BIBLIOMIA_DATABASE_URL="sqlite:////data/bibliomia.db"
 
-COPY deploy/entrypoint.sh /entrypoint.sh
+COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
 EXPOSE 8000
