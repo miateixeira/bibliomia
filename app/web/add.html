@@ -179,6 +179,11 @@
                   <label for="book-authors">Authors (comma-separated)</label>
                   <input id="book-authors" type="text">
                 </div>
+                <div class="metadata-lookup-row span-2">
+                  <button id="manual-metadata-lookup" type="button" class="secondary">Find metadata using title &amp; author</button>
+                  <span id="manual-metadata-status" class="meta metadata-lookup-status" role="status" aria-live="polite"></span>
+                </div>
+                <div id="manual-metadata-proposal" class="metadata-proposal hidden span-2" aria-live="polite"></div>
                 <div class="form-field">
                   <label for="book-subtitle">Subtitle</label>
                   <input id="book-subtitle" type="text">

@@ -891,8 +891,10 @@
     return book;
   }
 
-  function renderFieldOptions(container, options, onSelect) {
+  function renderFieldOptions(container, options, onSelect, config) {
     if (!container) return;
+    config = config || {};
+    const noneLabel = config.noneLabel || "None";
     const groups = new Map();
     for (const option of options || []) {
       if (!option || !option.field) continue;
@@ -942,6 +944,26 @@
         });
         group.appendChild(label);
       }
+
+      const noneLabelEl = document.createElement("label");
+      noneLabelEl.className = "metadata-option metadata-option-none";
+      const noneRadio = document.createElement("input");
+      noneRadio.type = "radio";
+      noneRadio.name = name;
+      noneRadio.value = "__none__";
+      noneLabelEl.appendChild(noneRadio);
+      const noneValue = document.createElement("span");
+      noneValue.className = "metadata-option-value";
+      noneValue.textContent = noneLabel;
+      noneLabelEl.appendChild(noneValue);
+      noneRadio.addEventListener("change", () => {
+        group.querySelectorAll(".metadata-option").forEach((el) => el.classList.remove("selected"));
+        noneLabelEl.classList.add("selected");
+        if (typeof onSelect === "function") {
+          onSelect(field, null, { field: field, value: null, source: "none", label: noneLabel });
+        }
+      });
+      group.appendChild(noneLabelEl);
       container.appendChild(group);
     }
   }

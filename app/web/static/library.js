@@ -1708,7 +1708,8 @@ function initLibrary(access) {
     Bibliomia.renderFieldOptions(
       fieldOptionsContainer,
       data.metadata_options || [],
-      (field, value) => { fieldOverrides[field] = value; }
+      (field, value) => { fieldOverrides[field] = value; },
+      { noneLabel: "None (keep current)" }
     );
 
     if (data.warnings && data.warnings.length) {
@@ -1737,7 +1738,20 @@ function initLibrary(access) {
     apply.addEventListener("click", async () => {
       const selected = { ...proposed };
       for (const [field, value] of Object.entries(fieldOverrides)) {
-        Bibliomia.applyFieldToBook(selected, field, value);
+        if (value === null) {
+          if (field === "series") {
+            selected.series_name = book.series_name || null;
+            selected.series_position = book.series_position || null;
+          } else if (field === "authors") {
+            selected.authors = Array.isArray(book.authors) ? book.authors : [];
+          } else if (field === "genres") {
+            selected.genres = Array.isArray(book.genres) ? book.genres : [];
+          } else {
+            selected[field] = book[field] ?? null;
+          }
+        } else {
+          Bibliomia.applyFieldToBook(selected, field, value);
+        }
       }
       const payload = {
         title: selected.title,
