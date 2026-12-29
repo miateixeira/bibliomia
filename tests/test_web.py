@@ -93,6 +93,61 @@ def test_style_css_metadata_options_use_scoped_controls_and_grid(app_client: Tes
     assert '#save-form .metadata-option {' in css
 
 
+def test_design_system_tokens_fonts_and_flat_geometry(app_client: TestClient) -> None:
+    css = app_client.get("/static/style.css").text
+
+    assert '--font-display: "Fraunces"' in css
+    assert '--font-ui: "DM Sans"' in css
+    assert 'src: url("fonts/fraunces-latin.woff2") format("woff2")' in css
+    assert 'src: url("fonts/dm-sans-latin.woff2") format("woff2")' in css
+    assert "--bg: #151512;" in css
+    assert "--bg: #f4eee2;" in css
+    assert "--accent: #d99a4e;" in css
+    assert "--accent: #214e43;" in css
+    assert "--radius-sm: 2px;" in css
+    assert "--radius-lg: 3px;" in css
+    assert "#03a9f4" not in css
+    assert "border-radius: 999px" not in css
+    assert "linear-gradient" not in css
+    assert "outline: 2px solid var(--focus);" in css
+    assert "@media (prefers-reduced-motion: reduce)" in css
+
+
+def test_local_fonts_license_and_icon_sprite_served(app_client: TestClient) -> None:
+    for font in ("fraunces-latin.woff2", "dm-sans-latin.woff2", "fraunces-latin-ext.woff2", "dm-sans-latin-ext.woff2"):
+        response = app_client.get(f"/static/fonts/{font}")
+        assert response.status_code == 200, font
+        assert response.content[:4] == b"wOF2", font
+
+    for license_file in ("fraunces-OFL.txt", "dm-sans-OFL.txt"):
+        response = app_client.get(f"/static/fonts/{license_file}")
+        assert response.status_code == 200, license_file
+        assert "SIL Open Font License" in response.text
+
+    sprite = app_client.get("/static/icons.svg")
+    assert sprite.status_code == 200
+    for symbol in ("menu", "close", "sun", "moon", "search", "scan", "book", "history"):
+        assert f'id="icon-{symbol}"' in sprite.text, symbol
+
+
+def test_pages_use_svg_icons_and_theme_color_meta(app_client: TestClient) -> None:
+    for path in ("/", "/add", "/locations"):
+        html = app_client.get(path).text
+        assert '<meta name="theme-color" content="#151512">' in html, path
+        assert "static/icons.svg#icon-menu" in html, path
+        assert "☰" not in html, path
+        assert "✕" not in html, path
+        assert "theme-toggle-label" in html, path
+
+    assert "static/icons.svg#icon-close" in app_client.get("/").text
+
+    theme_js = app_client.get("/static/theme.js").text
+    assert 'meta[name="theme-color"]' in theme_js
+    assert "#151512" in theme_js
+    assert "#f4eee2" in theme_js
+    assert 'isDark ? "sun" : "moon"' in theme_js
+
+
 def test_add_copy_form_present(app_client: TestClient) -> None:
     response = app_client.get("/add")
 
