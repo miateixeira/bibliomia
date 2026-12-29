@@ -399,6 +399,37 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert 'e.key === "Escape"' in response.text
 
 
+def test_library_grid_list_and_placeholder_contracts(app_client: TestClient) -> None:
+    css = app_client.get("/static/style.css").text
+    card_block = css.split(".book-card {", 1)[1].split("}", 1)[0]
+
+    assert "background: transparent;" in card_block
+    assert "border: 0;" in card_block
+    assert "border: 1px solid" not in card_block
+    assert ".book-list-header" in css
+    assert ".view-list .book-card" in css
+    assert ".book-status-dot" in css
+    assert ".book-cover-placeholder::before" in css
+    assert ".cover-placeholder-title" in css
+    assert ".state-message" in css
+    assert "linear-gradient" not in css
+
+    js = app_client.get("/static/library.js").text
+    assert "bookListHeader" in js
+    assert "bookCoverPlaceholder" in js
+    assert "bookAvailability" in js
+    assert "cover-placeholder-inner" in js
+    assert "cover-placeholder-title" in js
+    assert "cover-placeholder-mark" in js
+    assert "book-status-dot" in js
+    assert "available_copies" in js
+    assert "checked_out_copies" in js
+    assert "total_copies" in js
+    assert "Reference only" in js
+    assert "renderStateMessage" in js
+    assert "Loading books..." in js
+
+
 def test_locations_page_served(app_client: TestClient) -> None:
     response = app_client.get("/locations")
 
