@@ -1,3 +1,4 @@
+import html
 import re
 from pathlib import Path
 
@@ -183,18 +184,31 @@ def test_readme_badges_use_themed_urls_and_kofi_link() -> None:
         'style=flat-square&amp;labelColor=214e43&amp;color=8b5c22"',
         'href="LICENSE"',
         'src="https://img.shields.io/github/license/miateixeira/bibliomia?'
-        'style=flat-square&amp;labelColor=8b5c22&amp;color=214e43"',
+        'style=flat-square&amp;labelColor=a9553b&amp;color=1c3a32"',
         'href="bibliomia-addon/DOCS.md"',
-        'src="https://img.shields.io/badge/Home%20Assistant-add--on-1c3a32?'
-        'style=flat-square&amp;labelColor=a9553b&amp;logo=homeassistant'
+        'src="https://img.shields.io/badge/Home%20Assistant-add--on-214e43?'
+        'style=flat-square&amp;labelColor=8b5c22&amp;logo=homeassistant'
         '&amp;logoColor=f7f0df"',
         'href="https://ko-fi.com/niorumia"',
-        'src="https://img.shields.io/badge/donate-Ko--fi-9a432d?'
-        'style=flat-square&amp;labelColor=1c3a32&amp;logo=kofi'
+        'src="https://img.shields.io/badge/donate-Ko--fi-1c3a32?'
+        'style=flat-square&amp;labelColor=9a432d&amp;logo=kofi'
         '&amp;logoColor=f7f0df"',
     )
     for badge in expected_badges:
         assert badge in readme, badge
+
+    badge_colors: list[str] = []
+    for raw_url in re.findall(r'<img src="(https://img\.shields\.io/[^"]+)"', readme):
+        url = html.unescape(raw_url)
+        label_color = re.search(r"labelColor=([0-9a-fA-F]{6})", url)
+        value_color = re.search(r"[?&]color=([0-9a-fA-F]{6})", url)
+        if label_color:
+            badge_colors.append("#" + label_color.group(1).lower())
+        badge_colors.append(
+            "#" + value_color.group(1).lower() if value_color else "status-color"
+        )
+    for left, right in zip(badge_colors, badge_colors[1:], strict=False):
+        assert left != right, (left, right)
 
     for foreground, background in (
         ("#ffffff", "#214e43"),
