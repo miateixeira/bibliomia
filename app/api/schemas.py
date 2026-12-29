@@ -267,6 +267,19 @@ class BookPatch(BaseModel):
         return normalize_text(value) if isinstance(value, str) else value
 
 
+class MetadataLookupRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=500)
+    authors: list[str] = Field(default_factory=list)
+
+
+class MetadataLookupResponse(BaseModel):
+    source: str | None
+    proposed_book: BookBase | None
+    warnings: list[str] = Field(default_factory=list)
+    cover_candidates: list[CoverOption] = Field(default_factory=list)
+    metadata_options: list[MetadataFieldOption] = Field(default_factory=list)
+
+
 class MetadataRefreshResponse(BaseModel):
     source: str | None
     proposed_book: BookBase | None

@@ -579,7 +579,19 @@ def test_reference_only_book_cannot_be_checked_out(client: TestClient) -> None:
     assert loan.status_code == 201
 
 
-def test_create_copy_without_isbn_creates_manual_book(client: TestClient) -> None:
+def test_create_copy_without_isbn_creates_manual_book(
+    client: TestClient, monkeypatch
+) -> None:
+    from app.api import routes as routes_module
+
+    async def fake_resolve_title_author(self, title, authors=None):
+        assert title == "A Book With No ISBN"
+        assert authors == ["Unknown Author"]
+        return None
+
+    monkeypatch.setattr(
+        routes_module.MetadataResolver, "resolve_title_author", fake_resolve_title_author
+    )
     location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
     response = client.post(
         "/v1/copies",
@@ -601,7 +613,131 @@ def test_create_copy_without_isbn_creates_manual_book(client: TestClient) -> Non
     assert data["book"]["identifiers"] == []
     book_id = data["book_id"]
     assert client.get(f"/v1/books/{book_id}").json()["identifiers"] == []
-    assert client.post(f"/v1/books/{book_id}/refresh-metadata").status_code == 400
+    refresh = client.post(f"/v1/books/{book_id}/refresh-metadata")
+    assert refresh.status_code == 200
+    assert refresh.json()["source"] is None
+    assert refresh.json()["proposed_book"] is None
+    assert "No metadata found" in refresh.json()["warnings"][0]
+
+
+def test_lookup_metadata_by_title_and_author(client: TestClient, monkeypatch) -> None:
+    from app.api import routes as routes_module
+    from app.api.schemas import BookBase, CoverOption, MetadataFieldOption
+    from app.services.metadata import MetadataResult
+
+    seen = {}
+
+    async def fake_resolve_title_author(self, title, authors=None):
+        seen["title"] = title
+        seen["authors"] = authors
+        return MetadataResult(
+            source="google_books",
+            book=BookBase(
+                title="Manual Older Book",
+                authors=["Jane Doe"],
+                publisher="Google Press",
+                published_date="1921",
+                cover_url="https://covers.example/google.jpg",
+                description="A summary.",
+                metadata_source="google_books",
+            ),
+            warnings=[],
+            cover_candidates=[
+                CoverOption(
+                    url="https://covers.example/google.jpg",
+                    source="google_books",
+                    label="Google Books",
+                )
+            ],
+            field_options=[
+                MetadataFieldOption(
+                    field="publisher",
+                    value="Google Press",
+                    source="google_books",
+                    label="Google Books",
+                    is_default=True,
+                ),
+                MetadataFieldOption(
+                    field="publisher",
+                    value="Open Library Press",
+                    source="open_library",
+                    label="Open Library",
+                ),
+            ],
+        )
+
+    monkeypatch.setattr(
+        routes_module.MetadataResolver, "resolve_title_author", fake_resolve_title_author
+    )
+    response = client.post(
+        "/v1/books/lookup-metadata",
+        json={"title": " Manual Older Book ", "authors": ["Jane Doe"]},
+    )
+
+    assert response.status_code == 200, response.text
+    assert seen == {"title": "Manual Older Book", "authors": ["Jane Doe"]}
+    data = response.json()
+    assert data["source"] == "google_books"
+    assert data["proposed_book"]["title"] == "Manual Older Book"
+    assert data["proposed_book"]["publisher"] == "Google Press"
+    assert [cover["url"] for cover in data["cover_candidates"]] == [
+        "https://covers.example/google.jpg"
+    ]
+    assert [option["value"] for option in data["metadata_options"]] == [
+        "Google Press",
+        "Open Library Press",
+    ]
+
+    blank = client.post("/v1/books/lookup-metadata", json={"title": "   "})
+    assert blank.status_code == 400
+
+
+def test_refresh_metadata_without_isbn_uses_title_and_author(client: TestClient, monkeypatch) -> None:
+    from app.api import routes as routes_module
+    from app.api.schemas import BookBase
+    from app.services.metadata import MetadataResult
+
+    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {
+                "title": "No ISBN Book",
+                "authors": ["Manual Author"],
+                "metadata_source": "manual",
+            },
+        },
+    ).json()
+    seen = {}
+
+    async def fake_resolve_title_author(self, title, authors=None):
+        seen["title"] = title
+        seen["authors"] = authors
+        return MetadataResult(
+            source="open_library",
+            book=BookBase(
+                title="No ISBN Book",
+                authors=["Manual Author"],
+                published_date="1955",
+                description="Found summary.",
+                metadata_source="open_library",
+            ),
+            warnings=[],
+        )
+
+    monkeypatch.setattr(
+        routes_module.MetadataResolver, "resolve_title_author", fake_resolve_title_author
+    )
+    response = client.post(f"/v1/books/{copy['book_id']}/refresh-metadata")
+
+    assert response.status_code == 200, response.text
+    assert seen == {"title": "No ISBN Book", "authors": ["Manual Author"]}
+    data = response.json()
+    assert data["source"] == "open_library"
+    assert data["proposed_book"]["published_date"] == "1955"
+    assert data["proposed_book"]["description"] == "Found summary."
 
 
 def test_search_books_requires_a_query(client: TestClient) -> None:

@@ -37,6 +37,78 @@ class MetadataResult:
     field_options: list[MetadataFieldOption] = field(default_factory=list)
 
 
+def _search_match_text(value: str | None) -> str:
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    return re.sub(r"[^a-z0-9]+", " ", text.casefold()).strip()
+
+
+def _title_match_keys(value: str | None) -> set[str]:
+    key = _search_match_text(value)
+    if not key:
+        return set()
+    keys = {key}
+    if key.startswith("the "):
+        keys.add(key[4:])
+    return keys
+
+
+def _authors_match(query_author: str | None, candidate_authors: list[str] | None) -> bool:
+    query_key = _search_match_text(query_author)
+    if not query_key:
+        return True
+    query_tokens = {token for token in query_key.split() if len(token) > 1}
+    for author in candidate_authors or []:
+        author_key = _search_match_text(author)
+        if not author_key:
+            continue
+        if query_key == author_key or query_key in author_key or author_key in query_key:
+            return True
+        author_tokens = {token for token in author_key.split() if len(token) > 1}
+        if query_tokens & author_tokens:
+            return True
+    return False
+
+
+def _metadata_result_from_search(candidate: BookSearchResult) -> MetadataResult:
+    description = candidate.description or None
+    book = BookBase(
+        title=candidate.title,
+        subtitle=candidate.subtitle,
+        authors=list(candidate.authors or []),
+        genres=list(candidate.genres or []),
+        series_name=candidate.series_name,
+        series_position=candidate.series_position,
+        description=description,
+        publisher=candidate.publisher,
+        published_date=candidate.published_date,
+        cover_url=candidate.cover_url,
+        metadata_source=candidate.metadata_source or candidate.source,
+    )
+    descriptions = (
+        [DescriptionCandidate(text=description, source=candidate.source)] if description else []
+    )
+    cover_url = _normalize_cover_url(candidate.cover_url)
+    covers = (
+        [
+            CoverOption(
+                url=cover_url,
+                source=candidate.source,
+                label=_PROVIDER_LABELS.get(candidate.source, candidate.source),
+            )
+        ]
+        if cover_url
+        else []
+    )
+    return MetadataResult(
+        source=candidate.source,
+        book=book,
+        warnings=[],
+        description_candidates=descriptions,
+        cover_candidates=covers,
+    )
+
+
 class MetadataResolver:
     def __init__(
         self,
@@ -61,7 +133,11 @@ class MetadataResolver:
         results = [result for result in provider_results if isinstance(result, MetadataResult)]
         if not results:
             return None
+        return self._merge_results(results)
 
+    def _merge_results(self, results: list[MetadataResult]) -> MetadataResult | None:
+        if not results:
+            return None
         prepared = []  # (source, direct_series, parsed_series, adjusted_result)
         for result in results:
             original_series = (result.book.series_name, result.book.series_position)
@@ -179,6 +255,90 @@ class MetadataResolver:
             field_options=_metadata_field_options(prepared, merged_book, chosen_description),
         )
 
+    async def _search_provider_results(
+        self,
+        *,
+        query: str | None = None,
+        title: str | None = None,
+        author: str | None = None,
+    ) -> list[BookSearchResult]:
+        provider_results = await asyncio.gather(
+            self._search_google_books(title=title, author=author, query=query),
+            self._search_open_library(title=title, author=author, query=query),
+            self._search_library_of_congress(title=title, author=author, query=query),
+            self._search_openalex(title=title, author=author, query=query),
+            return_exceptions=True,
+        )
+        merged: list[BookSearchResult] = []
+        for result_list in provider_results:
+            if isinstance(result_list, list):
+                merged.extend(result_list)
+        return merged
+
+    async def resolve_title_author(
+        self,
+        title: str,
+        authors: list[str] | None = None,
+    ) -> MetadataResult | None:
+        title = (title or "").strip()
+        if not title:
+            return None
+        author = next(
+            (name.strip() for name in (authors or []) if isinstance(name, str) and name.strip()),
+            None,
+        )
+        raw_candidates = await self._search_provider_results(title=title, author=author)
+        if not raw_candidates:
+            return None
+
+        title_keys = _title_match_keys(title)
+
+        def exact_title(candidate: BookSearchResult) -> bool:
+            return bool(title_keys & _title_match_keys(candidate.title))
+
+        def partial_title(candidate: BookSearchResult) -> bool:
+            candidate_keys = _title_match_keys(candidate.title)
+            return any(
+                len(query_key) >= 4
+                and any(query_key in cand_key or cand_key in query_key for cand_key in candidate_keys)
+                for query_key in title_keys
+            )
+
+        matching = [
+            candidate
+            for candidate in raw_candidates
+            if exact_title(candidate) and _authors_match(author, candidate.authors)
+        ]
+        if not matching:
+            matching = [
+                candidate
+                for candidate in raw_candidates
+                if partial_title(candidate) and _authors_match(author, candidate.authors)
+            ]
+        if not matching:
+            return None
+
+        deduped: list[BookSearchResult] = []
+        seen: set[tuple[Any, ...]] = set()
+        for candidate in matching:
+            key = (
+                candidate.source,
+                _search_match_text(candidate.title),
+                _search_match_text(candidate.subtitle),
+                tuple(_search_match_text(name) for name in candidate.authors or []),
+                candidate.published_date,
+                _search_match_text(candidate.publisher),
+                candidate.cover_url,
+                (candidate.description or "")[:120],
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            deduped.append(candidate)
+            if len(deduped) >= 12:
+                break
+        return self._merge_results([_metadata_result_from_search(c) for c in deduped])
+
     async def search(
         self,
         *,
@@ -186,29 +346,20 @@ class MetadataResolver:
         title: str | None = None,
         author: str | None = None,
     ) -> list[BookSearchResult]:
-        results = await asyncio.gather(
-            self._search_google_books(title=title, author=author, query=query),
-            self._search_open_library(title=title, author=author, query=query),
-            self._search_library_of_congress(title=title, author=author, query=query),
-            self._search_openalex(title=title, author=author, query=query),
-            return_exceptions=True,
-        )
+        candidates = await self._search_provider_results(query=query, title=title, author=author)
         seen: set[tuple[str, str]] = set()
         merged: list[BookSearchResult] = []
-        for result_list in results:
-            if not isinstance(result_list, list):
+        for candidate in candidates:
+            key = (
+                re.sub(r"[^a-z0-9]+", " ", (candidate.title or "").casefold()).strip(),
+                re.sub(r"[^a-z0-9]+", " ", ((candidate.authors or [""])[0] or "").casefold()).strip(),
+            )
+            if key in seen:
                 continue
-            for candidate in result_list:
-                key = (
-                    re.sub(r"[^a-z0-9]+", " ", (candidate.title or "").casefold()).strip(),
-                    re.sub(r"[^a-z0-9]+", " ", ((candidate.authors or [""])[0] or "").casefold()).strip(),
-                )
-                if key in seen:
-                    continue
-                seen.add(key)
-                merged.append(candidate)
-                if len(merged) >= 12:
-                    return merged
+            seen.add(key)
+            merged.append(candidate)
+            if len(merged) >= 12:
+                return merged
         return merged
 
     @staticmethod
