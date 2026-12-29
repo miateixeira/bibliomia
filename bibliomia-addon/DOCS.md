@@ -113,7 +113,9 @@ Admins can open **Add book** from the header menu.
 - **Manage copies (admins):** bulk move or remove copies. Checked-out copies
   can be moved but not removed until returned. Removing a book's last copy
   deletes the book record; removed copies lose their loan history.
-- **Manage locations (admins):** create and edit shelf locations.
+- **Manage locations (admins):** create, edit, activate/deactivate, or
+  permanently delete unused shelf locations. Locations with assigned copies
+  must have their copies moved or removed first.
 - **Clean genres (admins):** re-normalize existing stored genre labels.
 - **Owner settings (admins):** choose which discovered Home Assistant
   `person.*` accounts appear as owner options using checkboxes, or reset to

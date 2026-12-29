@@ -150,7 +150,8 @@ without scanning it again.
 Admins have additional actions in the header menu:
 
 - **Add book**
-- **Manage locations**
+- **Manage locations** to add, activate/deactivate, or permanently delete
+  unused shelves (move or remove copies before deleting a location)
 - **Manage copies** for bulk moving or removing copies
 - **Clean genres** for normalizing existing genre labels
 - **Owner settings** to choose which Home Assistant `person.*` accounts appear as owner options
