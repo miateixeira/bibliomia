@@ -13,6 +13,7 @@ DOC_FILES = [
     ROOT / "bibliomia-addon" / "README.md",
     ROOT / "docs" / "DEVELOPMENT.md",
     ROOT / "docs" / "SPEC.md",
+    ROOT / "docs" / "RELEASE_NOTES.md",
     ROOT / "docs" / "DESIGN.md",
     ROOT / "docs" / "branding" / "README.md",
     ROOT / "deploy" / "README.md",
@@ -147,9 +148,14 @@ def test_documentation_describes_current_release_and_features() -> None:
     development = " ".join(_doc_text("docs/DEVELOPMENT.md").split())
     spec = " ".join(_doc_text("docs/SPEC.md").split())
 
-    assert "Current baseline (v0.4.1)" in spec
+    assert "Current baseline (v1.0.0)" in spec
     assert "Current baseline (v0.1.46)" not in spec
     assert "Known gaps before 1.0" not in spec
+
+    release_notes = " ".join(_doc_text("docs/RELEASE_NOTES.md").split())
+    assert "Bibliomia 1.0.0 release notes" in release_notes
+    assert "OCR" in release_notes
+    assert "Upgrade notes" in release_notes
 
     for text in (readme, docs, spec):
         assert "OCR" in text
