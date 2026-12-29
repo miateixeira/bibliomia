@@ -87,6 +87,68 @@
     return /^\d{9}[\dX]$/.test(compact) || /^\d{13}$/.test(compact);
   }
 
+  function isIsbn13Value(value) {
+    const compact = String(value ?? "").replace(/[\s-]/g, "");
+    if (!/^97[89]\d{10}$/.test(compact)) return false;
+    let sum = 0;
+    for (let index = 0; index < 12; index += 1) {
+      sum += Number(compact[index]) * (index % 2 === 0 ? 1 : 3);
+    }
+    return (10 - (sum % 10)) % 10 === Number(compact[12]);
+  }
+
+  function isIsbn10Value(value) {
+    const compact = String(value ?? "")
+      .replace(/[\s-]/g, "")
+      .toUpperCase()
+      .replace(/^ISBN(?:-1[03])?:?/, "");
+    if (!/^\d{9}[\dX]$/.test(compact)) return false;
+    let sum = 0;
+    for (let index = 0; index < 9; index += 1) {
+      sum += Number(compact[index]) * (10 - index);
+    }
+    const last = compact[9] === "X" ? 10 : Number(compact[9]);
+    return (sum + last) % 11 === 0;
+  }
+
+  function isIsbnBarcode(value) {
+    return isIsbn13Value(value) || isIsbn10Value(value);
+  }
+
+  function extractIsbnCandidates(text) {
+    const normalized = String(text ?? "")
+      .replace(/[Oo]/g, "0")
+      .replace(/[IilL|]/g, "1");
+    const found = [];
+    const seen = new Set();
+    for (const line of normalized.split(/\r?\n/)) {
+      const chunks = line.match(/[0-9Xx][0-9Xx \t-]*[0-9Xx]|[0-9Xx]/g) || [];
+      for (const chunk of chunks) {
+        const tokens = chunk
+          .split(/[ \t]+/)
+          .map((token) => token.replace(/-/g, ""))
+          .filter(Boolean);
+        for (let start = 0; start < tokens.length; start += 1) {
+          let combined = "";
+          for (let index = start; index < tokens.length; index += 1) {
+            combined += tokens[index];
+            if (!/^[0-9Xx]+$/.test(tokens[index])) break;
+            if (combined.length === 10 || combined.length === 13) {
+              const candidate = combined.toUpperCase();
+              if (isIsbnBarcode(candidate) && !seen.has(candidate)) {
+                seen.add(candidate);
+                found.push(candidate);
+              }
+              break;
+            }
+            if (combined.length > 13) break;
+          }
+        }
+      }
+    }
+    return found;
+  }
+
   function setupScanner(onDecoded, options) {
     options = options || {};
     const scannerDiv = document.getElementById(options.scannerId || "scanner");
@@ -94,6 +156,15 @@
     const scanHint = document.getElementById(options.hintId || "scan-hint");
     const diagnosticsEl = document.getElementById(options.diagnosticsId || "scan-diagnostics");
     const statusEl = document.getElementById(options.statusId || "status");
+    const manualInput = document.getElementById(options.manualInputId || "manual-input");
+    let ocrChoicesEl = document.getElementById(options.choicesId || "scan-ocr-choices");
+    if (!ocrChoicesEl && scanButton) {
+      ocrChoicesEl = document.createElement("div");
+      ocrChoicesEl.id = "scan-ocr-choices";
+      ocrChoicesEl.className = "ocr-choices hidden";
+      ocrChoicesEl.setAttribute("aria-live", "polite");
+      scanButton.insertAdjacentElement("afterend", ocrChoicesEl);
+    }
     let scanner = null;
     let scanning = false;
     let lastIgnoredAt = 0;
@@ -122,6 +193,16 @@
     let nativeDetectorChecked = false;
     let photoDeadline = 0;
     let lastPhotoRejected = null;
+    let photoScanning = false;
+    let lastNotifiedNonIsbn = null;
+    let tesseractLoadPromise = null;
+    let tesseractWorkerPromise = null;
+    let tesseractWorker = null;
+    let ocrRunActive = false;
+    let lastOcrFailureValue = null;
+    let lastOcrFailureAt = 0;
+    const OCR_TIMEOUT_MS = 7000;
+    const OCR_MAX_DIM = 1800;
 
     const diagnostics = {
       secureContext: !!window.isSecureContext,
@@ -138,6 +219,13 @@
       lastRejected: null,
       attempts: 0,
       attemptLog: [],
+      ocrLoaded: false,
+      ocrAttempts: 0,
+      ocrLastMs: null,
+      ocrTimings: [],
+      ocrLastText: null,
+      ocrCandidates: [],
+      ocrError: null,
     };
 
     function updateDiagnostics() {
@@ -146,13 +234,18 @@
       const photoDecoders = [
         diagnostics.nativeDetector ? "native BarcodeDetector" : null,
         diagnostics.zxingWasm ? "zxing-wasm" : null,
-      ].filter(Boolean).join(" + ") || "none";
+        "OCR fallback (Tesseract.js)",
+      ].filter(Boolean).join(" + ");
+      const ocrStatus = diagnostics.ocrLoaded
+        ? "loaded locally"
+        : (diagnostics.ocrError ? "unavailable: " + diagnostics.ocrError : "available (lazy)");
       const lines = [
         ["Mode", diagnostics.mode],
         ["Secure context (live camera)", diagnostics.secureContext ? "yes" : "no"],
         ["Camera API available", diagnostics.mediaDevices ? "yes" : "no"],
         ["Live scanner loaded", diagnostics.html5qrcode ? "yes" : "no"],
         ["Photo decoders", photoDecoders],
+        ["OCR fallback (Tesseract.js)", ocrStatus],
         ["Camera permission", diagnostics.permission],
         ["Photo decode attempts", String(diagnostics.attempts)],
         ["Attempt timings", diagnostics.attemptLog.length ? diagnostics.attemptLog.slice(-10).join("; ") : "none"],
@@ -160,6 +253,12 @@
         ["Last error", diagnostics.lastError || "none"],
         ["Last decoded value", diagnostics.lastDecoded || "none"],
         ["Last ignored/rejected barcode", diagnostics.lastRejected || "none"],
+        ["OCR attempts", String(diagnostics.ocrAttempts)],
+        ["OCR timings", diagnostics.ocrTimings.length ? diagnostics.ocrTimings.slice(-10).join("; ") : "none"],
+        ["OCR last duration", diagnostics.ocrLastMs != null ? diagnostics.ocrLastMs + "ms" : "none"],
+        ["OCR raw text", diagnostics.ocrLastText || "none"],
+        ["OCR candidates", diagnostics.ocrCandidates.length ? diagnostics.ocrCandidates.join(", ") : "none"],
+        ["OCR last error", diagnostics.ocrError || "none"],
       ];
       const list = document.createElement("dl");
       list.className = "diagnostics-list";
@@ -205,6 +304,7 @@
       return {
         start: async () => {},
         stop: async () => {},
+        reset: () => {},
         getDiagnostics: () => ({ ...diagnostics }),
       };
     }
@@ -284,6 +384,387 @@
       return true;
     }
 
+    function getStaticBaseUrl() {
+      const script = document.querySelector('script[src*="common.js"]');
+      return script ? new URL(".", script.src).href : new URL("static/", document.baseURI).href;
+    }
+
+    function loadScriptOnce(src) {
+      return new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = src;
+        script.async = true;
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error("Could not load OCR assets."));
+        document.head.appendChild(script);
+      });
+    }
+
+    async function ensureTesseractLibrary() {
+      if (global.Tesseract && typeof global.Tesseract.createWorker === "function") {
+        diagnostics.ocrLoaded = true;
+        return global.Tesseract;
+      }
+      if (!tesseractLoadPromise) {
+        const base = getStaticBaseUrl();
+        const scriptUrl = new URL("vendor/tesseract.min.js", base).href;
+        tesseractLoadPromise = loadScriptOnce(scriptUrl)
+          .then(() => {
+            if (!global.Tesseract || typeof global.Tesseract.createWorker !== "function") {
+              throw new Error("OCR library unavailable.");
+            }
+            diagnostics.ocrLoaded = true;
+            diagnostics.ocrError = null;
+            updateDiagnostics();
+            return global.Tesseract;
+          })
+          .catch((err) => {
+            tesseractLoadPromise = null;
+            diagnostics.ocrLoaded = false;
+            diagnostics.ocrError = String(err && err.message ? err.message : err);
+            updateDiagnostics();
+            throw err;
+          });
+      }
+      return tesseractLoadPromise;
+    }
+
+    async function getOcrWorker() {
+      if (tesseractWorker) return tesseractWorker;
+      if (!tesseractWorkerPromise) {
+        tesseractWorkerPromise = (async () => {
+          const Tesseract = await ensureTesseractLibrary();
+          const base = getStaticBaseUrl();
+          const worker = await Tesseract.createWorker("eng", 1, {
+            workerPath: new URL("vendor/tesseract-worker.min.js", base).href,
+            corePath: new URL("vendor/tesseract-core-simd-lstm.wasm.js", base).href,
+            langPath: new URL("vendor/tessdata", base).href,
+            workerBlobURL: false,
+            gzip: true,
+            errorHandler: (err) => {
+              diagnostics.ocrError = String(err && err.message ? err.message : err);
+              updateDiagnostics();
+            },
+          });
+          try {
+            await worker.setParameters({
+              tessedit_char_whitelist: "0123456789Xx- ",
+              tessedit_pageseg_mode: "11",
+              preserve_interword_spaces: "1",
+            });
+          } catch (err) {
+            try { await worker.terminate(); } catch (terminateErr) { /* best effort */ }
+            throw err;
+          }
+          tesseractWorker = worker;
+          diagnostics.ocrLoaded = true;
+          diagnostics.ocrError = null;
+          updateDiagnostics();
+          return worker;
+        })().catch((err) => {
+          tesseractWorkerPromise = null;
+          tesseractWorker = null;
+          diagnostics.ocrError = String(err && err.message ? err.message : err);
+          updateDiagnostics();
+          throw err;
+        });
+      }
+      return tesseractWorkerPromise;
+    }
+
+    async function disposeOcrWorker() {
+      const worker = tesseractWorker;
+      const pending = tesseractWorkerPromise;
+      tesseractWorker = null;
+      tesseractWorkerPromise = null;
+      if (worker && typeof worker.terminate === "function") {
+        try { await worker.terminate(); } catch (err) { /* best effort */ }
+      } else if (pending) {
+        pending.then((lateWorker) => {
+          if (lateWorker && typeof lateWorker.terminate === "function") {
+            lateWorker.terminate().catch(() => {});
+          }
+        }).catch(() => {});
+      }
+    }
+
+    function ocrTimeoutError() {
+      const error = new Error("OCR timed out.");
+      error.code = "OCR_TIMEOUT";
+      return error;
+    }
+
+    function withDeadline(promise, deadline) {
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) return Promise.reject(ocrTimeoutError());
+      return new Promise((resolve, reject) => {
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          reject(ocrTimeoutError());
+        }, remaining);
+        Promise.resolve(promise).then(
+          (value) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(value);
+          },
+          (err) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            reject(err);
+          }
+        );
+      });
+    }
+
+    async function prepareOcrCanvas(source) {
+      let drawable = source;
+      if (source && typeof Blob !== "undefined" && source instanceof Blob) {
+        drawable = await loadImage(source);
+      }
+      if (!drawable) throw new Error("No image available for OCR.");
+      const width = drawable.videoWidth || drawable.naturalWidth || drawable.width || 0;
+      const height = drawable.videoHeight || drawable.naturalHeight || drawable.height || 0;
+      if (!width || !height) throw new Error("Could not read image dimensions for OCR.");
+      const scale = Math.min(1, OCR_MAX_DIM / Math.max(width, height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Could not prepare OCR image.");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(drawable, 0, 0, width, height, 0, 0, canvas.width, canvas.height);
+      return canvas;
+    }
+
+    async function buildOcrVariants(source) {
+      const baseCanvas = await prepareOcrCanvas(source);
+      const variants = [{ canvas: baseCanvas, label: "full " + baseCanvas.width + "px" }];
+      const data = canvasImageData(baseCanvas);
+      if (!data) return variants;
+      const bands = detectBarcodeBands(data);
+      for (let index = 0; index < bands.length; index += 1) {
+        const band = bands[index];
+        const expand = Math.max(Math.round(band.height * 0.8), 80);
+        const y0 = Math.max(0, band.y - expand);
+        const y1 = Math.min(data.height, band.y + band.height + expand);
+        if (y1 <= y0) continue;
+        const crop = document.createElement("canvas");
+        crop.width = data.width;
+        crop.height = y1 - y0;
+        const ctx = crop.getContext("2d");
+        if (!ctx) continue;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, crop.width, crop.height);
+        ctx.drawImage(baseCanvas, 0, y0, data.width, crop.height, 0, 0, data.width, crop.height);
+        variants.push({ canvas: crop, label: "barcode band " + (index + 1) + " crop" });
+      }
+      return variants;
+    }
+
+    function hideOcrChoices() {
+      if (!ocrChoicesEl) return;
+      ocrChoicesEl.replaceChildren();
+      ocrChoicesEl.classList.add("hidden");
+    }
+
+    function emitDecoded(text, meta) {
+      hideOcrChoices();
+      onDecoded(text, meta || {});
+    }
+
+    function focusManualInput() {
+      if (!manualInput) return;
+      try {
+        manualInput.focus({ preventScroll: true });
+        if (typeof manualInput.scrollIntoView === "function") {
+          manualInput.scrollIntoView({ block: "nearest" });
+        }
+      } catch (err) {
+        // best effort
+      }
+    }
+
+    function showOcrChoices(candidates, options) {
+      if (!ocrChoicesEl) {
+        focusManualInput();
+        return;
+      }
+      options = options || {};
+      hideOcrChoices();
+      ocrChoicesEl.classList.remove("hidden");
+      const title = document.createElement("p");
+      title.className = "ocr-choices-title";
+      title.textContent = "Multiple printed ISBNs found — choose one or edit the ISBN below.";
+      ocrChoicesEl.appendChild(title);
+      const actions = document.createElement("div");
+      actions.className = "ocr-choices-actions";
+      for (const candidate of candidates) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "secondary ocr-choice-button";
+        button.textContent = candidate;
+        button.addEventListener("click", () => {
+          if (manualInput) manualInput.value = candidate;
+          setScanStatus("Read printed ISBN " + candidate + " from the image.");
+          emitDecoded(candidate, { source: "ocr" });
+        });
+        actions.appendChild(button);
+      }
+      if (typeof options.resumeScanning === "function") {
+        const resume = document.createElement("button");
+        resume.type = "button";
+        resume.className = "secondary ocr-choice-button";
+        resume.textContent = "Resume scanning";
+        resume.addEventListener("click", () => {
+          hideOcrChoices();
+          options.resumeScanning();
+        });
+        actions.appendChild(resume);
+      }
+      ocrChoicesEl.appendChild(actions);
+      if (manualInput) manualInput.value = candidates[0] || "";
+      const firstChoice = actions.querySelector("button");
+      if (firstChoice) firstChoice.focus({ preventScroll: true });
+    }
+
+    function notifyNonIsbnDuringPhoto(value) {
+      if (!photoScanning || !value || value === lastNotifiedNonIsbn) return;
+      lastNotifiedNonIsbn = value;
+      diagnostics.ocrError = null;
+      updateDiagnostics();
+      setScanStatus(
+        "This barcode is not an ISBN (" + value
+        + "). Looking for the printed ISBN in the image... this can take a few seconds."
+      );
+    }
+
+    async function runOcrFallback(source) {
+      if (ocrRunActive) {
+        return { candidates: [], rawText: diagnostics.ocrLastText || "", error: "OCR already running." };
+      }
+      ocrRunActive = true;
+      diagnostics.ocrAttempts += 1;
+      diagnostics.ocrError = null;
+      diagnostics.ocrTimings = [];
+      diagnostics.ocrCandidates = [];
+      diagnostics.ocrLastText = null;
+      updateDiagnostics();
+      const started = performance.now();
+      const deadline = started + OCR_TIMEOUT_MS;
+      try {
+        const worker = await withDeadline(getOcrWorker(), deadline);
+        const variants = await buildOcrVariants(source);
+        let combinedText = "";
+        const candidates = [];
+        for (const variant of variants) {
+          if (performance.now() >= deadline) throw ocrTimeoutError();
+          const t0 = performance.now();
+          const result = await withDeadline(worker.recognize(variant.canvas), deadline);
+          const ms = Math.round(performance.now() - t0);
+          diagnostics.ocrTimings.push(variant.label + " " + ms + "ms");
+          const text = String(result && result.data && result.data.text ? result.data.text : "");
+          combinedText += (combinedText ? "\n" : "") + text;
+          diagnostics.ocrLastText = combinedText.trim().slice(0, 2000);
+          const found = extractIsbnCandidates(text);
+          for (const candidate of found) {
+            if (!candidates.includes(candidate)) candidates.push(candidate);
+          }
+          diagnostics.ocrCandidates = candidates.slice();
+          updateDiagnostics();
+          if (candidates.length) break;
+        }
+        diagnostics.ocrLastMs = Math.round(performance.now() - started);
+        if (!candidates.length) diagnostics.ocrError = "No printed ISBN found in the image.";
+        updateDiagnostics();
+        return { candidates: candidates.slice(), rawText: combinedText, durationMs: diagnostics.ocrLastMs };
+      } catch (err) {
+        diagnostics.ocrLastMs = Math.round(performance.now() - started);
+        diagnostics.ocrError = String(err && err.message ? err.message : err);
+        diagnostics.lastError = "OCR: " + diagnostics.ocrError;
+        updateDiagnostics();
+        if (err && err.code === "OCR_TIMEOUT") await disposeOcrWorker();
+        return {
+          candidates: [],
+          rawText: diagnostics.ocrLastText || "",
+          error: diagnostics.ocrError,
+          timedOut: !!(err && err.code === "OCR_TIMEOUT"),
+          durationMs: diagnostics.ocrLastMs,
+        };
+      } finally {
+        ocrRunActive = false;
+      }
+    }
+
+    function captureVideoFrame() {
+      const video = scannerDiv ? scannerDiv.querySelector("video") : null;
+      if (!video || !video.videoWidth || !video.videoHeight) return null;
+      const scale = Math.min(1, OCR_MAX_DIM / Math.max(video.videoWidth, video.videoHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(video, 0, 0, video.videoWidth, video.videoHeight, 0, 0, canvas.width, canvas.height);
+      return canvas;
+    }
+
+    async function handleLiveNonIsbn(barcodeValue) {
+      if (ocrRunActive) return;
+      const frame = captureVideoFrame();
+      await stopLive();
+      if (!frame) {
+        diagnostics.lastError = "Could not capture camera frame for OCR.";
+        updateDiagnostics();
+        lastOcrFailureValue = barcodeValue;
+        lastOcrFailureAt = Date.now();
+        setScanError(
+          "Could not read a printed ISBN from the camera frame. Keep the book steady and try again, or enter the ISBN manually."
+        );
+        await startLive({ preserveStatus: true });
+        return;
+      }
+      setScanStatus(
+        "This barcode is not an ISBN (" + barcodeValue
+        + "). Looking for the printed ISBN in the image... this can take a few seconds."
+      );
+      const result = await runOcrFallback(frame);
+      const candidates = result.candidates || [];
+      if (candidates.length === 1) {
+        const candidate = candidates[0];
+        diagnostics.lastDecoded = candidate;
+        diagnostics.lastDecodedAt = new Date().toISOString();
+        diagnostics.lastError = null;
+        updateDiagnostics();
+        setScanStatus("Read printed ISBN " + candidate + " from the image.");
+        emitDecoded(candidate, { source: "ocr" });
+        return;
+      }
+      if (candidates.length > 1) {
+        lastOcrFailureValue = barcodeValue;
+        lastOcrFailureAt = Date.now();
+        setScanStatus("Found multiple printed ISBNs in the image. Choose one or edit the ISBN below.");
+        showOcrChoices(candidates, {
+          resumeScanning: () => startLive({ preserveStatus: false }),
+        });
+        return;
+      }
+      lastOcrFailureValue = barcodeValue;
+      lastOcrFailureAt = Date.now();
+      const message = result.timedOut
+        ? "Reading the printed ISBN took too long. Scanning again — frame the printed ISBN or enter it manually."
+        : "Could not read a printed ISBN from the image. Scanning again — frame the printed ISBN or enter it manually.";
+      setScanError(message);
+      await startLive({ preserveStatus: true });
+    }
+
     function outOfTime() {
       return photoDeadline > 0 && performance.now() > photoDeadline;
     }
@@ -316,10 +797,11 @@
         updateDiagnostics();
         for (const result of results || []) {
           const text = String(result.rawValue || "");
-          if (isPlausibleIsbnBarcode(text)) return text;
+          if (isIsbnBarcode(text)) return text;
           if (text) {
             lastPhotoRejected = text;
             diagnostics.lastRejected = text;
+            notifyNonIsbnDuringPhoto(text);
           }
         }
       } catch (err) {
@@ -362,10 +844,11 @@
       for (const result of results || []) {
         if (!result || !result.isValid) continue;
         const text = String(result.text || "");
-        if (isPlausibleIsbnBarcode(text)) return text;
+        if (isIsbnBarcode(text)) return text;
         if (text) {
           lastPhotoRejected = text;
           diagnostics.lastRejected = text;
+          notifyNonIsbnDuringPhoto(text);
         }
       }
       return null;
@@ -620,6 +1103,7 @@
         const error = new Error("Only a non-ISBN barcode was detected.");
         error.code = "NON_ISBN";
         error.value = lastPhotoRejected;
+        error.image = img;
         throw error;
       }
       if (outOfTime()) {
@@ -638,6 +1122,9 @@
 
     async function scanPhotoFile(file) {
       if (!file) return;
+      photoScanning = true;
+      lastNotifiedNonIsbn = null;
+      hideOcrChoices();
       clearScanStatus();
       setScanStatus("Scanning photo...");
       scanButton.disabled = true;
@@ -663,14 +1150,40 @@
         diagnostics.lastError = null;
         updateDiagnostics();
         clearScanStatus();
-        onDecoded(decodedText);
+        emitDecoded(decodedText, { source: "barcode" });
       } catch (err) {
         updateDiagnostics();
         if (err && err.code === "NON_ISBN") {
-          setScanError(
-            "Only a shorter non-ISBN barcode was detected (" + err.value
-            + "). Frame the longer ISBN barcode and try again, or enter the ISBN manually."
+          const barcodeValue = err.value || lastPhotoRejected || "";
+          diagnostics.lastAttempt = "ocr fallback";
+          diagnostics.lastError = null;
+          updateDiagnostics();
+          setScanStatus(
+            "This barcode is not an ISBN" + (barcodeValue ? " (" + barcodeValue + ")" : "")
+            + ". Looking for the printed ISBN in the image... this can take a few seconds."
           );
+          const result = await runOcrFallback(err.image || file);
+          const candidates = result.candidates || [];
+          if (candidates.length === 1) {
+            const candidate = candidates[0];
+            diagnostics.lastDecoded = candidate;
+            diagnostics.lastDecodedAt = new Date().toISOString();
+            diagnostics.lastError = null;
+            updateDiagnostics();
+            setScanStatus("Read printed ISBN " + candidate + " from the image.");
+            emitDecoded(candidate, { source: "ocr" });
+          } else if (candidates.length > 1) {
+            setScanStatus("Found multiple printed ISBNs in the image. Choose one or edit the ISBN below.");
+            showOcrChoices(candidates, {});
+          } else {
+            const message = result.timedOut
+              ? "Reading the printed ISBN took too long. Enter the ISBN manually below."
+              : "Could not read a printed ISBN from the image. Enter the ISBN manually below.";
+            diagnostics.lastError = result.error || "Could not read a printed ISBN from the image.";
+            updateDiagnostics();
+            setScanError(message);
+            focusManualInput();
+          }
         } else if (err && err.code === "TIMEOUT") {
           setScanError("Could not read a barcode within 5 seconds. Try again with the barcode clearly in frame, or enter the ISBN manually.");
         } else {
@@ -678,6 +1191,7 @@
         }
       } finally {
         photoDeadline = 0;
+        photoScanning = false;
         scanButton.disabled = false;
         fileInput.value = "";
       }
@@ -688,9 +1202,11 @@
       if (file) scanPhotoFile(file);
     });
 
-    async function startLive() {
+    async function startLive(startOptions) {
+      startOptions = startOptions || {};
       if (scanning) return;
-      clearScanStatus();
+      hideOcrChoices();
+      if (!startOptions.preserveStatus) clearScanStatus();
       scannerDiv.classList.remove("hidden");
       if (scanHint) {
         scanHint.classList.remove("hidden");
@@ -716,20 +1232,28 @@
           (decodedText) => {
             diagnostics.lastDecoded = decodedText;
             diagnostics.lastDecodedAt = new Date().toISOString();
-            if (!isPlausibleIsbnBarcode(decodedText)) {
+            if (!isIsbnBarcode(decodedText)) {
               diagnostics.lastRejected = decodedText;
-              diagnostics.lastAttempt = "live camera (ignored non-ISBN)";
-              diagnostics.lastError = "Ignored non-ISBN barcode: " + decodedText;
+              diagnostics.lastAttempt = "live camera (non-ISBN barcode)";
+              diagnostics.lastError = "Non-ISBN barcode: " + decodedText;
               updateDiagnostics();
-              const now = Date.now();
-              if (now - lastIgnoredAt > 1500 || lastRejectedNotice !== decodedText) {
-                lastIgnoredAt = now;
-                lastRejectedNotice = decodedText;
-                setScanStatus(
-                  "Ignored a shorter non-ISBN barcode (" + decodedText
-                  + "). Keep the longer ISBN barcode in the frame."
-                );
+              const digits = String(decodedText || "").replace(/[^0-9]/g, "");
+              if (digits.length < 8) {
+                const now = Date.now();
+                if (now - lastIgnoredAt > 1500 || lastRejectedNotice !== decodedText) {
+                  lastIgnoredAt = now;
+                  lastRejectedNotice = decodedText;
+                  setScanStatus(
+                    "Ignored a shorter non-ISBN barcode (" + decodedText
+                    + "). Keep the longer ISBN barcode in the frame."
+                  );
+                }
+                return;
               }
+              if (decodedText === lastOcrFailureValue && Date.now() - lastOcrFailureAt < 15000) {
+                return;
+              }
+              handleLiveNonIsbn(decodedText);
               return;
             }
             diagnostics.lastError = null;
@@ -737,7 +1261,7 @@
             updateDiagnostics();
             clearScanStatus();
             stopLive();
-            onDecoded(decodedText);
+            emitDecoded(decodedText, { source: "barcode" });
           },
           () => {}
         );
@@ -766,6 +1290,10 @@
       scanning = false;
     }
 
+    const manualFormEl = document.getElementById("manual-form");
+    manualFormEl?.addEventListener("submit", hideOcrChoices);
+    manualInput?.addEventListener("input", hideOcrChoices);
+
     if (canLiveScan) {
       scanner = new Html5Qrcode(scannerDiv.id || "scanner");
       scanButton.textContent = "Scan barcode";
@@ -779,6 +1307,7 @@
       return {
         start: startLive,
         stop: stopLive,
+        reset: hideOcrChoices,
         getDiagnostics: () => ({ ...diagnostics }),
       };
     }
@@ -791,6 +1320,7 @@
     return {
       start: async () => fileInput.click(),
       stop: async () => {},
+      reset: hideOcrChoices,
       getDiagnostics: () => ({ ...diagnostics }),
     };
   }
@@ -1168,6 +1698,8 @@
     api: api,
     setupScanner: setupScanner,
     isPlausibleIsbnBarcode: isPlausibleIsbnBarcode,
+    isIsbnBarcode: isIsbnBarcode,
+    extractIsbnCandidates: extractIsbnCandidates,
     renderCoverChoices: renderCoverChoices,
     renderFieldOptions: renderFieldOptions,
     applyFieldToBook: applyFieldToBook,
