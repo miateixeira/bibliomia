@@ -245,10 +245,9 @@ locally. Fetching new metadata, cover images, and provider lookups need
 internet access.
 
 **Does it work with Home Assistant Container or a standalone Docker host?**
-The supported install is the Home Assistant app/add-on (Home Assistant OS or
-Supervised with Supervisor/ingress). Home Assistant Container does not run
-apps/add-ons; a legacy standalone Docker Compose path remains in
-[`deploy/`](deploy/README.md) for reference only.
+No. The supported install is the Home Assistant app/add-on (Home Assistant OS
+or Supervised with Supervisor/ingress). Home Assistant Container does not run
+apps/add-ons.
 
 **Will updates preserve my library?**
 Yes. Schema migrations run automatically on start, and `/data/bibliomia.db` is
