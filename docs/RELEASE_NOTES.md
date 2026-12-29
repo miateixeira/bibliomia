@@ -1,0 +1,85 @@
+# Bibliomia 1.0.0 release notes
+
+Released: 2026-12-29
+
+Bibliomia 1.0.0 is the first stable Home Assistant add-on release. It is a
+self-hosted household library catalog and lending app that runs inside Home
+Assistant, keeps its SQLite database in `/data/bibliomia.db`, and makes no
+analytics or telemetry requests.
+
+## Highlights
+
+- **Home Assistant add-on:** install from the repository URL, open Bibliomia in
+  the sidebar through ingress, and let Home Assistant backups include the
+  library database. Multi-arch images are published for `linux/amd64` and
+  `linux/arm64`.
+- **Cataloging and metadata:** scan or enter an ISBN, search by title/author, or
+  enter books manually without an ISBN. Metadata comes from Hardcover (optional
+  primary), Google Books, Open Library, Library of Congress,
+  Wikidata/Wikipedia, and OpenAlex.
+- **Conflict review and covers:** review provider disagreements per field, pick
+  alternatives or **Don't include** / **None (keep current)** for every field
+  (including title and authors), and choose the cover matching the physical
+  copy.
+- **Title/author metadata lookup for no-ISBN books:** use **Find metadata using
+  title & author** while adding a manual book, or **Refresh metadata** on a book
+  without an ISBN.
+- **Copies, locations, owners, and lending:** track multiple copies, shelves,
+  inventory codes, owners, borrowers, due dates, checkout/return, copy history,
+  and admin-only **Active loans**.
+- **Owner setup:** Home Assistant `person.*` accounts are discovered as owner
+  options (optionally filtered by `owner_persons`), configurable default for
+  `default_owner_name`, fallback `household_members`, and an admin **Owner
+  settings** sheet.
+- **Guest circulation:** optionally map port `8000/tcp` for LAN-only guest
+  access (`guest_access: checkout_only` by default) so guests can browse,
+  search, scan or enter ISBNs, check out, and return books without a Home
+  Assistant login.
+- **UI:** flat Pine & Brass dark/light interface, mobile-first Library with
+  grid/list views and density options, title/author/genre browsing, book detail
+  sheets, and current README screenshots.
+
+## Scanning and local OCR fallback
+
+- Live camera scanning is used on HTTPS and photo barcode scanning on plain
+  HTTP.
+- When a scanned barcode is not an ISBN, Bibliomia shows immediate status,
+  pauses live scanning if needed, and uses a lazy-loaded local Tesseract.js OCR
+  fallback to read printed ISBN-10/ISBN-13 candidates from the full image or
+  barcode-band crops.
+- A single valid ISBN resolves automatically; multiple candidates appear as
+  choices; no result or a timeout shows an actionable error and focuses manual
+  ISBN entry (or resumes live scanning with throttled retries).
+- OCR assets are vendored with the add-on and only loaded when needed. Scanning
+  and OCR make no external network requests.
+- Scan diagnostics show camera/decoder support, decoder and OCR attempts,
+  timings, raw OCR text, candidates, ignored/rejected barcodes, and errors.
+
+## Upgrade notes
+
+- Back up `/data/bibliomia.db` (and any `bibliomia.db-wal` / `bibliomia.db-shm`
+  files if present) before updating. For a manual copy, stop the add-on first.
+- Schema migrations run automatically on start. Existing databases from earlier
+  versions upgrade in place without losing books, copies, borrowers, loans,
+  locations, or saved owner settings.
+- Add-on options remain compatible:
+  `default_owner_name`, `owner_persons`, `household_members`,
+  `google_books_api_key`, `hardcover_api_token`,
+  `metadata_timeout_seconds`, and `guest_access`.
+- After updating, confirm the header menu shows **Bibliomia v1.0.0**;
+  `GET /health` also reports `"version": "1.0.0"`. If the Home Assistant app
+  shows an old cached layout, clear the app cache or open Bibliomia in a normal
+  browser once and reopen the sidebar panel.
+- The optional guest port stays LAN-only; do not expose it to the public
+  internet.
+
+## Documentation
+
+- [README](../README.md) — install, configuration, usage, backups, and
+  troubleshooting.
+- [Add-on docs](../bibliomia-addon/DOCS.md) — add-on setup, options, library UI,
+  circulation, guest access, scanning/OCR, and upgrades.
+- [Development guide](DEVELOPMENT.md) and [product spec](SPEC.md) — local
+  development, API, migrations, release process, and roadmap.
+- [Changelog](../bibliomia-addon/CHANGELOG.md) — details for 1.0.0 and earlier
+  releases.

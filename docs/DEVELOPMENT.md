@@ -177,7 +177,8 @@ Release checklist:
 1. Open a release issue and branch from updated `origin/main`
    (`./scripts/start-issue.sh <issue> release-vX-Y-Z`).
 2. Bump the version in all files above (`uv lock` after `pyproject.toml`).
-3. Add an entry to `bibliomia-addon/CHANGELOG.md` and update docs if behavior or
+3. Add an entry to `bibliomia-addon/CHANGELOG.md`, update
+   `docs/RELEASE_NOTES.md` for major releases, and update docs if behavior or
    packaging changed.
 4. Run `ruff check .`, `pytest -q`, and the `node --check` frontend checks, open
    a PR, and merge it after review and green CI.

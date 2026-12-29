@@ -171,7 +171,9 @@ or `bibliomia.db-shm` files if present). Migrations run automatically on start.
 ### Updating
 
 Update the add-on from the Home Assistant add-on store. Schema migrations run
-automatically on start.
+automatically on start. See the
+[1.0.0 release notes](docs/RELEASE_NOTES.md) for what changed and upgrade
+notes.
 
 If the sidebar panel looks outdated after an update, check the version in the
 header menu:
