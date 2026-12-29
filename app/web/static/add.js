@@ -56,6 +56,9 @@ const existingCopiesEl = document.getElementById("existing-copies");
 const metadataReviewEl = document.getElementById("metadata-review");
 const metadataReviewOptions = document.getElementById("metadata-review-options");
 const manualAddButton = document.getElementById("manual-add-button");
+const manualMetadataLookup = document.getElementById("manual-metadata-lookup");
+const manualMetadataStatus = document.getElementById("manual-metadata-status");
+const manualMetadataProposal = document.getElementById("manual-metadata-proposal");
 const titleSearchPanel = document.getElementById("title-search-panel");
 const titleSearchForm = document.getElementById("title-search-form");
 const titleSearchTitle = document.getElementById("title-search-title");
@@ -288,6 +291,203 @@ function renderBook(data) {
   resultEl.appendChild(card);
 }
 
+function setManualMetadataStatus(message, isError) {
+  if (!manualMetadataStatus) return;
+  manualMetadataStatus.textContent = message || "";
+  manualMetadataStatus.classList.toggle("is-error", !!isError);
+}
+
+function clearManualMetadataProposal() {
+  if (manualMetadataProposal) {
+    manualMetadataProposal.replaceChildren();
+    manualMetadataProposal.classList.add("hidden");
+  }
+  setManualMetadataStatus("");
+}
+
+function applyManualMetadataToForm(data, selectedCover, fieldOverrides) {
+  const proposed = data.proposed_book || {};
+  const overrides = fieldOverrides || {};
+  const hasOverride = (field) => Object.prototype.hasOwnProperty.call(overrides, field);
+  const setTextField = (input, field, value) => {
+    if (!input) return;
+    if (hasOverride(field)) {
+      const override = overrides[field];
+      input.value = override == null ? "" : String(override);
+    } else if (value != null && String(value).trim() !== "") {
+      input.value = String(value);
+    }
+  };
+
+  setTextField(bookTitle, "title", proposed.title);
+  setTextField(bookSubtitle, "subtitle", proposed.subtitle);
+  setTextField(bookPublisher, "publisher", proposed.publisher);
+  setTextField(bookPublished, "published_date", proposed.published_date);
+  setTextField(bookDescription, "description", proposed.description);
+
+  if (hasOverride("series")) {
+    const override = overrides.series;
+    if (override && typeof override === "object") {
+      if (bookSeries) bookSeries.value = override.name || "";
+      if (bookSeriesPosition) bookSeriesPosition.value = override.position || "";
+    } else {
+      if (bookSeries) bookSeries.value = "";
+      if (bookSeriesPosition) bookSeriesPosition.value = "";
+    }
+  } else if (proposed.series_name) {
+    if (bookSeries) bookSeries.value = proposed.series_name;
+    if (bookSeriesPosition) bookSeriesPosition.value = proposed.series_position || "";
+  }
+
+  if (hasOverride("authors")) {
+    const override = overrides.authors;
+    bookAuthors.value = Array.isArray(override) ? override.join(", ") : (override || "");
+  } else if (Array.isArray(proposed.authors) && proposed.authors.length) {
+    bookAuthors.value = proposed.authors.join(", ");
+  }
+
+  const genresInput = document.getElementById("book-genres");
+  if (genresInput) {
+    if (hasOverride("genres")) {
+      const override = overrides.genres;
+      genresInput.value = Array.isArray(override) ? override.join(", ") : (override || "");
+    } else if (Array.isArray(proposed.genres) && proposed.genres.length) {
+      genresInput.value = proposed.genres.join(", ");
+    }
+  }
+
+  const cover = selectedCover || proposed.cover_url || "";
+  if (cover) bookCover.value = cover;
+  metadataSource = data.source || proposed.metadata_source || metadataSource;
+
+  const candidates = Array.isArray(data.cover_candidates) ? data.cover_candidates : [];
+  if (candidates.length >= 2 && coverChoicesEl) {
+    Bibliomia.renderCoverChoices(coverChoicesEl, candidates, bookCover.value, (url) => {
+      bookCover.value = url || "";
+    });
+  }
+}
+
+function renderManualMetadataProposal(data) {
+  if (!manualMetadataProposal) return;
+  const proposed = data.proposed_book || {};
+  manualMetadataProposal.replaceChildren();
+  manualMetadataProposal.classList.remove("hidden");
+
+  const heading = document.createElement("p");
+  heading.className = "metadata-proposal-title";
+  heading.textContent = "Proposed metadata — " + sourceLabel(data.source);
+  manualMetadataProposal.appendChild(heading);
+
+  const list = document.createElement("dl");
+  list.className = "diagnostics-list";
+  const rows = [
+    ["Title", proposed.title || "(none)"],
+    ["Authors", (proposed.authors || []).join(", ") || "(none)"],
+    ["Publisher", proposed.publisher || "(none)"],
+    ["Published", proposed.published_date || "(none)"],
+    ["Series", proposed.series_name ? proposed.series_name + (proposed.series_position ? " #" + proposed.series_position : "") : "(none)"],
+    ["Genres", (proposed.genres || []).join(", ") || "(none)"],
+    ["Cover", proposed.cover_url || "(none)"],
+    ["Description", proposed.description || "(none)"],
+  ];
+  for (const [label, value] of rows) {
+    const dt = document.createElement("dt");
+    dt.textContent = label;
+    const dd = document.createElement("dd");
+    dd.textContent = String(value);
+    list.appendChild(dt);
+    list.appendChild(dd);
+  }
+  manualMetadataProposal.appendChild(list);
+
+  const selected = { url: bookCover.value.trim() || proposed.cover_url || "" };
+  const coverChoices = document.createElement("div");
+  coverChoices.className = "cover-choices";
+  manualMetadataProposal.appendChild(coverChoices);
+  Bibliomia.renderCoverChoices(
+    coverChoices,
+    data.cover_candidates || [],
+    selected.url,
+    (url) => { selected.url = url || ""; }
+  );
+
+  const fieldOverrides = {};
+  const fieldOptionsContainer = document.createElement("div");
+  fieldOptionsContainer.className = "metadata-review-options";
+  manualMetadataProposal.appendChild(fieldOptionsContainer);
+  Bibliomia.renderFieldOptions(
+    fieldOptionsContainer,
+    data.metadata_options || [],
+    (field, value) => { fieldOverrides[field] = value; },
+    { noneLabel: "Don't include" }
+  );
+
+  if (data.warnings && data.warnings.length) {
+    const warn = document.createElement("p");
+    warn.className = "meta";
+    warn.textContent = data.warnings.join(" ");
+    manualMetadataProposal.appendChild(warn);
+  }
+
+  const buttons = document.createElement("div");
+  buttons.className = "metadata-proposal-actions";
+  const apply = document.createElement("button");
+  apply.type = "button";
+  apply.textContent = "Apply metadata";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "secondary";
+  cancel.textContent = "Cancel";
+  buttons.appendChild(apply);
+  buttons.appendChild(cancel);
+  manualMetadataProposal.appendChild(buttons);
+
+  cancel.addEventListener("click", () => clearManualMetadataProposal());
+  apply.addEventListener("click", () => {
+    applyManualMetadataToForm(data, selected.url, fieldOverrides);
+    clearManualMetadataProposal();
+    setManualMetadataStatus("Metadata applied.");
+  });
+}
+
+async function lookupManualMetadata() {
+  if (!manualMetadataLookup) return;
+  const title = (bookTitle?.value || "").trim();
+  const authors = (bookAuthors?.value || "")
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+  if (!title) {
+    setManualMetadataStatus("Enter a title first.", true);
+    bookTitle?.focus();
+    return;
+  }
+  hideStatus();
+  manualMetadataLookup.disabled = true;
+  setManualMetadataStatus("Searching metadata by title and author...");
+  manualMetadataProposal?.classList.add("hidden");
+  manualMetadataProposal?.replaceChildren();
+  const result = await Bibliomia.api("v1/books/lookup-metadata", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title, authors }),
+  });
+  manualMetadataLookup.disabled = false;
+  if (!result.ok) {
+    setManualMetadataStatus(result.error, true);
+    return;
+  }
+  const data = result.data || {};
+  if (!data.proposed_book) {
+    const warnings = Array.isArray(data.warnings) ? data.warnings.join(" ") : "";
+    setManualMetadataStatus(warnings || "No metadata found from configured providers.", true);
+    return;
+  }
+  setManualMetadataStatus("");
+  renderManualMetadataProposal(data);
+}
+
 function renderPossibleDuplicates(data) {
   const duplicates = data.possible_duplicates || [];
   if (!duplicates.length) return;
@@ -325,6 +525,7 @@ function sourceLabel(source) {
 
 function showSaveSection(data) {
   const book = data.book || {};
+  clearManualMetadataProposal();
   saveIsbn.value = data.isbn_13 || "";
   metadataSource = book.metadata_source || "manual";
   bookTitle.value = book.title || "";
@@ -398,6 +599,8 @@ async function loadExistingCopies(data) {
   }
   existingCopiesEl.appendChild(list);
 }
+
+manualMetadataLookup?.addEventListener("click", lookupManualMetadata);
 
 manualAddButton?.addEventListener("click", () => {
   stopScan();
@@ -526,7 +729,7 @@ function renderMetadataReview(options) {
       if (genresInput) genresInput.value = (book.genres || []).join(", ");
     }
     if ("cover_url" in book) bookCover.value = book.cover_url || "";
-  });
+  }, { noneLabel: "Don't include" });
   const hasOptions = Array.isArray(options) && options.length > 0;
   metadataReviewEl.classList.toggle("hidden", !hasOptions);
   if (!hasOptions) metadataReviewEl.open = false;
@@ -800,6 +1003,7 @@ saveForm.addEventListener("submit", async (event) => {
   const locationName = selected ? selected.textContent : "";
   showStatus("Added to " + locationName + ". Scan another.");
   setSaveVisible(false);
+  clearManualMetadataProposal();
   resultEl.classList.add("hidden");
   resultEl.replaceChildren();
 });

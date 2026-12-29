@@ -655,6 +655,39 @@ def test_add_book_and_locations_split_layout_contracts(app_client: TestClient) -
     assert "state-message" in loc_js
 
 
+def test_title_author_metadata_lookup_and_none_conflict_contracts(app_client: TestClient) -> None:
+    add_html = app_client.get("/add").text
+    assert 'id="manual-metadata-lookup"' in add_html
+    assert 'id="manual-metadata-status"' in add_html
+    assert 'id="manual-metadata-proposal"' in add_html
+    assert "Find metadata using title &amp; author" in add_html
+
+    css = app_client.get("/static/style.css").text
+    assert ".metadata-proposal" in css
+    assert ".metadata-lookup-row" in css
+    assert ".metadata-option-none" in css
+    assert ".metadata-lookup-status.is-error" in css
+
+    common_js = app_client.get("/static/common.js").text
+    assert "renderFieldOptions(container, options, onSelect, config)" in common_js
+    assert "noneLabel" in common_js
+    assert "metadata-option-none" in common_js
+    assert "onSelect(field, null" in common_js
+
+    add_js = app_client.get("/static/add.js").text
+    assert "lookupManualMetadata" in add_js
+    assert "v1/books/lookup-metadata" in add_js
+    assert "renderManualMetadataProposal" in add_js
+    assert "applyManualMetadataToForm" in add_js
+    assert "noneLabel: \"Don't include\"" in add_js
+    assert "manual-metadata-lookup" in add_js
+
+    library_js = app_client.get("/static/library.js").text
+    assert "None (keep current)" in library_js
+    assert "selected.series_name = book.series_name || null;" in library_js
+    assert "selected.authors = Array.isArray(book.authors) ? book.authors : [];" in library_js
+
+
 def test_locations_page_served(app_client: TestClient) -> None:
     response = app_client.get("/locations")
 
