@@ -276,6 +276,64 @@ def test_vendor_scanner_served(app_client: TestClient) -> None:
     assert response.status_code == 200
 
 
+def test_vendor_tesseract_ocr_assets_and_fallback_contracts(app_client: TestClient) -> None:
+    for path in (
+        "/static/vendor/tesseract.min.js",
+        "/static/vendor/tesseract-worker.min.js",
+        "/static/vendor/tesseract-core-simd-lstm.wasm.js",
+        "/static/vendor/tessdata/eng.traineddata.gz",
+    ):
+        response = app_client.get(path)
+        assert response.status_code == 200, path
+        assert response.content, path
+
+    assert app_client.get("/static/vendor/tesseract-core-simd-lstm.wasm.js").content[:200].find(b"TesseractCore") >= 0
+    assert app_client.get("/static/vendor/tessdata/eng.traineddata.gz").content[:2] == b"\x1f\x8b"
+    for license_file in (
+        "/static/vendor/tesseract-LICENSE.md",
+        "/static/vendor/tesseract-core-LICENSE.txt",
+        "/static/vendor/tessdata/eng-LICENSE.txt",
+    ):
+        response = app_client.get(license_file)
+        assert response.status_code == 200, license_file
+        assert "Apache License" in response.text, license_file
+
+    for page in ("/", "/add"):
+        html = app_client.get(page).text
+        assert 'id="scan-ocr-choices"' in html, page
+        assert "tesseract.min.js" not in html, page
+
+    css = app_client.get("/static/style.css").text
+    assert ".ocr-choices" in css
+    assert ".ocr-choice-button" in css
+
+    js = app_client.get("/static/common.js").text
+    assert "extractIsbnCandidates" in js
+    assert "isIsbn13Value" in js
+    assert "isIsbn10Value" in js
+    assert "isIsbnBarcode" in js
+    assert "vendor/tesseract.min.js" in js
+    assert "vendor/tesseract-worker.min.js" in js
+    assert "vendor/tesseract-core-simd-lstm.wasm.js" in js
+    assert "vendor/tessdata" in js
+    assert "This barcode is not an ISBN" in js
+    assert "Looking for the printed ISBN in the image" in js
+    assert "Read printed ISBN" in js
+    assert "Multiple printed ISBNs found" in js
+    assert "OCR_TIMEOUT" in js
+    assert "OCR fallback (Tesseract.js)" in js
+    assert "OCR attempts" in js
+    assert "OCR timings" in js
+    assert "OCR raw text" in js
+    assert "OCR candidates" in js
+    assert "OCR last error" in js
+    assert "handleLiveNonIsbn" in js
+    assert "focusManualInput" in js
+    assert "resumeScanning" in js
+    for external in ("cdn.jsdelivr.net/npm/tesseract", "unpkg.com/tesseract", "tessdata.projectnaptha.com"):
+        assert external not in js
+
+
 def test_vendor_zxing_wasm_served(app_client: TestClient) -> None:
     script = app_client.get("/static/vendor/zxing-wasm-reader.js")
     wasm = app_client.get("/static/vendor/zxing_reader.wasm")
