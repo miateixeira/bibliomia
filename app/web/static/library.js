@@ -1052,7 +1052,7 @@ function initLibrary(access) {
       const clear = document.createElement("button");
       clear.type = "button";
       clear.setAttribute("aria-label", "Clear " + item.label);
-      clear.textContent = "✕";
+      clear.innerHTML = '<svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-close"></use></svg>';
       clear.addEventListener("click", () => {
         item.clear();
         renderActiveFilters();

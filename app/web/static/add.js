@@ -583,7 +583,7 @@ async function loadLocations() {
     if (ACCESS.can_manage_locations) {
       const createOption = document.createElement("option");
       createOption.value = NEW_LOCATION_VALUE;
-      createOption.textContent = "＋ Create new location…";
+      createOption.textContent = "Create new location…";
       saveLocation.appendChild(createOption);
     }
     saveLocation.disabled = locations.length === 0 && !ACCESS.can_manage_locations;
