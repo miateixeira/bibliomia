@@ -956,16 +956,26 @@
     const activeLoans = summary.active_loans || 0;
     const overdueLoans = summary.overdue_loans || 0;
     const parts = [
-      books + " " + (books === 1 ? "book" : "books"),
-      copies + " " + (copies === 1 ? "copy" : "copies") + " in the library",
+      { text: books + " " + (books === 1 ? "book" : "books") },
+      { text: copies + " " + (copies === 1 ? "copy" : "copies") },
     ];
     if (activeLoans > 0) {
-      parts.push(activeLoans + " " + (activeLoans === 1 ? "active loan" : "active loans"));
+      parts.push({
+        text: activeLoans + " " + (activeLoans === 1 ? "active loan" : "active loans"),
+        className: "summary-active",
+      });
     }
     if (overdueLoans > 0) {
-      parts.push(overdueLoans + " overdue");
+      parts.push({ text: overdueLoans + " overdue", className: "summary-overdue" });
     }
-    element.textContent = parts.join(" · ");
+    element.replaceChildren();
+    parts.forEach((part, index) => {
+      if (index) element.appendChild(document.createTextNode(" · "));
+      const span = document.createElement("span");
+      span.textContent = part.text;
+      if (part.className) span.className = part.className;
+      element.appendChild(span);
+    });
   }
 
   function ownerOptions(access) {
@@ -1005,6 +1015,10 @@
       const key = el.dataset.requires;
       const allowed = !!access[key];
       el.classList.toggle("hidden", !allowed);
+    });
+    document.querySelectorAll(".menu-section").forEach((section) => {
+      const hasVisible = Array.from(section.children).some((el) => !el.classList.contains("hidden"));
+      section.classList.toggle("hidden", !hasVisible);
     });
     document.body.dataset.role = access.role || "guest";
     return access;

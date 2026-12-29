@@ -1,5 +1,26 @@
 let ACCESS = { household_members: [], default_owner_name: "", can_manage_locations: false };
 const accessReady = Bibliomia.initAccess().then((a) => { ACCESS = a || ACCESS; populateOwners(); });
+const menuButton = document.getElementById("menu-button");
+const headerMenu = document.getElementById("header-menu");
+if (menuButton && headerMenu) {
+  menuButton.addEventListener("click", () => {
+    const open = headerMenu.classList.toggle("hidden");
+    menuButton.setAttribute("aria-expanded", open ? "false" : "true");
+  });
+  document.addEventListener("click", (e) => {
+    if (!headerMenu.contains(e.target) && !menuButton.contains(e.target)) {
+      headerMenu.classList.add("hidden");
+      menuButton.setAttribute("aria-expanded", "false");
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !headerMenu.classList.contains("hidden")) {
+      headerMenu.classList.add("hidden");
+      menuButton.setAttribute("aria-expanded", "false");
+      menuButton.focus({ preventScroll: true });
+    }
+  });
+}
 const manualForm = document.getElementById("manual-form");
 const manualInput = document.getElementById("manual-input");
 const statusEl = document.getElementById("status");
