@@ -1,5 +1,29 @@
 # Bibliomia release notes
 
+## 1.0.2
+
+Released: 2026-12-29
+
+Bibliomia 1.0.2 is a launch-prep release focused on UI polish, documentation
+and presentation, and removing legacy maintenance/development leftovers.
+
+### Highlights
+
+- **Launch-ready README:** refreshed screenshots, a 12-second demo GIF showing Library browse → Book detail → Add Book compact preview → metadata conflicts, a My Home Assistant one-click install link, and an FAQ.
+- **Documentation terminology:** install steps now point to Home Assistant's **Settings → Apps → Install app** (with older Add-ons wording noted), and README badges use the Pine & Brass palette with a Ko-fi donation link.
+- **Header and sticky controls:** restored the neutral surface header (charcoal in dark mode, parchment in light mode) while keeping pine-tinted active tabs, filter chips, hover surfaces, banners, and selected states. The app header and Library search/filter/sort controls now stay sticky together, with the Add Book copy panel offset safely below the header.
+- **Dropdown polish:** all selects now use the custom theme-aware chevron with consistent right padding, including Add Book location/owner, Manage copies, and Book detail Move copy.
+- **Cleanup:** removed the **Clean genres** admin action (genres already normalize on edit/save and metadata import), removed legacy standalone Docker/Caddy deployment files and the unused add-on build file, and deleted dead CSS, unused icons, unused helpers, and stale documentation references.
+- **Social preview:** added `docs/branding/social-preview.png` for GitHub's repository social preview.
+
+### Upgrade notes
+
+- No database schema migrations or add-on option changes are included in 1.0.2; existing data in `/data/bibliomia.db` is preserved.
+- Back up `/data/bibliomia.db` (and any WAL/SHM files) before updating as a good practice.
+- After updating, confirm the header menu shows **Bibliomia v1.0.2** and `GET /health` reports `"version": "1.0.2"`. If the Home Assistant app still shows an older cached layout, clear the app cache or open Bibliomia in a normal browser once and reopen the sidebar panel.
+- The optional guest port remains LAN-only; do not expose it to the public internet.
+- The old standalone Docker/Caddy deployment files have been removed; the supported installation is the Home Assistant app/add-on.
+
 ## 1.0.1
 
 Released: 2026-12-29

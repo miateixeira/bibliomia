@@ -32,7 +32,7 @@ Users can:
 - **Readable and forgiving UI:** metadata mistakes are editable; destructive
   actions are confirmed; errors explain what to do next.
 
-## 3. Current baseline (v1.0.1)
+## 3. Current baseline (v1.0.2)
 
 Already shipped:
 
@@ -62,7 +62,7 @@ Already shipped:
 - CI, PR policy, version consistency, migration coverage, and multi-arch GHCR
   publishing workflows.
 
-v1.0.1 is the current public Home Assistant add-on release baseline.
+v1.0.2 is the current public Home Assistant add-on release baseline.
 
 ## 4. v1.0.0 goals
 
@@ -233,6 +233,7 @@ Deferred to post-1.0:
 | v0.4.1 | Library grid cover alignment fix | 44 |
 | v1.0.0 | Owner onboarding, final docs verification, public HA add-on release | 9–11, 31 |
 | v1.0.1 | UI polish, pine palette, location deletion, compact Add Book preview | 50, 52, 54, 55, 58 |
+| v1.0.2 | Launch prep, sticky controls, select polish, legacy cleanup | 62, 64, 66, 68, 70, 72, 74 |
 | Post-1.0 | Future enhancements | Backlog |
 
 ## 10. Definition of done for v1.0.0
