@@ -35,25 +35,43 @@
     <div class="header-summary"><p class="subtitle">Manage shelves and places where books live. (Admin)</p></div>
   </header>
 
-  <main>
-    <section class="panel">
+  <main class="locations-main">
+    <div class="page-head">
+      <h1 class="page-title">Locations</h1>
+      <p class="page-sub">Shelves and places where books live.</p>
+    </div>
+
+    <section class="add-section locations-add-section" aria-label="Add location">
       <h2>Add location</h2>
-      <form id="location-form" autocomplete="off">
-        <label for="location-name">Name</label>
-        <input id="location-name" type="text" required placeholder="e.g. Living room bookcase">
-        <label for="location-code">Code</label>
-        <input id="location-code" type="text" required placeholder="e.g. living-room-bookcase">
-        <label for="location-notes">Notes (optional)</label>
-        <input id="location-notes" type="text" placeholder="Optional">
+      <form id="location-form" class="location-form" autocomplete="off">
+        <div class="form-field">
+          <label for="location-name">Name</label>
+          <input id="location-name" type="text" required placeholder="e.g. Living room bookcase">
+        </div>
+        <div class="form-field">
+          <label for="location-code">Code</label>
+          <input id="location-code" type="text" required placeholder="e.g. living-room-bookcase">
+        </div>
+        <div class="form-field">
+          <label for="location-notes">Notes (optional)</label>
+          <input id="location-notes" type="text" placeholder="Optional">
+        </div>
         <button type="submit">Add location</button>
       </form>
     </section>
 
     <div id="status" class="banner hidden" role="status" aria-live="polite"></div>
 
-    <section class="panel">
+    <section class="locations-list-section" aria-label="Existing locations">
       <h2>Existing locations</h2>
-      <div id="locations-list" aria-live="polite"></div>
+      <div class="locations-table-head" aria-hidden="true">
+        <span>Name</span>
+        <span>Code</span>
+        <span>Notes</span>
+        <span>Status</span>
+        <span></span>
+      </div>
+      <div id="locations-list" class="locations-list" aria-live="polite"></div>
     </section>
   </main>
 

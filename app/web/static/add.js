@@ -25,8 +25,10 @@ const manualForm = document.getElementById("manual-form");
 const manualInput = document.getElementById("manual-input");
 const statusEl = document.getElementById("status");
 const resultEl = document.getElementById("result");
+const addLayout = document.getElementById("add-layout");
 const saveSection = document.getElementById("save-section");
 const saveForm = document.getElementById("save-form");
+const saveBarStatus = document.getElementById("save-bar-status");
 const saveIsbn = document.getElementById("save-isbn");
 const saveLocation = document.getElementById("save-location");
 const locationNote = document.getElementById("location-note");
@@ -70,6 +72,24 @@ const showStatus = Bibliomia.showStatus;
 const showError = Bibliomia.showError;
 const hideStatus = Bibliomia.hideStatus;
 
+function setSaveVisible(visible) {
+  if (saveSection) saveSection.classList.toggle("hidden", !visible);
+  if (addLayout) addLayout.classList.toggle("split", !!visible);
+  document.body.classList.toggle("add-save-open", !!visible);
+}
+
+function updateSaveBarStatus() {
+  if (!saveBarStatus) return;
+  const locationName = saveLocation && saveLocation.selectedOptions && saveLocation.selectedOptions[0]
+    ? saveLocation.selectedOptions[0].textContent
+    : "";
+  const ownerName = saveOwner ? saveOwner.value : "";
+  const parts = [];
+  if (locationName && saveLocation.value !== NEW_LOCATION_VALUE) parts.push(locationName);
+  if (ownerName) parts.push(ownerName);
+  saveBarStatus.textContent = parts.length ? parts.join(" · ") : "New copy";
+}
+
 const { stop: stopScan } = Bibliomia.setupScanner(resolveBarcode);
 
 manualForm.addEventListener("submit", (event) => {
@@ -102,11 +122,25 @@ async function resolveBarcode(text) {
   renderResult(data);
 }
 
+function prependResultHeading() {
+  const heading = document.createElement("div");
+  heading.className = "section-head";
+  const title = document.createElement("h2");
+  title.textContent = "Review metadata";
+  const sub = document.createElement("p");
+  sub.className = "section-sub";
+  sub.textContent = "Check the details before adding a copy.";
+  heading.appendChild(title);
+  heading.appendChild(sub);
+  resultEl.appendChild(heading);
+}
+
 function renderResult(data) {
   resultEl.replaceChildren();
   resultEl.classList.remove("hidden");
   manualInput.value = "";
-  saveSection.classList.add("hidden");
+  setSaveVisible(false);
+  prependResultHeading();
 
   if (data.book) {
     renderBook(data);
@@ -144,18 +178,71 @@ function renderResult(data) {
   }
 }
 
+function addPreviewPlaceholder(book) {
+  const placeholder = document.createElement("div");
+  placeholder.className = "book-cover book-cover-placeholder add-preview-cover";
+  placeholder.setAttribute("aria-hidden", "true");
+  const inner = document.createElement("div");
+  inner.className = "cover-placeholder-inner";
+  const versionMeta = document.querySelector('meta[name="bibliomia-version"]');
+  const mark = document.createElement("img");
+  mark.className = "cover-placeholder-mark";
+  mark.alt = "";
+  mark.src = "static/favicon.png" + (versionMeta ? "?v=" + versionMeta.content : "");
+  inner.appendChild(mark);
+  const title = document.createElement("span");
+  title.className = "cover-placeholder-title";
+  title.textContent = book.title || "Untitled";
+  inner.appendChild(title);
+  const authorsText = (book.authors || []).join(", ");
+  if (authorsText) {
+    const author = document.createElement("span");
+    author.className = "cover-placeholder-author";
+    author.textContent = authorsText;
+    inner.appendChild(author);
+  }
+  placeholder.appendChild(inner);
+  return placeholder;
+}
+
+function addPreviewCover(book) {
+  if (!book.cover_url) return addPreviewPlaceholder(book);
+  const img = document.createElement("img");
+  img.className = "book-cover add-preview-cover";
+  img.alt = "Book cover";
+  img.loading = "lazy";
+  img.src = book.cover_url;
+  img.addEventListener("error", () => img.replaceWith(addPreviewPlaceholder(book)));
+  return img;
+}
+
+function addPreviewMeta(container, label, value) {
+  if (!value) return;
+  const item = document.createElement("div");
+  item.className = "meta-item";
+  const labelEl = document.createElement("div");
+  labelEl.className = "meta-label";
+  labelEl.textContent = label;
+  const valueEl = document.createElement("div");
+  valueEl.className = "meta-value";
+  valueEl.textContent = value;
+  item.appendChild(labelEl);
+  item.appendChild(valueEl);
+  container.appendChild(item);
+}
+
 function renderBook(data) {
   const book = data.book;
   const card = document.createElement("div");
-  card.className = "card";
+  card.className = "add-preview-card";
+  card.appendChild(addPreviewCover(book));
 
-  const heading = document.createElement("div");
-  heading.className = "heading";
-  card.appendChild(heading);
-
-  const title = document.createElement("h2");
+  const details = document.createElement("div");
+  details.className = "add-preview-details";
+  const title = document.createElement("h3");
+  title.className = "add-preview-title";
   title.textContent = book.title || "(untitled)";
-  heading.appendChild(title);
+  details.appendChild(title);
 
   const meta = document.createElement("p");
   meta.className = "meta";
@@ -166,46 +253,27 @@ function renderBook(data) {
     ]
       .filter(Boolean)
       .join(" · ");
-  heading.appendChild(meta);
-
-  if (book.cover_url) {
-    const img = document.createElement("img");
-    img.className = "cover";
-    img.alt = "Book cover";
-    img.loading = "lazy";
-    img.src = book.cover_url;
-    img.addEventListener("error", () => img.remove());
-    card.appendChild(img);
-  }
+  details.appendChild(meta);
 
   if (book.authors && book.authors.length) {
     const paragraph = document.createElement("p");
-    paragraph.className = "authors";
+    paragraph.className = "add-preview-authors";
     paragraph.textContent = book.authors.join(", ");
-    card.appendChild(paragraph);
+    details.appendChild(paragraph);
   }
 
-  const fields = [
-    ["Publisher", book.publisher],
-    ["Published", book.published_date],
-    ["Genres", (book.genres || []).join(", ")],
-  ];
-  for (const [label, value] of fields) {
-    if (!value) continue;
-    const paragraph = document.createElement("p");
-    paragraph.className = "field";
-    paragraph.appendChild(document.createTextNode(label + ": "));
-    const strong = document.createElement("strong");
-    strong.textContent = value;
-    paragraph.appendChild(strong);
-    card.appendChild(paragraph);
-  }
+  const metaGrid = document.createElement("div");
+  metaGrid.className = "meta-grid preview-meta-grid";
+  addPreviewMeta(metaGrid, "Publisher", book.publisher);
+  addPreviewMeta(metaGrid, "Published", book.published_date);
+  addPreviewMeta(metaGrid, "Genres", (book.genres || []).join(", "));
+  if (metaGrid.children.length) details.appendChild(metaGrid);
 
   if (book.description) {
     const paragraph = document.createElement("p");
     paragraph.className = "description";
     paragraph.textContent = book.description;
-    card.appendChild(paragraph);
+    details.appendChild(paragraph);
   }
 
   const otherWarnings = (data.warnings || []).filter((w) => !String(w).startsWith("Possible duplicate"));
@@ -213,9 +281,10 @@ function renderBook(data) {
     const paragraph = document.createElement("p");
     paragraph.className = "warning-note";
     paragraph.textContent = otherWarnings.join(" ");
-    card.appendChild(paragraph);
+    details.appendChild(paragraph);
   }
 
+  card.appendChild(details);
   resultEl.appendChild(card);
 }
 
@@ -281,7 +350,8 @@ function showSaveSection(data) {
   saveInventory.value = "";
   saveNotes.value = "";
   existingCopiesEl.replaceChildren();
-  saveSection.classList.remove("hidden");
+  setSaveVisible(true);
+  updateSaveBarStatus();
   if (data.found_existing) {
     loadExistingCopies(data);
   }
@@ -377,13 +447,11 @@ function renderTitleSearchResults(candidates) {
   if (titleSearchStatus) titleSearchStatus.textContent = candidates.length + " match(es) found.";
   for (const candidate of candidates) {
     const card = document.createElement("div");
-    card.className = "card";
-    const heading = document.createElement("div");
-    heading.className = "heading";
-    const title = document.createElement("h2");
+    card.className = "add-result-item";
+    const title = document.createElement("h3");
+    title.className = "add-result-title";
     title.textContent = candidate.title || "(untitled)";
-    heading.appendChild(title);
-    card.appendChild(heading);
+    card.appendChild(title);
 
     const meta = document.createElement("p");
     meta.className = "meta";
@@ -405,6 +473,7 @@ function renderTitleSearchResults(candidates) {
 
     const use = document.createElement("button");
     use.type = "button";
+    use.className = "secondary add-result-use";
     use.textContent = "Use this metadata";
     use.addEventListener("click", () => {
       const data = {
@@ -429,6 +498,7 @@ function renderTitleSearchResults(candidates) {
       };
       resultEl.replaceChildren();
       resultEl.classList.remove("hidden");
+      prependResultHeading();
       renderBook(data);
       showSaveSection(data);
       if (data.isbn_13) loadExistingCopies(data);
@@ -493,6 +563,7 @@ function setOwnerDefault() {
   } else {
     saveOwner.selectedIndex = 0;
   }
+  updateSaveBarStatus();
 }
 
 function showNewLocationStatus(message, isError) {
@@ -577,6 +648,7 @@ async function createLocation() {
     else saveLocation.appendChild(option);
     saveLocation.value = String(location.id);
     lastSelectedLocation = saveLocation.value;
+    updateSaveBarStatus();
     locationNote.textContent = "Added location: " + location.name;
     if (newLocationName) newLocationName.value = "";
     if (newLocationCode) newLocationCode.value = "";
@@ -608,6 +680,7 @@ async function loadLocations() {
       saveLocation.appendChild(createOption);
     }
     saveLocation.disabled = locations.length === 0 && !ACCESS.can_manage_locations;
+    updateSaveBarStatus();
     locationNote.replaceChildren();
     if (!locations.length) {
       if (ACCESS.can_manage_locations) {
@@ -632,11 +705,15 @@ async function loadLocations() {
 saveLocation.addEventListener("change", () => {
   if (saveLocation.value === NEW_LOCATION_VALUE) {
     showNewLocationPanel();
+    updateSaveBarStatus();
     return;
   }
   lastSelectedLocation = saveLocation.value;
   hideNewLocationPanel();
+  updateSaveBarStatus();
 });
+
+saveOwner?.addEventListener("change", updateSaveBarStatus);
 
 cancelLocationButton?.addEventListener("click", () => {
   hideNewLocationPanel();
@@ -722,7 +799,7 @@ saveForm.addEventListener("submit", async (event) => {
   const selected = saveLocation.selectedOptions[0];
   const locationName = selected ? selected.textContent : "";
   showStatus("Added to " + locationName + ". Scan another.");
-  saveSection.classList.add("hidden");
+  setSaveVisible(false);
   resultEl.classList.add("hidden");
   resultEl.replaceChildren();
 });
