@@ -19,9 +19,9 @@ rounded app cards.
   titles; DM Sans carries UI labels, controls, metadata, and body copy.
 - **Quiet hierarchy.** Hairline borders, rules, spacing, and restrained accents
   do more work than shadows or backgrounds.
-- **Pine & Brass shell.** Deep pine anchors the sticky app header and
-  selected/active surfaces, balancing the warm charcoal or parchment canvas and
-  brass accents.
+- **Pine-tinted accents.** Pine-tinted active, selected, hover, chip, and banner
+  surfaces bring the brand pine into the charcoal/parchment shell while the
+  header and panels keep their neutral surfaces.
 - **Status is never color-only.** Availability, overdue, warning, and error
   states pair color with text and/or a marker.
 - **Local by default.** Fonts and icons ship with the app; no external font
@@ -49,9 +49,6 @@ by every page. Do not hard-code theme colors in component rules.
 | `--accent-ink` | `#1e2a28` | Text on brass primary actions |
 | `--pine-tint` / `--pine-border` | `#1f332d` / `#3c5a4e` | Pine selected/active surfaces |
 | `--banner-bg` / `--banner-border` | `#1f2e29` / `#385549` | Pine-tinted informational banner |
-| `--header-bg` / `--header-border` | `#1c3a32` / `#10231e` | Deep pine sticky app header |
-| `--header-ink` / `--header-muted` | `#f7f0df` / `#c4d5cb` | Header brand and summary text |
-| `--header-accent` / `--header-overdue` | `#f0c785` / `#f7b8a6` | Header summary accents |
 
 ### Light theme
 
@@ -69,9 +66,6 @@ by every page. Do not hard-code theme colors in component rules.
 | `--accent` | `#214e43` | Pine primary action and active accent |
 | `--accent-ink` | `#f7f0df` | Text on pine primary actions |
 | `--pine-tint` / `--pine-border` | `#e2eee7` / `#b9d1c4` | Pine selected/active surfaces |
-| `--header-bg` / `--header-border` | `#214e43` / `#173a32` | Deep pine sticky app header |
-| `--header-ink` / `--header-muted` | `#f7f0df` / `#cfddd3` | Header brand and summary text |
-| `--header-accent` / `--header-overdue` | `#f0c785` / `#f7d0c4` | Header summary accents |
 
 ### Brand accents
 
@@ -125,9 +119,7 @@ class. Glyphs such as `☰` and `✕` are not used in UI controls.
 ### Buttons
 
 - **Primary:** filled `--accent` (brass in dark mode, pine in light mode) with
-  `--accent-ink`. The header CTA uses a high-contrast theme fill on the pine
-  header (cream in light mode, brass in dark mode). One primary action per view
-  or card area.
+  `--accent-ink`. One primary action per view or card area.
 - **Secondary:** transparent with `--border-strong` border and `--ink` text;
   hover uses a pine-tinted surface/border.
 - **Quiet/inline:** text or inline link treatment without heavy chrome.
