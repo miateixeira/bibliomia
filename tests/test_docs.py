@@ -255,10 +255,20 @@ def test_launch_prep_docs_and_assets() -> None:
     ):
         assert question in readme, question
 
-    assert "docs/screenshots/demo.gif" in readme
-    demo_gif = (ROOT / "docs" / "screenshots" / "demo.gif").read_bytes()
-    assert demo_gif[:6] in (b"GIF87a", b"GIF89a")
-    assert len(demo_gif) > 100_000
+    assert "docs/screenshots/demo.gif" not in readme
+    assert not (ROOT / "docs" / "screenshots" / "demo.gif").exists()
+    screenshots = (
+        "library-grid.png",
+        "book-detail.png",
+        "add-book.png",
+        "locations.png",
+    )
+    for name in screenshots:
+        assert f"docs/screenshots/{name}" in readme, name
+        image = (ROOT / "docs" / "screenshots" / name).read_bytes()
+        assert image[:8] == b"\x89PNG\r\n\x1a\n", name
+    assert "<table>" in readme
+    assert readme.count('width="50%" align="center"') == 4
 
     assert "docs/branding/social-preview.png" in branding
     assert "1280×640" in branding
