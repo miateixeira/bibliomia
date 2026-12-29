@@ -44,6 +44,9 @@ function initLibrary(access) {
   const densitySelect = document.getElementById("density-select");
   const resultCount = document.getElementById("result-count");
   const browseToggle = document.getElementById("browse-toggle");
+  const filtersToggle = document.getElementById("filters-toggle");
+  const filtersPanel = document.getElementById("filters-panel");
+  const filterCountEl = document.getElementById("filter-count");
   const activeLoansOpen = document.getElementById("active-loans-open");
   const activeLoansList = document.getElementById("active-loans-list");
   const activeLoansStatus = document.getElementById("active-loans-status");
@@ -63,6 +66,8 @@ function initLibrary(access) {
   const VIEWS = ["grid", "list"];
   const DENSITIES = ["compact", "comfortable", "expanded"];
   const BROWSE_MODES = ["library", "authors", "genres"];
+  const SORTS = ["title", "author", "series", "recently_added", "recent_activity"];
+  const AVAILABILITIES = ["available", "checked_out"];
   const densities = { grid: "comfortable", list: "comfortable" };
   let currentView = "grid";
   let currentBrowse = "library";
@@ -116,12 +121,109 @@ function initLibrary(access) {
     writeStorage(BROWSE_STORAGE_KEY, currentBrowse);
   }
 
+  function readStateFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const state = {};
+    const q = params.get("q");
+    if (q) state.q = q;
+    for (const key of ["location", "owner", "genre", "author", "series"]) {
+      const value = params.get(key);
+      if (value) state[key] = value;
+    }
+    const availability = params.get("availability");
+    if (AVAILABILITIES.includes(availability)) state.availability = availability;
+    const sort = params.get("sort");
+    if (SORTS.includes(sort)) state.sort = sort;
+    const browse = params.get("browse");
+    if (BROWSE_MODES.includes(browse)) state.browse = browse;
+    return state;
+  }
+
+  function buildStateParams() {
+    const params = new URLSearchParams();
+    const q = (searchInput?.value || "").trim();
+    if (q) params.set("q", q);
+    if (locationFilter?.value) params.set("location", locationFilter.value);
+    if (availabilityFilter?.value) params.set("availability", availabilityFilter.value);
+    if (ownerFilter?.value) params.set("owner", ownerFilter.value);
+    if (genreFilter?.value) params.set("genre", genreFilter.value);
+    if (activeAuthor) params.set("author", activeAuthor);
+    if (activeSeries) params.set("series", activeSeries);
+    if (sortBy?.value && sortBy.value !== "title") params.set("sort", sortBy.value);
+    if (currentBrowse !== "library") params.set("browse", currentBrowse);
+    const book = new URLSearchParams(window.location.search).get("book");
+    if (book) params.set("book", book);
+    return params;
+  }
+
+  function syncUrlState(mode) {
+    const params = buildStateParams();
+    const qs = params.toString();
+    const next = window.location.pathname + (qs ? "?" + qs : "") + window.location.hash;
+    const current = window.location.pathname + window.location.search + window.location.hash;
+    if (next === current) return;
+    if (mode === "replace") {
+      window.history.replaceState(null, "", next);
+    } else {
+      window.history.pushState(null, "", next);
+    }
+  }
+
+  function applyStateToControls(state) {
+    state = state || {};
+    if (searchInput) searchInput.value = state.q || "";
+    if (availabilityFilter) availabilityFilter.value = state.availability || "";
+    if (sortBy) sortBy.value = state.sort || "title";
+    activeAuthor = state.author || "";
+    activeSeries = state.series || "";
+    if (locationFilter) {
+      locationFilter.value = "";
+      if (state.location) {
+        const match = Array.from(locationFilter.options).find((o) => o.value === String(state.location));
+        if (match) locationFilter.value = match.value;
+      }
+    }
+    if (ownerFilter) {
+      ownerFilter.value = "";
+      if (state.owner) {
+        const match = Array.from(ownerFilter.options).find((o) => o.value === state.owner);
+        if (match) ownerFilter.value = match.value;
+      }
+    }
+    if (genreFilter) {
+      genreFilter.value = "";
+      if (state.genre) ensureSelectOption(genreFilter, state.genre);
+    }
+    currentBrowse = state.browse && BROWSE_MODES.includes(state.browse) ? state.browse : "library";
+  }
+
+  function applyPendingUrlSelections() {
+    if (pendingUrlState.location && locationFilter) {
+      const match = Array.from(locationFilter.options).find((o) => o.value === String(pendingUrlState.location));
+      locationFilter.value = match ? match.value : "";
+    }
+    if (pendingUrlState.owner && ownerFilter) {
+      const match = Array.from(ownerFilter.options).find((o) => o.value === pendingUrlState.owner);
+      ownerFilter.value = match ? match.value : "";
+    }
+    if (pendingUrlState.genre && genreFilter) {
+      ensureSelectOption(genreFilter, pendingUrlState.genre);
+    }
+  }
+
+  let pendingUrlState = {};
+
   currentView = readStorage(VIEW_STORAGE_KEY, "grid", VIEWS);
   for (const view of VIEWS) {
     densities[view] = readStorage(DENSITY_STORAGE_PREFIX + view, "comfortable", DENSITIES);
   }
-  currentBrowse = readStorage(BROWSE_STORAGE_KEY, "library", BROWSE_MODES);
-  resetFilters();
+  pendingUrlState = readStateFromUrl();
+  currentBrowse = pendingUrlState.browse || readStorage(BROWSE_STORAGE_KEY, "library", BROWSE_MODES);
+  if (searchInput) searchInput.value = pendingUrlState.q || "";
+  if (availabilityFilter) availabilityFilter.value = pendingUrlState.availability || "";
+  if (sortBy) sortBy.value = pendingUrlState.sort || "title";
+  activeAuthor = pendingUrlState.author || "";
+  activeSeries = pendingUrlState.series || "";
   applyViewMode();
   applyBrowseMode();
 
@@ -130,6 +232,7 @@ function initLibrary(access) {
       currentBrowse = button.dataset.browse;
       if (searchInput) searchInput.value = "";
       applyBrowseMode();
+      syncUrlState("push");
       loadBrowse();
     });
   });
@@ -691,10 +794,15 @@ function initLibrary(access) {
     menuButton.setAttribute("aria-expanded", open ? "false" : "true");
   });
   document.addEventListener("click", (e) => {
-    if (headerMenu && !headerMenu.contains(e.target) && e.target !== menuButton) {
+    if (headerMenu && !headerMenu.contains(e.target) && !menuButton?.contains(e.target)) {
       headerMenu.classList.add("hidden");
       menuButton?.setAttribute("aria-expanded", "false");
     }
+  });
+
+  filtersToggle?.addEventListener("click", () => {
+    const open = filtersPanel?.classList.toggle("open");
+    filtersToggle.setAttribute("aria-expanded", open ? "true" : "false");
   });
 
   function clearScanStatus() {
@@ -732,16 +840,63 @@ function initLibrary(access) {
   searchForm?.addEventListener("submit", (e) => {
     e.preventDefault();
     clearTimeout(searchTimer);
+    syncUrlState("push");
     loadBrowse();
   });
   searchInput?.addEventListener("input", () => {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(loadBrowse, 250);
+    searchTimer = setTimeout(() => {
+      syncUrlState("push");
+      loadBrowse();
+    }, 250);
   });
-  [locationFilter, availabilityFilter, ownerFilter, genreFilter, sortBy].filter(Boolean).forEach((el) => el.addEventListener("change", loadBooks));
+  [locationFilter, availabilityFilter, ownerFilter, genreFilter, sortBy].filter(Boolean).forEach((el) => el.addEventListener("change", () => {
+    syncUrlState("push");
+    loadBooks();
+  }));
   clearFilters?.addEventListener("click", () => {
     resetFilters();
+    syncUrlState("push");
     loadBooks();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented) return;
+    const target = e.target;
+    const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+    if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (document.querySelector(".sheet:not(.hidden)")) return;
+      if (searchInput) {
+        e.preventDefault();
+        searchInput.focus();
+        searchInput.select();
+      }
+      return;
+    }
+    if (e.key === "Escape") {
+      if (headerMenu && !headerMenu.classList.contains("hidden")) {
+        headerMenu.classList.add("hidden");
+        menuButton?.setAttribute("aria-expanded", "false");
+        menuButton?.focus({ preventScroll: true });
+        return;
+      }
+      if (document.querySelector(".sheet:not(.hidden)")) return;
+      if ((target === searchInput || !typing) && searchInput && searchInput.value) {
+        e.preventDefault();
+        searchInput.value = "";
+        renderActiveFilters();
+        syncUrlState("push");
+        loadBrowse();
+      }
+    }
+  });
+
+  window.addEventListener("popstate", () => {
+    const state = readStateFromUrl();
+    applyStateToControls(state);
+    applyBrowseMode();
+    renderActiveFilters();
+    loadBrowse();
   });
 
   async function loadLocations() {
@@ -1015,6 +1170,7 @@ function initLibrary(access) {
     container.replaceChildren();
     if (currentBrowse !== "library") {
       container.classList.add("hidden");
+      if (filterCountEl) { filterCountEl.textContent = ""; filterCountEl.classList.add("hidden"); }
       return;
     }
     const chips = [];
@@ -1040,6 +1196,10 @@ function initLibrary(access) {
     if (genreFilter?.value) addChip("Genre: " + genreFilter.value, () => { genreFilter.value = ""; });
     if (activeSeries) addChip("Series: " + activeSeries, () => { activeSeries = ""; });
 
+    if (filterCountEl) {
+      filterCountEl.textContent = chips.length ? String(chips.length) : "";
+      filterCountEl.classList.toggle("hidden", !chips.length);
+    }
     if (!chips.length) {
       container.classList.add("hidden");
       return;
@@ -1056,6 +1216,7 @@ function initLibrary(access) {
       clear.addEventListener("click", () => {
         item.clear();
         renderActiveFilters();
+        syncUrlState("push");
         loadBooks();
       });
       chip.appendChild(clear);
@@ -1108,10 +1269,11 @@ function initLibrary(access) {
     }
     // The filters live in a collapsed <details>; open it so the active filter is visible.
     if (usedDropdownFilter) {
-      const filters = document.getElementById("filters");
-      if (filters) filters.open = true;
+      filtersPanel?.classList.add("open");
+      filtersToggle?.setAttribute("aria-expanded", "true");
     }
     renderActiveFilters();
+    syncUrlState("push");
     loadBooks();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -1915,12 +2077,17 @@ function initLibrary(access) {
     scanResult.appendChild(card);
   }
 
-  loadOwners();
-  loadLocations();
-  loadGenres();
-  loadBrowse();
-  Bibliomia.loadSummary(document.getElementById("summary"));
-
-  const deepBookId = Number(new URLSearchParams(window.location.search).get("book"));
-  if (deepBookId) openBookDetail(deepBookId);
+  async function initializeLibrary() {
+    loadOwners();
+    applyPendingUrlSelections();
+    await Promise.all([loadLocations(), loadGenres()]);
+    applyPendingUrlSelections();
+    renderActiveFilters();
+    syncUrlState("replace");
+    Bibliomia.loadSummary(document.getElementById("summary"));
+    await loadBrowse();
+    const deepBookId = Number(new URLSearchParams(window.location.search).get("book"));
+    if (deepBookId) openBookDetail(deepBookId);
+  }
+  initializeLibrary();
 }
