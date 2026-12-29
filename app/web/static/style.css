@@ -1886,7 +1886,7 @@ body.sheet-open { overflow: hidden; }
   grid-row: 1 / span 2;
   align-self: start;
   position: sticky;
-  top: 1rem;
+  top: 6.25rem;
   min-width: 0;
   padding: 0.85rem;
   border: 1px solid var(--border);

@@ -8,14 +8,24 @@ cleanup actions.
 
 ## Install
 
-1. Add this repository to Home Assistant: **Settings → Add-ons → Add-on Store →
-   ⋮ → Repositories** and add `https://github.com/miateixeira/bibliomia`.
+Home Assistant calls add-ons **apps** from version 2026.2 onward; the terms are
+used interchangeably below.
+
+Add this repository directly from your Home Assistant instance:
+
+[![Open your Home Assistant instance and show the add app repository dialog with a specific repository URL pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmiateixeira%2Fbibliomia)
+
+Or add it manually:
+
+1. In Home Assistant, open **Settings → Apps → Install app** (older versions:
+   **Settings → Add-ons → Add-on Store**), open **⋮ → Repositories**, and add
+   `https://github.com/miateixeira/bibliomia`.
 2. Install **Bibliomia**.
-3. Configure options if needed and start the add-on.
+3. Configure options if needed and start the app.
 4. Open **Bibliomia** from the sidebar.
 
-Data is stored at `/data/bibliomia.db` inside the add-on and is included in
-Home Assistant backups.
+Data is stored at `/data/bibliomia.db` inside the app and is included in Home
+Assistant backups.
 
 ## Options
 

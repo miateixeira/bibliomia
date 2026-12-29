@@ -221,6 +221,42 @@ def test_readme_badges_use_themed_urls_and_kofi_link() -> None:
         assert _contrast_ratio(foreground, background) >= 4.5, (foreground, background)
 
 
+def test_launch_prep_docs_and_assets() -> None:
+    readme = " ".join(_doc_text("README.md").split())
+    docs = " ".join(_doc_text("bibliomia-addon/DOCS.md").split())
+    branding = _doc_text("docs/branding/README.md")
+
+    my_link = (
+        "https://my.home-assistant.io/redirect/supervisor_add_addon_repository/"
+        "?repository_url=https%3A%2F%2Fgithub.com%2Fmiateixeira%2Fbibliomia"
+    )
+    assert my_link in readme
+    assert my_link in docs
+    assert "Settings → Apps → Install app" in readme
+    assert "Settings → Apps → Install app" in docs
+    assert "older versions: **Settings → Add-ons → Add-on Store**" in readme
+
+    assert "## FAQ" in readme
+    for question in (
+        "Is Bibliomia free and local?",
+        "Does it work without internet?",
+        "Does it work with Home Assistant Container or a standalone Docker host?",
+        "Will updates preserve my library?",
+        "Do guests need Home Assistant accounts?",
+        "Is scanning or OCR cloud-based?",
+    ):
+        assert question in readme, question
+
+    assert "docs/screenshots/demo.gif" in readme
+    demo_gif = (ROOT / "docs" / "screenshots" / "demo.gif").read_bytes()
+    assert demo_gif[:6] in (b"GIF87a", b"GIF89a")
+    assert len(demo_gif) > 100_000
+
+    assert "docs/branding/social-preview.png" in branding
+    assert "1280×640" in branding
+    assert "Settings → General → Social preview" in branding
+
+
 def test_documentation_describes_current_release_and_features() -> None:
     readme = " ".join(_doc_text("README.md").split())
     docs = " ".join(_doc_text("bibliomia-addon/DOCS.md").split())
