@@ -735,6 +735,100 @@ def test_search_combines_google_and_open_library_results() -> None:
     assert dune.isbn_13 == "9780441172719"
 
 
+def test_resolve_title_author_merges_search_candidates_and_options() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/books/v1/volumes":
+            return httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "volumeInfo": {
+                                "title": "Old Manual Book",
+                                "authors": ["Jane Doe"],
+                                "publisher": "Google Press",
+                                "publishedDate": "1921-05-01",
+                                "description": "A summary from Google Books. It has two sentences.",
+                                "imageLinks": {"thumbnail": "http://covers.example/google.jpg"},
+                                "categories": ["Fiction"],
+                            }
+                        },
+                        {
+                            "volumeInfo": {
+                                "title": "Other Book",
+                                "authors": ["Someone Else"],
+                                "publishedDate": "2001",
+                            }
+                        },
+                    ]
+                },
+            )
+        if request.url.path == "/search.json":
+            return httpx.Response(
+                200,
+                json={
+                    "docs": [
+                        {
+                            "title": "Old Manual Book",
+                            "author_name": ["Jane Doe"],
+                            "first_publish_year": 1922,
+                            "publisher": ["Open Library Press"],
+                            "cover_i": 42,
+                            "subject": ["Fiction"],
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    resolver = MetadataResolver(Settings(), transport=httpx.MockTransport(handler))
+    result = asyncio.run(resolver.resolve_title_author("Old Manual Book", ["Jane Doe"]))
+
+    assert result is not None
+    assert result.source == "google_books"
+    assert result.book.title == "Old Manual Book"
+    assert result.book.authors == ["Jane Doe"]
+    assert result.book.publisher == "Google Press"
+    assert result.book.published_date == "1921"
+    assert result.book.cover_url == "https://covers.example/google.jpg"
+    assert [cover.url for cover in result.cover_candidates] == [
+        "https://covers.example/google.jpg",
+        "https://covers.openlibrary.org/b/id/42-L.jpg",
+    ]
+    by_field: dict[str, list] = {}
+    for option in result.field_options:
+        by_field.setdefault(option.field, []).append(option)
+    assert {option.value for option in by_field["publisher"]} == {
+        "Google Press",
+        "Open Library Press",
+    }
+    assert {option.value for option in by_field["published_date"]} == {"1921", "1922"}
+    assert any(option.is_default and option.value == "Google Press" for option in by_field["publisher"])
+
+
+def test_resolve_title_author_returns_none_without_matching_candidate() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/books/v1/volumes":
+            return httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "volumeInfo": {
+                                "title": "Completely Different",
+                                "authors": ["Another Person"],
+                            }
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    resolver = MetadataResolver(Settings(), transport=httpx.MockTransport(handler))
+    assert asyncio.run(resolver.resolve_title_author("Old Manual Book", ["Jane Doe"])) is None
+    assert asyncio.run(resolver.resolve_title_author("   ", ["Jane Doe"])) is None
+
+
 def test_hardcover_provider_uses_token_and_reads_edition() -> None:
     seen = {}
 

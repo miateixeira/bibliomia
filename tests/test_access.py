@@ -61,6 +61,7 @@ def test_guest_circulation_actions_allowed(method: str, path: str) -> None:
         ("POST", "/v1/borrowers"),
         ("POST", "/v1/books"),
         ("POST", "/v1/books/search"),
+        ("POST", "/v1/books/lookup-metadata"),
         ("POST", "/v1/books/normalize-genres"),
         ("POST", "/v1/books/1/refresh-metadata"),
         ("POST", "/v1/copies/bulk-move"),

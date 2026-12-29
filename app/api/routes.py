@@ -33,6 +33,8 @@ from app.api.schemas import (
     LoanReturn,
     LocationCreate,
     LocationRead,
+    MetadataLookupRequest,
+    MetadataLookupResponse,
     MetadataRefreshResponse,
     NormalizeGenresResponse,
     OwnerSettingsRead,
@@ -366,6 +368,39 @@ async def search_books(
     return await MetadataResolver(settings).search(query=q, title=title, author=author)
 
 
+@router.post(
+    "/books/lookup-metadata",
+    response_model=MetadataLookupResponse,
+    tags=["books"],
+)
+async def lookup_book_metadata(
+    payload: MetadataLookupRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> MetadataLookupResponse:
+    title = payload.title.strip()
+    if not title:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Title is required.",
+        )
+    result = await MetadataResolver(settings).resolve_title_author(
+        title, payload.authors
+    )
+    if result is None:
+        return MetadataLookupResponse(
+            source=None,
+            proposed_book=None,
+            warnings=["No metadata found from configured providers."],
+        )
+    return MetadataLookupResponse(
+        source=result.source,
+        proposed_book=result.book,
+        warnings=result.warnings,
+        cover_candidates=result.cover_candidates,
+        metadata_options=result.field_options,
+    )
+
+
 @router.get("/books/{book_id}", response_model=BookRead, tags=["books"])
 def get_book(book_id: int, db: Annotated[Session, Depends(get_db)]) -> BookRead:
     book = db.scalar(select(Book).options(joinedload(Book.identifiers)).where(Book.id == book_id))
@@ -433,17 +468,15 @@ async def refresh_book_metadata(
         (i for i in book.identifiers if i.scheme == "isbn_13"),
         book.identifiers[0] if book.identifiers else None,
     )
+    resolver = MetadataResolver(settings)
     if identifier is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This book has no ISBN to refresh metadata from.",
-        )
-    try:
-        isbn_13 = canonicalize_isbn(identifier.normalized_value or identifier.value)
-    except ISBNError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-
-    result = await MetadataResolver(settings).resolve(isbn_13)
+        result = await resolver.resolve_title_author(book.title, book.authors_json or [])
+    else:
+        try:
+            isbn_13 = canonicalize_isbn(identifier.normalized_value or identifier.value)
+        except ISBNError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        result = await resolver.resolve(isbn_13)
     current = BookRead.from_model(book)
     if result is None:
         return MetadataRefreshResponse(
