@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.api.schemas import (
     BookCreate,
+    BookListRead,
     BookPatch,
     BookRead,
     BookSearchResult,
@@ -225,7 +226,7 @@ def _book_sort_key(book: Book, sort: str):
     return (title, first_author)
 
 
-@router.get("/books", response_model=list[BookRead], tags=["books"])
+@router.get("/books", response_model=list[BookListRead], tags=["books"])
 def list_books(
     db: Annotated[Session, Depends(get_db)],
     q: str | None = Query(default=None),
@@ -324,7 +325,30 @@ def list_books(
     if reverse:
         books.sort(key=lambda b: (b.title or "").casefold())
         books.sort(key=lambda b: _book_sort_key(b, sort), reverse=True)
-    return [BookRead.from_model(book) for book in books]
+
+    book_ids = [book.id for book in books]
+    counts_by_book: dict[int, dict[str, int]] = {}
+    if book_ids:
+        count_rows = db.execute(
+            select(Copy.book_id, Copy.status, func.count(Copy.id))
+            .where(Copy.book_id.in_(book_ids))
+            .group_by(Copy.book_id, Copy.status)
+        ).all()
+        for book_id, copy_status, count in count_rows:
+            counts_by_book.setdefault(book_id, {})[copy_status] = int(count)
+
+    items: list[BookListRead] = []
+    for book in books:
+        counts = counts_by_book.get(book.id, {})
+        items.append(
+            BookListRead.from_model(
+                book,
+                available_copies=counts.get("available", 0),
+                checked_out_copies=counts.get("checked_out", 0),
+                total_copies=sum(counts.values()),
+            )
+        )
+    return items
 
 
 @router.get("/books/search", response_model=list[BookSearchResult], tags=["books"])
