@@ -2,6 +2,14 @@
   <img src="docs/branding/logo-master.png" alt="Bibliomia" width="360">
 </p>
 
+<p align="center">
+  <a href="https://github.com/miateixeira/bibliomia/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/miateixeira/bibliomia/ci.yml?branch=main&amp;style=flat-square&amp;label=CI&amp;labelColor=151512" alt="CI status"></a>
+  <a href="https://github.com/miateixeira/bibliomia/releases"><img src="https://img.shields.io/github/v/release/miateixeira/bibliomia?style=flat-square&amp;labelColor=214e43&amp;color=8b5c22" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/miateixeira/bibliomia?style=flat-square&amp;labelColor=8b5c22&amp;color=214e43" alt="License: MIT"></a>
+  <a href="bibliomia-addon/DOCS.md"><img src="https://img.shields.io/badge/Home%20Assistant-add--on-1c3a32?style=flat-square&amp;labelColor=a9553b&amp;logo=homeassistant&amp;logoColor=f7f0df" alt="Home Assistant add-on"></a>
+  <a href="https://ko-fi.com/niorumia"><img src="https://img.shields.io/badge/donate-Ko--fi-9a432d?style=flat-square&amp;labelColor=1c3a32&amp;logo=kofi&amp;logoColor=f7f0df" alt="Donate on Ko-fi"></a>
+</p>
+
 # Bibliomia
 
 Bibliomia is a self-hosted household library catalog and lending app that runs
