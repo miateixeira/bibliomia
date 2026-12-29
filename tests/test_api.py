@@ -975,31 +975,6 @@ def test_book_genres_saved_and_filterable(client: TestClient) -> None:
     assert "Custom Genre" in all_genres
 
 
-def test_normalize_library_genres_endpoint_cleans_existing_values(client: TestClient) -> None:
-    location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
-    copy = client.post(
-        "/v1/copies",
-        json={
-            "isbn": "0-441-47812-3",
-            "location_id": location["id"],
-            "owner_name": "Mia",
-            "book": {
-                "title": "The Left Hand of Darkness",
-                "genres": ["Science fiction", "Large type books", "Speculative fiction"],
-                "metadata_source": "manual",
-            },
-        },
-    ).json()
-    book_id = copy["book_id"]
-    assert "Large type books" in client.get(f"/v1/books/{book_id}").json()["genres"]
-
-    response = client.post("/v1/books/normalize-genres")
-
-    assert response.status_code == 200
-    assert response.json() == {"updated_books": 1, "total_books": 1}
-    assert client.get(f"/v1/books/{book_id}").json()["genres"] == ["Science Fiction"]
-
-
 def test_book_sort_by_author(client: TestClient) -> None:
     location = client.post("/v1/locations", json={"name": "Shelf A", "code": "shelf-a"}).json()
     for isbn, title, author in [

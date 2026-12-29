@@ -126,8 +126,24 @@ def test_local_fonts_license_and_icon_sprite_served(app_client: TestClient) -> N
 
     sprite = app_client.get("/static/icons.svg")
     assert sprite.status_code == 200
-    for symbol in ("menu", "close", "sun", "moon", "search", "scan", "book", "history"):
+    for symbol in (
+        "menu",
+        "close",
+        "sun",
+        "moon",
+        "search",
+        "filter",
+        "scan",
+        "chevron-down",
+        "book",
+        "shelf",
+        "return",
+        "plus",
+        "info",
+    ):
         assert f'id="icon-{symbol}"' in sprite.text, symbol
+    for removed in ("icon-history", "icon-check", "icon-alert", "icon-chevron-left", "icon-chevron-right"):
+        assert removed not in sprite.text, removed
 
 
 def test_pages_use_svg_icons_and_theme_color_meta(app_client: TestClient) -> None:
@@ -491,7 +507,6 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "loadManageCopies" in response.text
     assert "bulk-move" in response.text
     assert "bulk-delete" in response.text
-    assert "normalize-genres" in response.text
     assert "bookYear" in response.text
     assert "applyViewMode" in response.text
     assert "DENSITY_STORAGE_PREFIX" in response.text
@@ -559,6 +574,39 @@ def test_library_grid_list_and_placeholder_contracts(app_client: TestClient) -> 
     assert "Reference only" in js
     assert "renderStateMessage" in js
     assert "Loading books..." in js
+
+
+def test_legacy_cleanup_removed_dead_ui_and_styles(app_client: TestClient) -> None:
+    html = app_client.get("/").text
+    css = app_client.get("/static/style.css").text
+    library_js = app_client.get("/static/library.js").text
+    common_js = app_client.get("/static/common.js").text
+
+    assert "Clean genres" not in html
+    assert "normalize-genres" not in html
+    assert "normalize-genres" not in library_js
+    assert app_client.post("/v1/books/normalize-genres").status_code in (404, 405)
+    assert "/v1/books/normalize-genres" not in app_client.get("/openapi.json").json()["paths"]
+    assert "escapeHtml" not in common_js
+    assert "isPlausibleIsbnBarcode" not in common_js
+
+    for dead_selector in (
+        "\n.heading h2 {",
+        "\n.cover {",
+        "\n.authors {",
+        "\n.tabs {",
+        "\n.tab {",
+        "\n.summary {",
+        "\n#borrower-section {",
+        "\n#borrower-suggestions {",
+        "\n.suggestion {",
+        "\n#due-section {",
+        "\n.all-in {",
+        "\n#search-form {",
+        "\n.panel {",
+    ):
+        assert dead_selector not in css, dead_selector
+    assert ".search-row { display: flex; gap: 0.45rem; margin: 0 0 1rem; }" in css
 
 
 def test_pine_palette_contracts(app_client: TestClient) -> None:
@@ -921,7 +969,6 @@ def test_common_js_served(app_client: TestClient) -> None:
     assert "getDiagnostics" in response.text
     assert "renderCoverChoices" in response.text
     assert "renderFieldOptions" in response.text
-    assert "isPlausibleIsbnBarcode" in response.text
     assert "FORMATS_EAN13" in response.text
     assert "non-ISBN barcode" in response.text
     assert "stretchImageData" in response.text
@@ -1007,7 +1054,6 @@ def test_guest_checkout_only_blocks_admin_pages(tmp_path) -> None:
         assert client.post("/v1/books/1/refresh-metadata").status_code == 403
         assert client.post("/v1/copies/bulk-move", json={"copy_ids": [1], "location_id": 1}).status_code == 403
         assert client.post("/v1/copies/bulk-delete", json={"copy_ids": [1]}).status_code == 403
-        assert client.post("/v1/books/normalize-genres").status_code == 403
         assert client.get("/v1/owner-settings").status_code == 403
         assert client.put("/v1/owner-settings", json={"entity_ids": []}).status_code == 403
         assert client.delete("/v1/owner-settings").status_code == 403

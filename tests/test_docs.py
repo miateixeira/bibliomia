@@ -17,7 +17,6 @@ DOC_FILES = [
     ROOT / "docs" / "RELEASE_NOTES.md",
     ROOT / "docs" / "DESIGN.md",
     ROOT / "docs" / "branding" / "README.md",
-    ROOT / "deploy" / "README.md",
 ]
 
 MARKDOWN_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
@@ -79,6 +78,15 @@ def test_documentation_local_links_and_images_resolve() -> None:
     assert missing == []
 
 
+def test_legacy_cleanup_files_removed() -> None:
+    assert (ROOT / "entrypoint.sh").is_file()
+    assert not (ROOT / "deploy").exists()
+    assert not (ROOT / "bibliomia-addon" / "build.yaml").exists()
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "COPY entrypoint.sh /entrypoint.sh" in dockerfile
+    assert "deploy/entrypoint.sh" not in dockerfile
+
+
 def test_addon_options_match_schema_docs_env_and_entrypoint() -> None:
     config = (ROOT / "bibliomia-addon" / "config.yaml").read_text(encoding="utf-8")
     options = _yaml_section_keys(config, "options")
@@ -99,7 +107,7 @@ def test_addon_options_match_schema_docs_env_and_entrypoint() -> None:
     docs = _doc_text("bibliomia-addon/DOCS.md")
     development = _doc_text("docs/DEVELOPMENT.md")
     env_example = _doc_text(".env.example")
-    entrypoint = _doc_text("deploy/entrypoint.sh")
+    entrypoint = _doc_text("entrypoint.sh")
 
     for option in sorted(expected):
         env_name = f"BIBLIOMIA_{option.upper()}"
