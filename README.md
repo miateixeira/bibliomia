@@ -12,16 +12,30 @@ all from your Home Assistant sidebar.
 Your library data stays local in Home Assistant. No hosted service, account,
 or telemetry is required.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/library-grid.png" alt="Bibliomia Library grid view" width="760">
+</p>
+<p align="center">
+  <img src="docs/screenshots/book-detail.png" alt="Bibliomia book detail sheet" width="760">
+</p>
+<p align="center">
+  <img src="docs/screenshots/add-book.png" alt="Bibliomia Add book workspace" width="760">
+</p>
+
 ## Features
 
 - **Home Assistant sidebar app:** works inside the Home Assistant app and your
   local HA URL through ingress.
 - **Scan or enter books:** camera barcode scanning with a photo-capture fallback
-  on plain HTTP, manual ISBN entry, title/author search, and manual entry for
-  books without ISBNs.
+  on plain HTTP, a local OCR fallback that reads a printed ISBN when a scanned
+  barcode is not an ISBN, manual ISBN entry, title/author search, and manual
+  entry for books without ISBNs.
 - **Flexible metadata:** Hardcover (optional primary), Google Books, Open
   Library, Library of Congress, Wikidata/Wikipedia, and OpenAlex. Review
-  provider conflicts and choose the cover that matches your physical copy.
+  provider conflicts, choose a cover that matches your physical copy, and look
+  up metadata by title and author for books without an ISBN.
 - **Mobile-first Library:** search, filters, clearable active-filter chips,
   sorting by title/author/series/recent activity, Grid/List views with density
   settings, and Title/Authors/Genres browse modes.
@@ -90,8 +104,10 @@ port on your home LAN only; do not expose it to the public internet.
 ### Library
 
 The Library is the home screen. Use the sticky search and filter bar to find
-books by title, author, ISBN, publisher, genre, location, availability, and
-owner. Active filters appear as removable chips.
+books by title, subtitle, series, author, genre, ISBN, or publisher. Filters
+cover location, availability, owner, and genre, and active filters appear as
+removable chips. Sort by title, author, series, recently added, or recent
+activity.
 
 Use the browse control to switch between **Title**, **Authors**, and **Genres**.
 Library cards show cover, series, title, author, and year. Tapping a book opens
@@ -101,13 +117,24 @@ and copy history.
 ### Adding books
 
 Admins can open **Add book** from the header menu. Scan an ISBN, type one in,
-or search by title and author. Review provider metadata and choose alternatives
-when providers disagree; pick a cover when several are available; edit fields
-if needed.
+or search by title and author. When a scanned barcode is not an ISBN (for
+example a publisher or inventory EAN), Bibliomia uses local OCR to read the
+printed ISBN from the image and resolves it automatically or lets you choose
+if several are found. Review provider metadata and choose provider
+alternatives or **Don't include** for conflicting fields, pick a cover when
+several are available, and edit fields if needed.
 
-For books without an ISBN, choose **Enter book manually (no ISBN)**. Every copy
-needs an owner and location; you can create a new location inline while adding
-a book.
+For books without an ISBN, choose **Enter book manually (no ISBN)**. Use
+**Find metadata using title & author** to look up metadata from the configured
+providers. Every copy needs an owner and location; you can create a new
+location inline while adding a book.
+
+### Editing books and copies
+
+In the book detail sheet, admins can edit book details, refresh metadata
+(including title/author lookup for books without an ISBN), move a copy, or
+remove a copy. During refresh, choose a provider value or **None (keep
+current)** for each conflicting field, including title and authors.
 
 ### Checkout, return, and active loans
 
@@ -158,12 +185,15 @@ header menu:
 
 - If an ISBN is not found, try **Search by title or author**.
 - If scanning does not work, check camera permissions and use manual ISBN entry
-  as a fallback.
+  as a fallback. A non-ISBN barcode triggers local OCR to read the printed ISBN
+  from the image; if OCR finds no valid ISBN or times out, enter the ISBN
+  manually.
 - Home Assistant over HTTPS supports live camera scanning; plain HTTP uses the
   photo-capture fallback.
 - If provider lookups hit limits, configure `google_books_api_key` or
   `hardcover_api_token`.
-- The scan sheet's **Scan diagnostics** section shows camera support, timing,
+- The scan sheet's **Scan diagnostics** section shows camera support, decoder
+  attempts and timings, OCR availability/attempts/timings/raw text/candidates,
   and decoded/rejected barcode details for troubleshooting.
 
 ## Security and privacy
@@ -172,9 +202,12 @@ header menu:
   handles authentication.
 - Only expose the optional guest port on your trusted home LAN. Do not expose
   the guest port or service directly to the public internet.
+- Barcode scanning and OCR run locally in your browser. The OCR libraries and
+  English traineddata are served by the add-on; scanning and OCR make no
+  external requests.
 - Bibliomia does not send analytics or telemetry. Metadata lookups send book
   identifiers/titles to the configured metadata providers to retrieve catalog
-  data.
+  data; selected cover images may load from the provider that supplied them.
 
 ## Development and contributing
 
