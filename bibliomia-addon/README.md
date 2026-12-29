@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="logo.png" alt="Bibliomia" width="250">
+  <img src="https://raw.githubusercontent.com/miateixeira/bibliomia/main/bibliomia-addon/logo.png" alt="Bibliomia" width="250">
 </p>
 
 # Bibliomia add-on
