@@ -45,18 +45,16 @@ and troubleshooting.
 
 ## Screenshots
 
-<p align="center">
-  <img src="docs/screenshots/demo.gif" alt="Bibliomia demo: browse the library, open a book, look up an ISBN, and review compact metadata" width="760">
-</p>
-<p align="center">
-  <img src="docs/screenshots/library-grid.png" alt="Bibliomia Library grid view" width="760">
-</p>
-<p align="center">
-  <img src="docs/screenshots/book-detail.png" alt="Bibliomia book detail sheet" width="760">
-</p>
-<p align="center">
-  <img src="docs/screenshots/add-book.png" alt="Bibliomia Add book workspace" width="760">
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/library-grid.png" alt="Bibliomia Library grid view with book covers" width="100%"></td>
+    <td width="50%" align="center"><img src="docs/screenshots/book-detail.png" alt="Bibliomia book detail sheet with cover, metadata, and copy actions" width="100%"></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/add-book.png" alt="Bibliomia Add book review metadata with compact book preview and copy details" width="100%"></td>
+    <td width="50%" align="center"><img src="docs/screenshots/locations.png" alt="Bibliomia Locations admin page for shelves and places" width="100%"></td>
+  </tr>
+</table>
 
 ## Features
 
