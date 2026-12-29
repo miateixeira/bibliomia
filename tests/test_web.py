@@ -560,6 +560,45 @@ def test_library_grid_list_and_placeholder_contracts(app_client: TestClient) -> 
     assert "Loading books..." in js
 
 
+def test_library_ui_polish_contracts(app_client: TestClient) -> None:
+    html = app_client.get("/").text
+    css = app_client.get("/static/style.css").text
+    js = app_client.get("/static/library.js").text
+
+    assert 'for="density-select"' not in html
+    assert "Compactness" not in html
+    assert 'id="density-select" aria-label="Display density"' in html
+
+    header_block = css.split(".app-header {", 1)[1].split("}", 1)[0]
+    assert "position: sticky;" in header_block
+    assert "top: 0;" in header_block
+    controls_block = css.split(".library-controls {", 1)[1].split("}", 1)[0]
+    assert "position: sticky;" not in controls_block
+
+    filter_select_block = css.split(".filter-field select {", 1)[1].split("}", 1)[0]
+    assert "background-image: var(--select-chevron);" in filter_select_block
+    assert "background-position: right 0.65rem center;" in filter_select_block
+    assert "padding: 0.32rem 1.85rem 0.32rem 0.5rem;" in filter_select_block
+    assert "appearance: none;" in filter_select_block
+    density_select_block = css.split(".view-row > select {", 1)[1].split("}", 1)[0]
+    assert "background-image: var(--select-chevron);" in density_select_block
+    assert "padding: 0.3rem 1.8rem 0.3rem 0.55rem;" in density_select_block
+    assert "appearance: none;" in density_select_block
+    assert "--select-chevron:" in css
+    assert "html[data-theme=\"dark\"]" in css
+
+    hover_block = css.split(".book-card:hover,", 1)[1].split("}", 1)[0]
+    assert "background: transparent;" in hover_block
+    assert ".view-list .book-card:hover" in css
+
+    assert "function filterFromDetail(options)" in js
+    detail_helper = js.split("function filterFromDetail(options) {", 1)[1].split("}", 1)[0]
+    assert 'Bibliomia.closeSheet("book-sheet");' in detail_helper
+    assert "filterFromDetail({ series: book.series_name })" in js
+    assert "filterFromDetail({ author: author })" in js
+    assert 'url.searchParams.delete("book");' in js
+
+
 def test_book_detail_sheet_and_metadata_workflow_contracts(app_client: TestClient) -> None:
     css = app_client.get("/static/style.css").text
 
