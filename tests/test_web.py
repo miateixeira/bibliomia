@@ -289,6 +289,55 @@ def test_browse_page_served(app_client: TestClient) -> None:
     assert 'id="book-sheet"' in response.text
 
 
+def test_library_shell_header_and_flat_toolbar_markup(app_client: TestClient) -> None:
+    html = app_client.get("/").text
+
+    assert 'class="app-header"' in html
+    assert 'class="brand"' in html
+    assert 'class="brand-mark-img"' in html
+    assert 'class="brand-wordmark">Bibliomia</span>' in html
+    assert "static/logo.png" not in html
+    assert 'id="summary" class="summary-line"' in html
+    assert 'id="scan-open-button" class="primary" type="button"' in html
+    assert 'href="static/icons.svg#icon-scan"' in html
+    assert 'id="header-menu" class="menu header-menu hidden"' in html
+    assert html.count('class="menu-section') >= 3
+    assert 'id="menu-button"' in html
+    assert 'aria-haspopup="true"' in html
+    assert 'id="theme-toggle"' in html
+    assert 'data-requires="can_add_copy"' in html
+    assert 'data-requires="can_manage_locations"' in html
+    assert 'data-requires="can_manage_owners"' in html
+    assert 'data-requires="can_view_active_loans"' in html
+    assert 'data-requires="can_manage_copies"' in html
+
+    assert 'class="panel library-controls"' not in html
+    assert 'class="library-controls"' in html
+    assert 'id="search-form" class="search-row"' in html
+    assert 'class="search-field"' in html
+    assert 'href="static/icons.svg#icon-search"' in html
+    assert 'class="search-hint"' in html
+    assert 'id="filters-toggle"' in html
+    assert 'aria-controls="filters-panel"' in html
+    assert 'id="filters-panel" class="filters-panel"' in html
+    assert 'id="clear-filters"' in html
+    assert 'id="active-filters"' in html
+    assert 'id="view-toggle"' in html
+    assert 'id="density-select"' in html
+    assert 'id="result-count"' in html
+
+
+def test_add_and_locations_share_app_shell_header(app_client: TestClient) -> None:
+    for path in ("/add", "/locations"):
+        html = app_client.get(path).text
+        assert 'class="app-header"' in html, path
+        assert 'class="brand-mark-img"' in html, path
+        assert 'class="brand-wordmark">Bibliomia</span>' in html, path
+        assert 'class="header-summary"' in html, path
+        assert 'id="header-menu" class="menu header-menu hidden"' in html, path
+        assert "static/logo.png" not in html, path
+
+
 def test_library_js_served(app_client: TestClient) -> None:
     response = app_client.get("/static/library.js")
 
@@ -338,6 +387,16 @@ def test_library_js_served(app_client: TestClient) -> None:
     assert "v1/owner-settings" in response.text
     assert "window.confirm" not in response.text
     assert "statusId: \"scan-status\"" in response.text
+    assert "buildStateParams" in response.text
+    assert "syncUrlState" in response.text
+    assert "applyStateToControls" in response.text
+    assert "popstate" in response.text
+    assert "history.pushState" in response.text
+    assert "history.replaceState" in response.text
+    assert "filters-toggle" in response.text
+    assert "filters-panel" in response.text
+    assert 'e.key === "/"' in response.text
+    assert 'e.key === "Escape"' in response.text
 
 
 def test_locations_page_served(app_client: TestClient) -> None:
@@ -365,7 +424,8 @@ def test_common_js_served(app_client: TestClient) -> None:
     assert response.status_code == 200
     assert "setupScanner" in response.text
     assert "capture" in response.text
-    assert "in the library" in response.text
+    assert "summary-overdue" in response.text
+    assert "active loans" in response.text
     assert "decodePhotoFile" in response.text
     assert "decodeWithZXingWasm" in response.text
     assert "decodeWithNativeDetector" in response.text
