@@ -7,9 +7,16 @@ if (menuButton && headerMenu) {
     menuButton.setAttribute('aria-expanded', open ? 'false' : 'true');
   });
   document.addEventListener('click', (e) => {
-    if (!headerMenu.contains(e.target) && e.target !== menuButton) {
+    if (!headerMenu.contains(e.target) && !menuButton.contains(e.target)) {
       headerMenu.classList.add('hidden');
       menuButton.setAttribute('aria-expanded', 'false');
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !headerMenu.classList.contains('hidden')) {
+      headerMenu.classList.add('hidden');
+      menuButton.setAttribute('aria-expanded', 'false');
+      menuButton.focus({ preventScroll: true });
     }
   });
 }

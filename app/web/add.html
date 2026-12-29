@@ -12,20 +12,27 @@
   <link rel="stylesheet" href="static/style.css?v=__BIBLIOMIA_VERSION__">
 </head>
 <body>
-  <header>
-    <div class="header-row">
-      <h1><a class="home-link" href="./">Bibliomia</a></h1>
+  <header class="app-header">
+    <div class="header-inner">
+      <a class="brand" href="./" aria-label="Bibliomia home">
+        <img class="brand-mark-img" src="static/favicon.png?v=__BIBLIOMIA_VERSION__" alt="">
+        <span class="brand-wordmark">Bibliomia</span>
+      </a>
       <div class="header-actions">
-        <button id="menu-button" class="icon-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="header-menu"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-menu"></use></svg></button>
+        <button id="menu-button" class="icon-button" type="button" aria-label="Menu" aria-haspopup="true" aria-expanded="false" aria-controls="header-menu"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-menu"></use></svg></button>
+      </div>
+      <div id="header-menu" class="menu header-menu hidden" aria-label="Menu">
+        <div class="menu-section">
+          <a class="menu-item" href="./"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-book"></use></svg><span>Library</span></a>
+          <a class="menu-item" href="locations" data-requires="can_manage_locations"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-shelf"></use></svg><span>Manage locations</span></a>
+        </div>
+        <div class="menu-section menu-meta">
+          <button id="theme-toggle" class="menu-item menu-button" type="button" aria-pressed="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-sun"></use></svg><span class="theme-toggle-label">Light mode</span></button>
+          <span class="version-label">Bibliomia v__BIBLIOMIA_VERSION__</span>
+        </div>
       </div>
     </div>
-    <p class="subtitle">Add a book to the library.</p>
-    <div id="header-menu" class="menu hidden" aria-label="Menu">
-      <a href="./">Library</a>
-      <a href="locations" data-requires="can_manage_locations">Manage locations</a>
-      <button id="theme-toggle" class="menu-button" type="button" aria-pressed="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-sun"></use></svg><span class="theme-toggle-label">Light mode</span></button>
-      <span class="version-label">Bibliomia v__BIBLIOMIA_VERSION__</span>
-    </div>
+    <div class="header-summary"><p class="subtitle">Add a book to the library.</p></div>
   </header>
 
   <main>

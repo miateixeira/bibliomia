@@ -12,46 +12,61 @@
   <link rel="stylesheet" href="static/style.css?v=__BIBLIOMIA_VERSION__">
 </head>
 <body>
-  <header>
-    <div class="header-row">
-      <h1>Bibliomia</h1>
+  <header class="app-header">
+    <div class="header-inner">
+      <a class="brand" href="./" aria-label="Bibliomia home">
+        <img class="brand-mark-img" src="static/favicon.png?v=__BIBLIOMIA_VERSION__" alt="">
+        <span class="brand-wordmark">Bibliomia</span>
+      </a>
       <div class="header-actions">
-        <button id="scan-open-button" class="primary" type="button">Scan book</button>
-        <button id="menu-button" class="icon-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="header-menu"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-menu"></use></svg></button>
+        <button id="scan-open-button" class="primary" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-scan"></use></svg><span>Scan book</span></button>
+        <button id="menu-button" class="icon-button" type="button" aria-label="Menu" aria-haspopup="true" aria-expanded="false" aria-controls="header-menu"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-menu"></use></svg></button>
+      </div>
+      <div id="header-menu" class="menu header-menu hidden" aria-label="Menu">
+        <div class="menu-section">
+          <a class="menu-item" href="add" data-requires="can_add_copy"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-book"></use></svg><span>Add book</span></a>
+          <a class="menu-item" href="locations" data-requires="can_manage_locations"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-shelf"></use></svg><span>Manage locations</span></a>
+        </div>
+        <div class="menu-section">
+          <button id="owner-settings-open" class="menu-item menu-button" type="button" data-requires="can_manage_owners"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-info"></use></svg><span>Owner settings</span></button>
+          <button id="active-loans-open" class="menu-item menu-button" type="button" data-requires="can_view_active_loans"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-return"></use></svg><span>Active loans</span></button>
+          <button id="manage-copies-open" class="menu-item menu-button" type="button" data-requires="can_manage_copies"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-book"></use></svg><span>Manage copies</span></button>
+          <button id="normalize-genres" class="menu-item menu-button" type="button" data-requires="can_manage_copies"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-check"></use></svg><span>Clean genres</span></button>
+        </div>
+        <div class="menu-section menu-meta">
+          <button id="theme-toggle" class="menu-item menu-button" type="button" aria-pressed="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-sun"></use></svg><span class="theme-toggle-label">Light mode</span></button>
+          <span class="version-label">Bibliomia v__BIBLIOMIA_VERSION__</span>
+        </div>
       </div>
     </div>
-    <p id="summary" class="summary"></p>
-    <div id="header-menu" class="menu hidden" aria-label="Menu">
-      <a href="add" data-requires="can_add_copy">Add book</a>
-      <a href="locations" data-requires="can_manage_locations">Manage locations</a>
-      <button id="owner-settings-open" class="menu-button" type="button" data-requires="can_manage_owners">Owner settings</button>
-      <button id="active-loans-open" class="menu-button" type="button" data-requires="can_view_active_loans">Active loans</button>
-      <button id="manage-copies-open" class="menu-button" type="button" data-requires="can_manage_copies">Manage copies</button>
-      <button id="normalize-genres" class="menu-button" type="button" data-requires="can_manage_copies">Clean genres</button>
-      <button id="theme-toggle" class="menu-button" type="button" aria-pressed="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-sun"></use></svg><span class="theme-toggle-label">Light mode</span></button>
-      <span class="version-label">Bibliomia v__BIBLIOMIA_VERSION__</span>
-    </div>
+    <div class="header-summary"><p id="summary" class="summary-line"></p></div>
   </header>
 
-  <main>
-    <section class="panel library-controls">
-      <form id="search-form" autocomplete="off">
-        <label for="search-input">Search</label>
-        <div class="row">
+  <main class="library-main">
+    <section class="library-controls" aria-label="Library controls">
+      <form id="search-form" class="search-row" autocomplete="off" role="search">
+        <label class="sr-only" for="search-input">Search</label>
+        <div class="search-field">
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-search"></use></svg>
           <input id="search-input" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="Title, author, ISBN, publisher">
-          <button type="submit">Search</button>
+          <kbd class="search-hint" aria-hidden="true">/</kbd>
         </div>
+        <button type="submit" class="secondary">Search</button>
       </form>
-      <details id="filters" class="filters">
-        <summary>Filters</summary>
-        <div class="filters-grid">
-          <div>
+      <div id="filters" class="filter-row">
+        <button id="filters-toggle" class="filter-toggle" type="button" aria-expanded="false" aria-controls="filters-panel">
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-filter"></use></svg>
+          <span>Filters</span>
+          <span id="filter-count" class="filter-count hidden"></span>
+        </button>
+        <div id="filters-panel" class="filters-panel">
+          <div class="filter-field">
             <label for="filter-location">Location</label>
             <select id="filter-location">
               <option value="">Any location</option>
             </select>
           </div>
-          <div>
+          <div class="filter-field">
             <label for="filter-availability">Availability</label>
             <select id="filter-availability">
               <option value="">Any</option>
@@ -59,19 +74,19 @@
               <option value="checked_out">Checked out</option>
             </select>
           </div>
-          <div>
+          <div class="filter-field">
             <label for="filter-owner">Owner</label>
             <select id="filter-owner">
               <option value="">Any owner</option>
             </select>
           </div>
-          <div>
+          <div class="filter-field">
             <label for="filter-genre">Genre</label>
             <select id="filter-genre">
               <option value="">Any genre</option>
             </select>
           </div>
-          <div>
+          <div class="filter-field">
             <label for="sort-by">Sort by</label>
             <select id="sort-by">
               <option value="title">Title</option>
@@ -82,12 +97,10 @@
             </select>
           </div>
         </div>
-        <div class="filter-actions">
-          <button id="clear-filters" type="button" class="secondary">Clear filters</button>
-        </div>
-      </details>
+        <button id="clear-filters" type="button" class="secondary filter-clear">Clear filters</button>
+      </div>
       <div id="active-filters" class="active-filters hidden" aria-live="polite"></div>
-      <div class="view-controls">
+      <div class="view-row">
         <div id="browse-toggle" class="segmented" role="group" aria-label="Browse mode">
           <button type="button" data-browse="library" aria-pressed="true">Title</button>
           <button type="button" data-browse="authors" aria-pressed="false">Authors</button>
