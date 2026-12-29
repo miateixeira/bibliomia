@@ -8,8 +8,9 @@ Home Assistant add-on for Bibliomia — a household physical-library catalog and
 lending app.
 
 - Full UI inside Home Assistant via ingress (sidebar panel).
-- Catalog books by ISBN/barcode or manually, with multi-provider metadata,
-  covers, locations, owners, and series.
+- Catalog books by ISBN/barcode (with local OCR fallback for non-ISBN
+  barcodes) or manually, with title/author metadata lookup, multi-provider
+  metadata, covers, locations, owners, and series.
 - Check out and return books, with loan history, due dates, and admin Active
   loans view.
 - Optional LAN guest checkout/return page via a mapped port.

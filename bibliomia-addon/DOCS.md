@@ -2,8 +2,9 @@
 
 Bibliomia runs inside Home Assistant OS as an add-on. The full UI is available
 in the Home Assistant sidebar through ingress. The app opens on a single
-Library screen with Scan and Book detail sheets, plus admin-only Add book and
-Manage locations pages.
+Library screen with Scan and Book detail sheets, plus admin-only Add book,
+Manage locations, active loans, manage copies, owner settings, and genre
+cleanup actions.
 
 ## Install
 
@@ -48,8 +49,8 @@ Home Assistant backups.
 
 The Library is the home screen for everyone:
 
-- **Search and filters:** search by title, subtitle, publisher, author, genre,
-  and ISBN. Filters cover location, availability, owner, and genre; sort by
+- **Search and filters:** search by title, subtitle, series, publisher, author,
+  genre, and ISBN. Filters cover location, availability, owner, and genre; sort by
   Title, Author (by surname), Series (by position), Recently added, or Recent
   activity. Active filters appear as removable chips.
 - **Browse modes:** switch between **Title** (default), **Authors**, and
@@ -72,9 +73,16 @@ Admins can open **Add book** from the header menu.
 
 - Scan or type an ISBN, or use **Search by title or author** when an ISBN has
   no provider match.
-- Use **Enter book manually (no ISBN)** for older or non-ISBN books.
+- When a scanned barcode is not an ISBN, Bibliomia uses local OCR to read the
+  printed ISBN from the image. One valid ISBN resolves automatically; multiple
+  candidates appear as choices and fill the manual ISBN field; no result or a
+  timeout shows an error and focuses manual entry.
+- Use **Enter book manually (no ISBN)** for older or non-ISBN books, then
+  **Find metadata using title & author** to preview and apply provider metadata.
 - Review provider disagreements in **Review metadata conflicts**; alternatives
-  are shown as readable cards with the value first and source label below.
+  are shown as readable cards with the value first and source label below. For
+  each field (including Title and Authors), choose a provider value or
+  **Don't include** / **None (keep current)**.
 - Choose a cover when providers return different cover images.
 - Provider genres are mapped to a curated canonical vocabulary; custom genres
   are allowed, with suggestions in the genre field.
@@ -88,8 +96,11 @@ Admins can open **Add book** from the header menu.
   dates are stored as a 4-digit year, and series metadata uses Hardcover →
   Open Library → parsed subtitle priority.
 - In the book detail sheet, admins can edit book details, preview/apply
-  refreshed provider metadata, move a copy to another location, or remove a
-  copy. Each copy has a **History** action showing its loan timeline.
+  refreshed provider metadata (books without an ISBN refresh by title and
+  author), move a copy to another location, or remove a copy. During refresh,
+  **None (keep current)** keeps the existing value for any conflicting field,
+  including title and authors. Each copy has a **History** action showing its
+  loan timeline.
 
 ## Circulation and admin actions
 
@@ -129,7 +140,7 @@ Direct guest access is limited to browse/search/filter, metadata resolution,
 book details, and checkout/return endpoints. Keep the guest port LAN-only and
 never expose it publicly.
 
-## Camera scanning
+## Camera scanning and OCR fallback
 
 The scan button uses live camera on HTTPS and falls back to photo capture on
 plain HTTP (no HTTPS required). Photos are downscaled once and decoded directly
@@ -137,10 +148,26 @@ from canvas pixels with native BarcodeDetector or vendored zxing-wasm, then
 prioritized stretched/binarized/ROI variants with a 5-second budget. Live
 scanning prefers EAN-13 ISBN barcodes and ignores short non-ISBN add-on
 barcodes (such as a 5-digit price code next to an ISBN), keeping the scanner
-running until it reads the ISBN. Scan errors and hints appear inside the Scan
-book sheet. Open **Scan diagnostics** to see camera support, per-attempt
-timings, ignored/rejected barcodes, last error/value, and copy details for
-troubleshooting. Manual entry is always available.
+running until it reads the ISBN.
+
+When a scanned barcode is a non-ISBN EAN (for example a publisher or inventory
+barcode), the Scan sheet immediately shows that it is looking for a printed
+ISBN in the image. Bibliomia then runs local OCR on the full image and
+barcode-band crops, validates ISBN-10/ISBN-13 candidates (including checksum
+and common OCR character confusion), and either resolves a single valid ISBN,
+offers multiple candidates as choices, or asks you to enter the ISBN manually.
+With live camera scanning, the current frame is captured, scanning pauses for
+OCR, and scanning resumes after a failure or timeout (repeated retries for the
+same barcode are throttled). On the photo flow, a failure or timeout focuses
+the manual ISBN field.
+
+The OCR assets (Tesseract.js, SIMD-LSTM WASM core, and English traineddata)
+are vendored with the add-on and loaded only when needed; scanning and OCR
+make no external network requests. Scan errors and hints appear inside the
+Scan book sheet. Open **Scan diagnostics** to see camera support, decoder
+attempts and timings, OCR availability, OCR attempts/timings/raw text/
+candidates/errors, ignored/rejected barcodes, last error/value, and copy
+details for troubleshooting. Manual entry is always available.
 
 ## Backups and updates
 
