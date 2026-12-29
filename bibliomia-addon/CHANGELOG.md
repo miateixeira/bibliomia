@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- Top-align Library grid cards so book covers line up across each row regardless of metadata length.
+
 ## 0.4.0
 
 - Adopt the final Pine & Brass **Bookmark House** icon, logo, favicon, and Apple touch assets, plus README branding.

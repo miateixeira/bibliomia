@@ -955,6 +955,8 @@ textarea:focus {
 .book-card {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   gap: 0.55rem;
   padding: 0;
   background: transparent;

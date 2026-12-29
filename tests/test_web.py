@@ -534,6 +534,8 @@ def test_library_grid_list_and_placeholder_contracts(app_client: TestClient) -> 
     assert "background: transparent;" in card_block
     assert "border: 0;" in card_block
     assert "border: 1px solid" not in card_block
+    assert "align-items: stretch;" in card_block
+    assert "justify-content: flex-start;" in card_block
     assert ".book-list-header" in css
     assert ".view-list .book-card" in css
     assert ".book-status-dot" in css
