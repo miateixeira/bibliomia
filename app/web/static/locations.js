@@ -67,7 +67,7 @@ async function loadLocations() {
   if (listEl) {
     listEl.replaceChildren();
     const loading = document.createElement("p");
-    loading.className = "meta";
+    loading.className = "state-message";
     loading.textContent = "Loading locations...";
     listEl.appendChild(loading);
   }
@@ -92,30 +92,43 @@ function renderLocations(locations) {
   listEl.replaceChildren();
   if (!locations.length) {
     const p = document.createElement("p");
-    p.className = "meta";
+    p.className = "state-message";
     p.textContent = "No locations yet. Add one above (e.g. Living Room / living-room).";
     listEl.appendChild(p);
     return;
   }
   for (const location of locations) {
     const row = document.createElement("div");
-    row.className = "copy-row";
-    const info = document.createElement("div");
-    info.className = "copy-info";
-    const name = document.createElement("p");
-    name.textContent = location.name + (location.active ? "" : " (inactive)");
-    info.appendChild(name);
-    const meta = document.createElement("p");
-    meta.className = "copy-status";
-    meta.textContent = "code: " + location.code + (location.notes ? " · " + location.notes : "");
-    info.appendChild(meta);
-    row.appendChild(info);
+    row.className = "location-row" + (location.active ? "" : " inactive");
+
+    const name = document.createElement("span");
+    name.className = "location-name";
+    name.textContent = location.name;
+    row.appendChild(name);
+
+    const code = document.createElement("code");
+    code.className = "location-code";
+    code.textContent = location.code;
+    row.appendChild(code);
+
+    const notes = document.createElement("span");
+    notes.className = "location-notes";
+    notes.textContent = location.notes || "—";
+    row.appendChild(notes);
+
+    const status = document.createElement("span");
+    status.className = "location-status " + (location.active ? "status-active" : "status-inactive");
+    status.textContent = location.active ? "Active" : "Inactive";
+    row.appendChild(status);
 
     const button = document.createElement("button");
     button.type = "button";
+    button.className = "secondary location-action";
     button.textContent = location.active ? "Deactivate" : "Activate";
+    button.setAttribute("aria-label", button.textContent + " " + location.name);
     button.addEventListener("click", () => toggleLocation(location));
     row.appendChild(button);
+
     listEl.appendChild(row);
   }
 }

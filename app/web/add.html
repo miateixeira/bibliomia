@@ -35,111 +35,194 @@
     <div class="header-summary"><p class="subtitle">Add a book to the library.</p></div>
   </header>
 
-  <main>
-    <section id="scan-section" class="panel" aria-label="Scan or enter a barcode">
-      <button id="scan-button" type="button">Scan barcode</button>
-      <div id="scanner" class="hidden"></div>
-      <p id="scan-hint" class="hidden">Point the barcode inside the frame.</p>
+  <main class="add-main">
+    <div class="add-intro">
+      <h1 class="page-title">Add a book</h1>
+      <p class="page-sub">Scan an ISBN, search by title or author, or enter the book manually. Review the metadata, then add a copy to the shelf.</p>
+    </div>
+    <div id="status" class="banner hidden" role="status" aria-live="polite"></div>
+    <div id="add-layout" class="add-layout">
+      <div class="add-left-content">
+        <section id="scan-section" class="add-section find-book-section" aria-label="Find book">
+          <div class="section-head">
+            <h2>Find book</h2>
+            <p class="section-sub">Scan a barcode or type an ISBN. Or search by title or author below.</p>
+          </div>
+          <div class="find-book-grid">
+            <div class="find-book-controls">
+              <div class="scan-actions">
+                <button id="scan-button" type="button" class="scan-primary">Scan barcode</button>
+                <button id="manual-add-button" type="button" class="secondary">Enter book manually (no ISBN)</button>
+              </div>
+              <div id="scan-hint" class="hidden scan-hint">Point the barcode inside the frame.</div>
+              <div id="scanner" class="hidden"></div>
+              <form id="manual-form" autocomplete="off">
+                <label for="manual-input">Or type a barcode / ISBN</label>
+                <div class="row">
+                  <input id="manual-input" name="isbn" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 9780394743127" required>
+                  <button type="submit">Look up</button>
+                </div>
+              </form>
+              <details class="diagnostics">
+                <summary>Scan diagnostics</summary>
+                <div id="scan-diagnostics" class="meta"></div>
+                <button id="copy-scan-diagnostics" type="button" class="secondary">Copy diagnostics</button>
+              </details>
+            </div>
+            <div class="scan-visual" aria-hidden="true">
+              <div class="scan-frame add-scan-frame">
+                <span class="scan-corner scan-corner-tl"></span>
+                <span class="scan-corner scan-corner-tr"></span>
+                <span class="scan-corner scan-corner-bl"></span>
+                <span class="scan-corner scan-corner-br"></span>
+                <span class="scan-line"></span>
+              </div>
+            </div>
+          </div>
+        </section>
 
-      <form id="manual-form" autocomplete="off">
-        <label for="manual-input">Or type a barcode / ISBN</label>
-        <div class="row">
-          <input id="manual-input" name="isbn" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 9780394743127" required>
-          <button type="submit">Look up</button>
-        </div>
-      </form>
+        <details id="title-search-panel" class="add-disclosure">
+          <summary><span>Search by title or author</span><svg class="icon disclosure-icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-chevron-down"></use></svg></summary>
+          <div class="disclosure-body">
+            <form id="title-search-form" autocomplete="off">
+              <div class="form-grid">
+                <div class="form-field">
+                  <label for="title-search-title">Title</label>
+                  <input id="title-search-title" type="text" placeholder="Book title">
+                </div>
+                <div class="form-field">
+                  <label for="title-search-author">Author (optional)</label>
+                  <input id="title-search-author" type="text" placeholder="Author">
+                </div>
+              </div>
+              <div class="form-actions-row">
+                <button id="title-search-submit" type="submit">Search metadata</button>
+              </div>
+            </form>
+            <p id="title-search-status" class="meta" role="status"></p>
+            <div id="title-search-results" aria-live="polite"></div>
+          </div>
+        </details>
 
-      <div class="row" style="margin-top: 0.75rem">
-        <button id="manual-add-button" type="button" class="secondary">Enter book manually (no ISBN)</button>
+        <section id="result" class="hidden add-section add-result-section" aria-live="polite"></section>
       </div>
 
-      <details class="diagnostics">
-        <summary>Scan diagnostics</summary>
-        <div id="scan-diagnostics" class="meta"></div>
-        <button id="copy-scan-diagnostics" type="button" class="secondary">Copy diagnostics</button>
-      </details>
-    </section>
+      <section id="save-section" class="hidden add-save-section">
+        <form id="save-form" autocomplete="off">
+          <input type="hidden" id="save-isbn">
 
-    <details id="title-search-panel" class="panel">
-      <summary>Search by title or author</summary>
-      <form id="title-search-form" autocomplete="off">
-        <label for="title-search-title">Title</label>
-        <input id="title-search-title" type="text" placeholder="Book title">
-        <label for="title-search-author">Author (optional)</label>
-        <input id="title-search-author" type="text" placeholder="Author">
-        <div class="row" style="margin-top: 0.5rem">
-          <button id="title-search-submit" type="submit">Search metadata</button>
-        </div>
-      </form>
-      <p id="title-search-status" class="meta"></p>
-      <div id="title-search-results" aria-live="polite"></div>
-    </details>
+          <aside class="add-copy-panel" aria-label="Copy details">
+            <div id="existing-copies"></div>
+            <section class="add-section copy-details-section">
+              <div class="section-head">
+                <h2>Copy details</h2>
+                <p class="section-sub">Every copy needs an owner and a location.</p>
+              </div>
+              <div class="form-grid copy-form-grid">
+                <div class="form-field">
+                  <label for="save-location">Location</label>
+                  <select id="save-location" required></select>
+                </div>
+                <div class="form-field">
+                  <label for="save-owner">Owner</label>
+                  <select id="save-owner" required></select>
+                </div>
+                <div class="form-field">
+                  <label for="save-inventory">Inventory code</label>
+                  <input id="save-inventory" type="text" placeholder="Optional">
+                </div>
+                <div class="form-field">
+                  <label for="save-notes">Notes</label>
+                  <input id="save-notes" type="text" placeholder="Optional">
+                </div>
+              </div>
+              <p id="location-note" class="location-note"></p>
+              <div id="new-location-panel" class="new-location-panel hidden">
+                <div class="form-field">
+                  <label for="new-location-name">New location name</label>
+                  <input id="new-location-name" type="text" placeholder="e.g. Living room shelf">
+                </div>
+                <div class="form-field">
+                  <label for="new-location-code">Location code (optional)</label>
+                  <input id="new-location-code" type="text" placeholder="Auto-generated from name if blank">
+                </div>
+                <p class="hint">Creates the location and selects it without leaving this page.</p>
+                <div class="row">
+                  <button id="create-location-button" type="button">Add location</button>
+                  <button id="cancel-location-button" type="button" class="secondary">Cancel</button>
+                </div>
+                <p id="new-location-status" class="banner hidden" role="status" aria-live="polite"></p>
+              </div>
+              <div class="add-save-bar">
+                <span id="save-bar-status" class="save-bar-status" aria-live="polite">New copy</span>
+                <button id="save-submit" type="submit">Save copy</button>
+              </div>
+            </section>
+          </aside>
 
-    <div id="status" class="banner hidden" role="status" aria-live="polite"></div>
-    <section id="result" class="hidden" aria-live="polite"></section>
-
-    <section id="save-section" class="hidden">
-      <form id="save-form" class="panel" autocomplete="off">
-        <input type="hidden" id="save-isbn">
-        <div id="existing-copies"></div>
-        <details id="metadata-review" class="metadata-review hidden">
-          <summary>Review metadata conflicts</summary>
-          <div id="metadata-review-options"></div>
-        </details>
-        <h3>Add copy</h3>
-        <label for="save-location">Location</label>
-        <select id="save-location" required></select>
-        <p id="location-note" class="location-note"></p>
-        <div id="new-location-panel" class="new-location-panel hidden">
-          <label for="new-location-name">New location name</label>
-          <input id="new-location-name" type="text" placeholder="e.g. Living room shelf">
-          <label for="new-location-code">Location code (optional)</label>
-          <input id="new-location-code" type="text" placeholder="Auto-generated from name if blank">
-          <p class="hint">Creates the location and selects it without leaving this page.</p>
-          <div class="row">
-            <button id="create-location-button" type="button">Add location</button>
-            <button id="cancel-location-button" type="button" class="secondary">Cancel</button>
+          <div class="add-book-column">
+            <details id="metadata-review" class="metadata-review hidden">
+              <summary><span>Review metadata conflicts</span><svg class="icon disclosure-icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-chevron-down"></use></svg></summary>
+              <div id="metadata-review-options"></div>
+            </details>
+            <section class="add-section book-details-section">
+              <div class="section-head">
+                <h2>Book details</h2>
+                <p class="section-sub">Review and edit metadata before saving.</p>
+              </div>
+              <div class="form-grid">
+                <div class="form-field span-2">
+                  <label for="book-title">Title</label>
+                  <input id="book-title" type="text" required>
+                </div>
+                <div class="form-field">
+                  <label for="book-authors">Authors (comma-separated)</label>
+                  <input id="book-authors" type="text">
+                </div>
+                <div class="form-field">
+                  <label for="book-subtitle">Subtitle</label>
+                  <input id="book-subtitle" type="text">
+                </div>
+                <div class="form-field">
+                  <label for="book-publisher">Publisher</label>
+                  <input id="book-publisher" type="text">
+                </div>
+                <div class="form-field">
+                  <label for="book-published">Published year</label>
+                  <input id="book-published" type="text" inputmode="numeric" placeholder="e.g. 1969">
+                </div>
+                <div class="form-field">
+                  <label for="book-series">Series (optional)</label>
+                  <input id="book-series" type="text" placeholder="e.g. Harry Potter">
+                </div>
+                <div class="form-field">
+                  <label for="book-series-position">Series position (optional)</label>
+                  <input id="book-series-position" type="text" placeholder="e.g. 4">
+                </div>
+                <div class="form-field span-2">
+                  <label for="book-genres">Genres (comma-separated)</label>
+                  <input id="book-genres" type="text" list="genre-suggestions" placeholder="Fiction, Science Fiction">
+                  <datalist id="genre-suggestions"></datalist>
+                </div>
+                <div id="cover-choices" class="cover-choices hidden span-2" aria-live="polite"></div>
+                <div class="form-field span-2">
+                  <label for="book-cover">Cover URL</label>
+                  <input id="book-cover" type="url">
+                </div>
+                <div class="form-field span-2">
+                  <label for="book-description">Description</label>
+                  <textarea id="book-description" rows="4"></textarea>
+                </div>
+                <div class="form-field span-2 checkbox-field">
+                  <input id="book-reference-only" type="checkbox">
+                  <label for="book-reference-only">Reference only (never allow checkout)</label>
+                </div>
+              </div>
+            </section>
           </div>
-          <p id="new-location-status" class="banner hidden" role="status" aria-live="polite"></p>
-        </div>
-        <label for="save-owner">Owner</label>
-        <select id="save-owner" required></select>
-        <label for="save-inventory">Inventory code</label>
-        <input id="save-inventory" type="text" placeholder="Optional">
-        <label for="save-notes">Notes</label>
-        <input id="save-notes" type="text" placeholder="Optional">
-        <fieldset>
-          <legend>Book details</legend>
-          <label for="book-title">Title</label>
-          <input id="book-title" type="text" required>
-          <label for="book-authors">Authors (comma-separated)</label>
-          <input id="book-authors" type="text">
-          <label for="book-subtitle">Subtitle</label>
-          <input id="book-subtitle" type="text">
-          <label for="book-publisher">Publisher</label>
-          <input id="book-publisher" type="text">
-          <label for="book-published">Published year</label>
-          <input id="book-published" type="text" inputmode="numeric" placeholder="e.g. 1969">
-          <label for="book-series">Series (optional)</label>
-          <input id="book-series" type="text" placeholder="e.g. Harry Potter">
-          <label for="book-series-position">Series position (optional)</label>
-          <input id="book-series-position" type="text" placeholder="e.g. 4">
-          <label for="book-genres">Genres (comma-separated)</label>
-          <input id="book-genres" type="text" list="genre-suggestions" placeholder="Fiction, Science Fiction">
-          <datalist id="genre-suggestions"></datalist>
-          <div id="cover-choices" class="cover-choices hidden" aria-live="polite"></div>
-          <label for="book-cover">Cover URL</label>
-          <input id="book-cover" type="url">
-          <label for="book-description">Description</label>
-          <textarea id="book-description" rows="4"></textarea>
-          <div class="checkbox-field">
-            <input id="book-reference-only" type="checkbox">
-            <label for="book-reference-only">Reference only (never allow checkout)</label>
-          </div>
-        </fieldset>
-        <button id="save-submit" type="submit">Save copy</button>
-      </form>
-    </section>
+        </form>
+      </section>
+    </div>
   </main>
 
   <script src="static/vendor/html5-qrcode.min.js?v=__BIBLIOMIA_VERSION__"></script>
