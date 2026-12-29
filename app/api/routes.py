@@ -37,14 +37,13 @@ from app.api.schemas import (
     MetadataLookupRequest,
     MetadataLookupResponse,
     MetadataRefreshResponse,
-    NormalizeGenresResponse,
     OwnerSettingsRead,
     OwnerSettingsUpdate,
     ResolveRequest,
     ResolveResponse,
     SummaryRead,
 )
-from app.core.genres import CANONICAL_GENRES, clean_stored_genres, normalize_genres
+from app.core.genres import CANONICAL_GENRES, normalize_genres
 from app.core.isbn import BarcodeType, ISBNError, canonicalize_isbn, classify_barcode
 from app.core.settings import Settings, get_settings
 from app.db.models import Book, BookIdentifier, Borrower, Copy, Loan, Location
@@ -578,19 +577,6 @@ def _series_key(value: str | None) -> str:
     ]
     return " ".join(sorted(tokens))
 
-
-@router.post("/books/normalize-genres", response_model=NormalizeGenresResponse, tags=["books"])
-def normalize_library_genres(db: Annotated[Session, Depends(get_db)]) -> NormalizeGenresResponse:
-    books = list(db.scalars(select(Book)).all())
-    updated = 0
-    for book in books:
-        old = book.genres_json or []
-        new = clean_stored_genres(old)
-        if new != old:
-            book.genres_json = new
-            updated += 1
-    db.commit()
-    return NormalizeGenresResponse(updated_books=updated, total_books=len(books))
 
 
 @router.get("/locations", response_model=list[LocationRead], tags=["locations"])
