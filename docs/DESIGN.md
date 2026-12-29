@@ -41,7 +41,7 @@ by every page. Do not hard-code theme colors in component rules.
 | `--border-strong` | `#4d4b43` | Control borders |
 | `--ink` | `#f4eddf` | Primary text |
 | `--muted` | `#b3afa2` | Secondary text |
-| `--faint` | `#858278` | Placeholder and disabled text |
+| `--faint` | `#98948a` | Placeholder and disabled text |
 | `--accent` | `#d99a4e` | Brass primary action and active accent |
 | `--accent-ink` | `#1e2a28` | Text on brass primary actions |
 | `--pine-tint` | `#252a23` | Selected/quiet pine surface |
@@ -59,7 +59,7 @@ by every page. Do not hard-code theme colors in component rules.
 | `--border-strong` | `#b7aa93` | Control borders |
 | `--ink` | `#1e2a28` | Primary text |
 | `--muted` | `#5f6a62` | Secondary text |
-| `--faint` | `#858077` | Placeholder and disabled text |
+| `--faint` | `#69655c` | Placeholder and disabled text |
 | `--accent` | `#214e43` | Pine primary action and active accent |
 | `--accent-ink` | `#f7f0df` | Text on pine primary actions |
 
