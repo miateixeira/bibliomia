@@ -1584,6 +1584,23 @@
     return access;
   }
 
+  function syncAppHeaderHeight() {
+    const header = document.querySelector(".app-header");
+    if (!header) return;
+    const height = Math.ceil(header.getBoundingClientRect().height);
+    document.documentElement.style.setProperty("--app-header-height", height + "px");
+  }
+
+  function observeAppHeaderHeight() {
+    const header = document.querySelector(".app-header");
+    if (!header) return;
+    syncAppHeaderHeight();
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(syncAppHeaderHeight).observe(header);
+    }
+    window.addEventListener("resize", syncAppHeaderHeight);
+  }
+
   function isFocusableElement(element) {
     if (!element || !element.isConnected) return false;
     if (element.classList.contains("hidden")) return false;
@@ -1689,6 +1706,8 @@
       }
     });
   }
+
+  observeAppHeaderHeight();
 
   global.Bibliomia = {
     showStatus: showStatus,

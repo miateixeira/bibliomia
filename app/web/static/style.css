@@ -83,6 +83,7 @@
   --shadow: none;
   --shadow-pop: 0 18px 48px rgba(36, 31, 22, 0.2);
   --backdrop: rgba(36, 31, 22, 0.42);
+  --app-header-height: 5.6875rem;
   --select-chevron: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMiA4Ij48cGF0aCBkPSJNMSAxLjUgNiA2LjVsNS01IiBmaWxsPSJub25lIiBzdHJva2U9IiM1ZjZhNjIiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4=");
   color-scheme: light;
 }
@@ -901,7 +902,7 @@ textarea:focus {
 .book-grid.view-list.density-expanded { --list-cover: 58px; }
 
 .library-main { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem 3rem; }
-.library-controls { margin: 0 0 1rem; padding: 0.7rem 0 0.72rem; background: var(--bg); border-bottom: 1px solid var(--border); }
+.library-controls { position: sticky; top: var(--app-header-height); z-index: 40; margin: 0 0 1rem; padding: 0.7rem 0 0.72rem; background: var(--bg); border-bottom: 1px solid var(--border); }
 .search-row { display: flex; gap: 0.45rem; margin: 0; }
 .search-row > button { flex: none; min-height: 38px; padding: 0.45rem 0.85rem; }
 .search-field { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
