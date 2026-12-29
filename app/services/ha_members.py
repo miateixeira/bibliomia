@@ -59,11 +59,6 @@ def ha_person_entries() -> list[tuple[str, str]]:
     return list(_ha_person_entries())
 
 
-def _ha_person_names() -> list[str]:
-    """Return friendly names for discovered HA person entities."""
-    return [name for _, name in _ha_person_entries()]
-
-
 def _clean_casefold(value: str) -> str:
     return " ".join(value.split()).strip().casefold()
 

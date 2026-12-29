@@ -31,15 +31,6 @@
     if (el) el.classList.add("hidden");
   }
 
-  function escapeHtml(value) {
-    return String(value ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
-
   function detailText(data) {
     if (!data) return null;
     if (typeof data.detail === "string") return data.detail;
@@ -78,14 +69,6 @@
   const FORMATS_EAN13 = typeof Html5QrcodeSupportedFormats !== "undefined"
     ? [Html5QrcodeSupportedFormats.EAN_13]
     : [];
-
-  function isPlausibleIsbnBarcode(value) {
-    const compact = String(value ?? "")
-      .replace(/[\s-]/g, "")
-      .toUpperCase()
-      .replace(/^ISBN(?:-1[03])?:?/, "");
-    return /^\d{9}[\dX]$/.test(compact) || /^\d{13}$/.test(compact);
-  }
 
   function isIsbn13Value(value) {
     const compact = String(value ?? "").replace(/[\s-]/g, "");
@@ -1713,10 +1696,8 @@
     showStatus: showStatus,
     showError: showError,
     hideStatus: hideStatus,
-    escapeHtml: escapeHtml,
     api: api,
     setupScanner: setupScanner,
-    isPlausibleIsbnBarcode: isPlausibleIsbnBarcode,
     isIsbnBarcode: isIsbnBarcode,
     extractIsbnCandidates: extractIsbnCandidates,
     renderCoverChoices: renderCoverChoices,
