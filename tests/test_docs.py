@@ -1,0 +1,161 @@
+import re
+from pathlib import Path
+
+from app.core.settings import Settings
+
+ROOT = Path(__file__).resolve().parents[1]
+
+DOC_FILES = [
+    ROOT / "README.md",
+    ROOT / "CONTRIBUTING.md",
+    ROOT / "AGENTS.md",
+    ROOT / "bibliomia-addon" / "DOCS.md",
+    ROOT / "bibliomia-addon" / "README.md",
+    ROOT / "docs" / "DEVELOPMENT.md",
+    ROOT / "docs" / "SPEC.md",
+    ROOT / "docs" / "DESIGN.md",
+    ROOT / "docs" / "branding" / "README.md",
+    ROOT / "deploy" / "README.md",
+]
+
+MARKDOWN_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+HTML_SRC_RE = re.compile(r'src="([^"]+)"')
+
+
+def _doc_text(name: str) -> str:
+    return (ROOT / name).read_text(encoding="utf-8")
+
+
+def _yaml_section_keys(text: str, section: str) -> set[str]:
+    keys: set[str] = set()
+    in_section = False
+    for line in text.splitlines():
+        if line == f"{section}:":
+            in_section = True
+            continue
+        if in_section:
+            if line and not line.startswith(" "):
+                break
+            match = re.match(r"^  ([a-z_][a-z0-9_]*):", line)
+            if match:
+                keys.add(match.group(1))
+    return keys
+
+
+def test_documentation_local_links_and_images_resolve() -> None:
+    missing: list[str] = []
+    for path in DOC_FILES:
+        text = path.read_text(encoding="utf-8")
+        targets = MARKDOWN_LINK_RE.findall(text) + HTML_SRC_RE.findall(text)
+        for target in targets:
+            if target.startswith(("http://", "https://", "mailto:", "#")):
+                continue
+            clean = target.split("#", 1)[0]
+            if not clean:
+                continue
+            resolved = (path.parent / clean).resolve()
+            if not resolved.exists():
+                missing.append(f"{path.relative_to(ROOT)} -> {target}")
+    assert missing == []
+
+
+def test_addon_options_match_schema_docs_env_and_entrypoint() -> None:
+    config = (ROOT / "bibliomia-addon" / "config.yaml").read_text(encoding="utf-8")
+    options = _yaml_section_keys(config, "options")
+    schema = _yaml_section_keys(config, "schema")
+    expected = {
+        "default_owner_name",
+        "owner_persons",
+        "household_members",
+        "google_books_api_key",
+        "hardcover_api_token",
+        "metadata_timeout_seconds",
+        "guest_access",
+    }
+    assert options == expected
+    assert schema == expected
+
+    readme = _doc_text("README.md")
+    docs = _doc_text("bibliomia-addon/DOCS.md")
+    development = _doc_text("docs/DEVELOPMENT.md")
+    env_example = _doc_text(".env.example")
+    entrypoint = _doc_text("deploy/entrypoint.sh")
+
+    for option in sorted(expected):
+        env_name = f"BIBLIOMIA_{option.upper()}"
+        assert f"`{option}`" in readme, option
+        assert f"`{option}`" in docs, option
+        assert f"`{env_name}`" in development, env_name
+        assert re.search(rf"^{re.escape(env_name)}=", env_example, re.MULTILINE), env_name
+        assert f'BIBLIOMIA_{option.upper()}=' in entrypoint, option
+        assert f'.get("{option}"' in entrypoint, option
+
+
+def test_environment_variables_in_settings_match_docs_and_example() -> None:
+    expected = {f"BIBLIOMIA_{name.upper()}" for name in Settings.model_fields}
+    development = _doc_text("docs/DEVELOPMENT.md")
+    documented = set(re.findall(r"^\| `(BIBLIOMIA_[A-Z0-9_]+)` \|", development, re.MULTILINE))
+    assert documented == expected
+
+    env_example = _doc_text(".env.example")
+    example_vars = set(re.findall(r"^(BIBLIOMIA_[A-Z0-9_]+)=", env_example, re.MULTILINE))
+    assert example_vars == expected
+
+
+def test_addon_store_metadata_and_assets_present() -> None:
+    config = (ROOT / "bibliomia-addon" / "config.yaml").read_text(encoding="utf-8")
+    for expected_line in (
+        "name: Bibliomia",
+        "slug: bibliomia",
+        "url: https://github.com/miateixeira/bibliomia",
+        "ingress: true",
+        "homeassistant_api: true",
+        "ingress_port: 8000",
+        "panel_icon: mdi:bookshelf",
+        "panel_title: Bibliomia",
+        'image: "ghcr.io/miateixeira/bibliomia"',
+        'guest_access: "checkout_only"',
+        "metadata_timeout_seconds: 5",
+        "guest_access: list(full|checkout_only)",
+        "metadata_timeout_seconds: int(1,30)",
+    ):
+        assert expected_line in config, expected_line
+    assert "  - aarch64\n" in config
+    assert "  - amd64\n" in config
+    assert "  - type: data\n" in config
+    assert "    read_only: false\n" in config
+
+    repository = (ROOT / "repository.yaml").read_text(encoding="utf-8")
+    assert "name: Bibliomia add-on repository" in repository
+    assert "url: https://github.com/miateixeira/bibliomia" in repository
+
+    for asset in (
+        "bibliomia-addon/icon.png",
+        "bibliomia-addon/logo.png",
+        "bibliomia-addon/README.md",
+        "bibliomia-addon/DOCS.md",
+        "docs/branding/README.md",
+    ):
+        path = ROOT / asset
+        assert path.is_file(), asset
+        assert path.stat().st_size > 0, asset
+
+
+def test_documentation_describes_current_release_and_features() -> None:
+    readme = " ".join(_doc_text("README.md").split())
+    docs = " ".join(_doc_text("bibliomia-addon/DOCS.md").split())
+    development = " ".join(_doc_text("docs/DEVELOPMENT.md").split())
+    spec = " ".join(_doc_text("docs/SPEC.md").split())
+
+    assert "Current baseline (v0.4.1)" in spec
+    assert "Current baseline (v0.1.46)" not in spec
+    assert "Known gaps before 1.0" not in spec
+
+    for text in (readme, docs, spec):
+        assert "OCR" in text
+    assert "Find metadata using title & author" in readme
+    assert "Find metadata using title & author" in docs
+    assert "None (keep current)" in readme
+    assert "None (keep current)" in docs
+    assert "Commit and push to `main`" not in development
+    assert "start-issue.sh" in development
