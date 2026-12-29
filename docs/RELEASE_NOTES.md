@@ -1,4 +1,48 @@
-# Bibliomia 1.0.0 release notes
+# Bibliomia release notes
+
+## 1.0.1
+
+Released: 2026-12-29
+
+Bibliomia 1.0.1 polishes the Library and Add Book workflows, brings more of
+the brand's deep pine into the UI, and adds permanent deletion for unused
+locations.
+
+### Highlights
+
+- **Library and Book detail polish:** filter/sort/density selects use inset
+  theme-aware chevrons, Grid cards have a clean hover state with readable
+  metadata, the visible "Compactness" label is removed (kept as an accessible
+  label), author/series links close the detail sheet before showing filtered
+  results, and the whole app header is sticky instead of the Library controls.
+- **More pine:** the sticky app header uses deep pine in both themes, with
+  pine-tinted active segmented tabs, filter chips, secondary/filter hover,
+  selected surfaces, and informational banners.
+- **Permanent location deletion:** the Locations page has a confirmed Delete
+  action for unused locations. The API rejects deletion while copies or child
+  locations still reference the location, with a clear message explaining what
+  to do first.
+- **Compact Add Book preview:** found metadata now appears as a compact cover,
+  title, author, source/ISBN, conflict-field count, and imprint row; the full
+  description stays in the editable field, and conflict/disclosure labels show
+  the number of fields to review. Title-search descriptions clamp to two lines.
+- **Add-on README:** the logo uses an absolute raw GitHub URL so it renders in
+  Home Assistant's add-on view.
+
+### Upgrade notes
+
+- No database schema migrations or add-on option changes are included in
+  1.0.1; existing data in `/data/bibliomia.db` is preserved.
+- Back up `/data/bibliomia.db` (and any WAL/SHM files) before updating as a
+  good practice.
+- After updating, confirm the header menu shows **Bibliomia v1.0.1** and
+  `GET /health` reports `"version": "1.0.1"`. If the Home Assistant app still
+  shows an older cached layout, clear the app cache or open Bibliomia in a
+  normal browser once and reopen the sidebar panel.
+- The optional guest port remains LAN-only; do not expose it to the public
+  internet.
+
+## 1.0.0
 
 Released: 2026-12-29
 
