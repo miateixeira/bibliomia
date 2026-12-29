@@ -103,7 +103,7 @@ All JSON endpoints are versioned under `/v1`. FastAPI OpenAPI docs are at
 | Area | Examples |
 | --- | --- |
 | Health/access | `GET /health`, `GET /v1/access` |
-| Metadata | `POST /v1/books/resolve`, metadata refresh endpoints |
+| Metadata | `POST /v1/books/resolve`, `POST /v1/books/lookup-metadata`, `POST /v1/books/{id}/refresh-metadata` |
 | Books | `GET /v1/books`, `GET/PATCH /v1/books/{id}`, `/v1/authors`, `/v1/genres`, `/v1/series` |
 | Copies | `GET/POST /v1/copies`, `PATCH/DELETE /v1/copies/{id}`, bulk move/delete |
 | Locations | `GET/POST /v1/locations`, `PATCH /v1/locations/{id}` |
@@ -138,10 +138,7 @@ Run checks before pushing:
 ```sh
 UV_CACHE_DIR=.uv-cache uv run ruff check .
 UV_CACHE_DIR=.uv-cache uv run pytest -q
-node --check app/web/static/common.js
-node --check app/web/static/library.js
-node --check app/web/static/add.js
-node --check app/web/static/locations.js
+for file in app/web/static/*.js; do node --check "$file"; done
 ```
 
 Useful targeted commands:
@@ -177,15 +174,20 @@ frozen dependency install in CI also requires `uv.lock` to match
 
 Release checklist:
 
-1. Bump the version in all files above (`uv lock` after `pyproject.toml`).
-2. Add an entry to `bibliomia-addon/CHANGELOG.md`.
-3. Run `ruff check .`, `pytest -q`, and the `node --check` frontend checks.
-4. Commit and push to `main`, then tag `vX.Y.Z` and push the tag.
-5. Verify the GHCR image workflow succeeds for the tag.
+1. Open a release issue and branch from updated `origin/main`
+   (`./scripts/start-issue.sh <issue> release-vX-Y-Z`).
+2. Bump the version in all files above (`uv lock` after `pyproject.toml`).
+3. Add an entry to `bibliomia-addon/CHANGELOG.md` and update docs if behavior or
+   packaging changed.
+4. Run `ruff check .`, `pytest -q`, and the `node --check` frontend checks, open
+   a PR, and merge it after review and green CI.
+5. On merged `main`, create the `vX.Y.Z` tag on the release commit and push the
+   tag.
+6. Verify the GHCR image workflow succeeds for the tag.
 
-Releases are committed to `main`, tagged `vX.Y.Z`, and published as multi-arch
-GHCR images by `.github/workflows/publish-image.yml`. See `docs/SPEC.md` for the
-1.0 roadmap.
+Releases are merged through the issue/PR workflow, tagged `vX.Y.Z` on `main`,
+and published as multi-arch GHCR images by `.github/workflows/publish-image.yml`.
+See `docs/SPEC.md` for the 1.0 roadmap.
 
 ## Contributing
 
