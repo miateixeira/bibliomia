@@ -46,6 +46,9 @@ and troubleshooting.
 ## Screenshots
 
 <p align="center">
+  <img src="docs/screenshots/demo.gif" alt="Bibliomia demo: browse the library, open a book, look up an ISBN, and review compact metadata" width="760">
+</p>
+<p align="center">
   <img src="docs/screenshots/library-grid.png" alt="Bibliomia Library grid view" width="760">
 </p>
 <p align="center">
