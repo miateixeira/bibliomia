@@ -319,6 +319,17 @@ textarea:focus {
   min-width: 0;
 }
 
+.row > input,
+.row > select,
+.row > textarea {
+  flex: 1 1 0;
+  width: auto;
+}
+
+.row > button {
+  flex: none;
+}
+
 #scan-section {
   margin-top: 0.25rem;
 }
