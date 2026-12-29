@@ -121,16 +121,72 @@ function renderLocations(locations) {
     status.textContent = location.active ? "Active" : "Inactive";
     row.appendChild(status);
 
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "secondary location-action";
-    button.textContent = location.active ? "Deactivate" : "Activate";
-    button.setAttribute("aria-label", button.textContent + " " + location.name);
-    button.addEventListener("click", () => toggleLocation(location));
-    row.appendChild(button);
+    const actions = document.createElement("div");
+    actions.className = "location-actions";
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "secondary location-action";
+    toggle.textContent = location.active ? "Deactivate" : "Activate";
+    toggle.setAttribute("aria-label", toggle.textContent + " " + location.name);
+    toggle.addEventListener("click", () => toggleLocation(location));
+    actions.appendChild(toggle);
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "danger-quiet location-action location-delete";
+    remove.textContent = "Delete";
+    remove.setAttribute("aria-label", "Delete " + location.name);
+    remove.addEventListener("click", () => showDeleteLocationConfirm(row, location));
+    actions.appendChild(remove);
+    row.appendChild(actions);
+
+    const actionArea = document.createElement("div");
+    actionArea.className = "location-action-area hidden";
+    row.appendChild(actionArea);
 
     listEl.appendChild(row);
   }
+}
+
+function showDeleteLocationConfirm(row, location) {
+  const area = row.querySelector(".location-action-area");
+  if (!area) return;
+  area.replaceChildren();
+  area.classList.remove("hidden");
+  const prompt = document.createElement("p");
+  prompt.className = "meta";
+  prompt.textContent = 'Delete "' + location.name + '"? This cannot be undone.';
+  area.appendChild(prompt);
+  const buttons = document.createElement("div");
+  buttons.className = "row";
+  const confirm = document.createElement("button");
+  confirm.type = "button";
+  confirm.className = "danger";
+  confirm.textContent = "Confirm delete";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "secondary";
+  cancel.textContent = "Cancel";
+  buttons.appendChild(confirm);
+  buttons.appendChild(cancel);
+  area.appendChild(buttons);
+  cancel.addEventListener("click", () => {
+    area.classList.add("hidden");
+    area.replaceChildren();
+  });
+  confirm.addEventListener("click", async () => {
+    confirm.disabled = true;
+    hideStatus();
+    const result = await Bibliomia.api("v1/locations/" + location.id, { method: "DELETE" });
+    if (!result.ok) {
+      confirm.disabled = false;
+      showError(result.error);
+      return;
+    }
+    showStatus('Deleted location "' + location.name + '".');
+    loadLocations();
+  });
 }
 
 async function toggleLocation(location) {

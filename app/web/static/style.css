@@ -2347,7 +2347,7 @@ details[open] > summary .disclosure-icon {
 .locations-table-head,
 .location-row {
   display: grid;
-  grid-template-columns: minmax(140px, 1.2fr) minmax(120px, 0.9fr) minmax(160px, 1.3fr) 104px 112px;
+  grid-template-columns: minmax(140px, 1.2fr) minmax(120px, 0.9fr) minmax(160px, 1.3fr) 104px 190px;
   gap: 0.75rem;
   align-items: center;
 }
@@ -2414,11 +2414,38 @@ details[open] > summary .disclosure-icon {
   color: var(--faint);
 }
 
+.location-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
 .location-action {
   min-height: 32px;
   padding: 0.28rem 0.55rem;
   font-size: 0.76rem;
-  justify-self: end;
+}
+
+.location-action-area {
+  grid-column: 1 / -1;
+  margin-top: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--unavailable-text);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+.location-action-area .meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.location-action-area .row {
+  margin-top: 0.55rem;
 }
 
 .locations-list .state-message {
@@ -2541,7 +2568,8 @@ details[open] > summary .disclosure-icon {
   .new-location-panel button,
   #manual-form button,
   .location-form button,
-  .location-action {
+  .location-action,
+  .location-action-area .row > button {
     min-height: 40px;
   }
 
@@ -2572,9 +2600,11 @@ details[open] > summary .disclosure-icon {
     grid-row: 1;
   }
 
-  .location-action {
+  .location-actions {
     grid-column: 2;
     grid-row: 1 / span 3;
+    flex-direction: column;
+    align-items: flex-end;
     align-self: center;
   }
 
