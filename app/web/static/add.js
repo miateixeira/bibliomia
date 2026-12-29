@@ -223,21 +223,6 @@ function addPreviewCover(book) {
   return img;
 }
 
-function addPreviewMeta(container, label, value) {
-  if (!value) return;
-  const item = document.createElement("div");
-  item.className = "meta-item";
-  const labelEl = document.createElement("div");
-  labelEl.className = "meta-label";
-  labelEl.textContent = label;
-  const valueEl = document.createElement("div");
-  valueEl.className = "meta-value";
-  valueEl.textContent = value;
-  item.appendChild(labelEl);
-  item.appendChild(valueEl);
-  container.appendChild(item);
-}
-
 function renderBook(data) {
   const book = data.book;
   const card = document.createElement("div");
@@ -251,17 +236,6 @@ function renderBook(data) {
   title.textContent = book.title || "(untitled)";
   details.appendChild(title);
 
-  const meta = document.createElement("p");
-  meta.className = "meta";
-  meta.textContent =
-    [
-      data.found_existing ? "Already in your catalog" : sourceLabel(data.source),
-      data.isbn_13 ? "ISBN-13 " + data.isbn_13 : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  details.appendChild(meta);
-
   if (book.authors && book.authors.length) {
     const paragraph = document.createElement("p");
     paragraph.className = "add-preview-authors";
@@ -269,17 +243,31 @@ function renderBook(data) {
     details.appendChild(paragraph);
   }
 
-  const metaGrid = document.createElement("div");
-  metaGrid.className = "meta-grid preview-meta-grid";
-  addPreviewMeta(metaGrid, "Publisher", book.publisher);
-  addPreviewMeta(metaGrid, "Published", book.published_date);
-  addPreviewMeta(metaGrid, "Genres", (book.genres || []).join(", "));
-  if (metaGrid.children.length) details.appendChild(metaGrid);
+  const conflictFields = new Set(
+    (data.metadata_options || [])
+      .map((option) => option && option.field)
+      .filter(Boolean)
+  );
+  const reviewNote = conflictFields.size
+    ? conflictFields.size + (conflictFields.size === 1 ? " field to review" : " fields to review")
+    : null;
+  const meta = document.createElement("p");
+  meta.className = "meta";
+  meta.textContent =
+    [
+      data.found_existing ? "Already in your catalog" : sourceLabel(data.source),
+      data.isbn_13 ? "ISBN-13 " + data.isbn_13 : null,
+      reviewNote,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  details.appendChild(meta);
 
-  if (book.description) {
+  const imprint = [book.publisher, book.published_date].filter(Boolean).join(" · ");
+  if (imprint) {
     const paragraph = document.createElement("p");
-    paragraph.className = "description";
-    paragraph.textContent = book.description;
+    paragraph.className = "add-preview-imprint";
+    paragraph.textContent = imprint;
     details.appendChild(paragraph);
   }
 
@@ -737,6 +725,17 @@ function renderMetadataReview(options) {
   }, { noneLabel: "Don't include" });
   const hasOptions = Array.isArray(options) && options.length > 0;
   metadataReviewEl.classList.toggle("hidden", !hasOptions);
+  const summaryLabel = metadataReviewEl.querySelector("summary span");
+  if (summaryLabel) {
+    const conflictFields = new Set(
+      (options || [])
+        .map((option) => option && option.field)
+        .filter(Boolean)
+    );
+    summaryLabel.textContent = conflictFields.size
+      ? "Review metadata conflicts (" + conflictFields.size + ")"
+      : "Review metadata conflicts";
+  }
   if (!hasOptions) metadataReviewEl.open = false;
 }
 
