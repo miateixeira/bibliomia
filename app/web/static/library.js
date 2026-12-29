@@ -947,6 +947,7 @@ function initLibrary(access) {
     if (!booksList) return;
     if (currentBrowse !== "library") return;
     renderActiveFilters();
+    if (!booksList.querySelector(".book-card")) renderLoadingState("Loading books...");
     const params = new URLSearchParams();
     const q = (searchInput?.value || "").trim();
     if (q) params.set("q", q);
@@ -967,32 +968,74 @@ function initLibrary(access) {
     renderBooks(result.data || []);
   }
 
+  function bookListHeader() {
+    const header = document.createElement("div");
+    header.className = "book-list-header";
+    header.setAttribute("aria-hidden", "true");
+    for (const label of ["Cover", "Title", "Author", "Series", "Year", "Availability"]) {
+      const span = document.createElement("span");
+      span.textContent = label;
+      header.appendChild(span);
+    }
+    return header;
+  }
+
   function renderBooks(books) {
     booksList.replaceChildren();
     if (resultCount) {
       resultCount.textContent = books.length + (books.length === 1 ? " book" : " books");
     }
     if (!books.length) {
-      const card = document.createElement("div");
-      card.className = "card";
-      const p = document.createElement("p");
-      p.className = "meta";
-      p.textContent = "No books found. Try a different search or filter.";
-      card.appendChild(p);
-      if (access.can_add_copy) {
-        const a = document.createElement("a");
-        a.href = "add";
-        a.textContent = "Add a book";
-        a.style.display = "inline-block";
-        a.style.marginTop = "0.5rem";
-        card.appendChild(a);
-      }
-      booksList.appendChild(card);
+      renderEmptyState(
+        "No books found. Try a different search or filter.",
+        access.can_add_copy ? { href: "add", label: "Add a book" } : null
+      );
       return;
     }
+    booksList.appendChild(bookListHeader());
     for (const book of books) {
       booksList.appendChild(bookCard(book));
     }
+  }
+
+  function bookCoverPlaceholder(book) {
+    const placeholder = document.createElement("div");
+    placeholder.className = "book-cover book-cover-placeholder";
+    placeholder.setAttribute("aria-hidden", "true");
+    const inner = document.createElement("div");
+    inner.className = "cover-placeholder-inner";
+    const versionMeta = document.querySelector('meta[name="bibliomia-version"]');
+    const mark = document.createElement("img");
+    mark.className = "cover-placeholder-mark";
+    mark.alt = "";
+    mark.src = "static/favicon.png" + (versionMeta ? "?v=" + versionMeta.content : "");
+    inner.appendChild(mark);
+    const title = document.createElement("span");
+    title.className = "cover-placeholder-title";
+    title.textContent = book.title || "Untitled";
+    inner.appendChild(title);
+    const authorsText = (book.authors || []).join(", ");
+    if (authorsText) {
+      const author = document.createElement("span");
+      author.className = "cover-placeholder-author";
+      author.textContent = authorsText;
+      inner.appendChild(author);
+    }
+    placeholder.appendChild(inner);
+    return placeholder;
+  }
+
+  function bookAvailability(book) {
+    if (book.reference_only) return { label: "Reference only", kind: "reference" };
+    const total = Number(book.total_copies || 0);
+    const available = Number(book.available_copies || 0);
+    const checkedOut = Number(book.checked_out_copies || 0);
+    if (available > 0) {
+      return { label: available === 1 ? "Available" : available + " available", kind: "available" };
+    }
+    if (checkedOut > 0) return { label: "Checked out", kind: "checked-out" };
+    if (total === 0) return { label: "No copies", kind: "unavailable" };
+    return { label: "Unavailable", kind: "unavailable" };
   }
 
   function bookCard(book) {
@@ -1006,17 +1049,11 @@ function initLibrary(access) {
       img.loading = "lazy";
       img.src = book.cover_url;
       img.addEventListener("error", () => {
-        const placeholder = document.createElement("div");
-        placeholder.className = "book-cover book-cover-placeholder";
-        placeholder.setAttribute("aria-hidden", "true");
-        img.replaceWith(placeholder);
+        img.replaceWith(bookCoverPlaceholder(book));
       });
       card.appendChild(img);
     } else {
-      const placeholder = document.createElement("div");
-      placeholder.className = "book-cover book-cover-placeholder";
-      placeholder.setAttribute("aria-hidden", "true");
-      card.appendChild(placeholder);
+      card.appendChild(bookCoverPlaceholder(book));
     }
 
     const body = document.createElement("div");
@@ -1031,12 +1068,26 @@ function initLibrary(access) {
     title.className = "book-card-title";
     title.textContent = book.title;
     body.appendChild(title);
-    const meta = document.createElement("p");
-    meta.className = "book-card-authors";
     const authorsText = (book.authors || []).join(", ");
-    const year = bookYear(book.published_date);
-    meta.textContent = [authorsText, year].filter(Boolean).join(" · ");
-    body.appendChild(meta);
+    const authors = document.createElement("p");
+    authors.className = "book-card-authors";
+    authors.textContent = authorsText;
+    body.appendChild(authors);
+    const year = document.createElement("p");
+    year.className = "book-card-year";
+    year.textContent = bookYear(book.published_date);
+    body.appendChild(year);
+    const availabilityInfo = bookAvailability(book);
+    const availability = document.createElement("span");
+    availability.className = "book-card-availability status-" + availabilityInfo.kind;
+    const dot = document.createElement("span");
+    dot.className = "book-status-dot";
+    dot.setAttribute("aria-hidden", "true");
+    const availabilityText = document.createElement("span");
+    availabilityText.textContent = availabilityInfo.label;
+    availability.appendChild(dot);
+    availability.appendChild(availabilityText);
+    body.appendChild(availability);
     if (book.description) {
       const description = document.createElement("p");
       description.className = "book-card-description";
@@ -1064,15 +1115,29 @@ function initLibrary(access) {
     resultCount.textContent = count + " " + (count === 1 ? noun : noun + "s");
   }
 
-  function renderEmptyState(message) {
+  function renderStateMessage(message, action) {
     booksList.replaceChildren();
-    const card = document.createElement("div");
-    card.className = "card";
+    const wrap = document.createElement("div");
+    wrap.className = "state-message";
     const p = document.createElement("p");
-    p.className = "meta";
     p.textContent = message;
-    card.appendChild(p);
-    booksList.appendChild(card);
+    wrap.appendChild(p);
+    if (action && action.href && action.label) {
+      const link = document.createElement("a");
+      link.className = "button-link";
+      link.href = action.href;
+      link.textContent = action.label;
+      wrap.appendChild(link);
+    }
+    booksList.appendChild(wrap);
+  }
+
+  function renderLoadingState(message) {
+    renderStateMessage(message || "Loading...");
+  }
+
+  function renderEmptyState(message, action) {
+    renderStateMessage(message, action);
   }
 
   function entityCard(name, count, noun, onClick) {
@@ -1108,6 +1173,7 @@ function initLibrary(access) {
   }
 
   async function loadAuthorsBrowse() {
+    if (booksList) renderLoadingState("Loading authors...");
     const result = await Bibliomia.api("v1/authors");
     if (!result.ok) { Bibliomia.showError(result.error); return; }
     authorsCache = result.data || [];
@@ -1133,6 +1199,7 @@ function initLibrary(access) {
   }
 
   async function loadGenresBrowse() {
+    if (booksList) renderLoadingState("Loading genres...");
     const result = await Bibliomia.api("v1/genres/summary");
     if (!result.ok) { Bibliomia.showError(result.error); return; }
     genresBrowseCache = result.data || [];
