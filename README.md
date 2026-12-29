@@ -122,11 +122,12 @@ port on your home LAN only; do not expose it to the public internet.
 
 ### Library
 
-The Library is the home screen, with the app header staying visible while you
-scroll. Use the search and filter bar to find books by title, subtitle, series,
-author, genre, ISBN, or publisher. Filters cover location, availability, owner,
-and genre, and active filters appear as removable chips. Sort by title, author,
-series, recently added, or recent activity.
+The Library is the home screen, with the app header and Library
+search/filter/sort controls staying visible while you scroll. Use the search
+and filter bar to find books by title, subtitle, series, author, genre, ISBN, or
+publisher. Filters cover location, availability, owner, and genre, and active
+filters appear as removable chips. Sort by title, author, series, recently
+added, or recent activity.
 
 Use the browse control to switch between **Title**, **Authors**, and **Genres**.
 Library cards show cover, series, title, author, and year. Tapping a book opens
