@@ -135,12 +135,19 @@
         <h2>Scan or enter a book</h2>
         <button type="button" class="icon-button" data-close-sheet aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-close"></use></svg></button>
       </div>
-      <div class="sheet-body">
-        <p class="meta">Scan a barcode or enter an ISBN to look up a book, check it out, or return it.</p>
+      <div class="sheet-body scan-sheet-body">
+        <p class="meta sheet-intro">Scan a barcode or enter an ISBN to look up a book, check it out, or return it.</p>
         <div id="scan-status" class="banner hidden" role="status" aria-live="polite"></div>
-        <button id="scan-button" type="button">Scan barcode</button>
-        <div id="scanner" class="hidden"></div>
-        <p id="scan-hint" class="hidden">Point the barcode inside the frame.</p>
+        <div class="scan-frame">
+          <div id="scanner" class="hidden"></div>
+          <span class="scan-corner scan-corner-tl" aria-hidden="true"></span>
+          <span class="scan-corner scan-corner-tr" aria-hidden="true"></span>
+          <span class="scan-corner scan-corner-bl" aria-hidden="true"></span>
+          <span class="scan-corner scan-corner-br" aria-hidden="true"></span>
+          <span class="scan-line" aria-hidden="true"></span>
+        </div>
+        <p id="scan-hint" class="scan-hint hidden">Point the barcode inside the frame.</p>
+        <button id="scan-button" type="button" class="secondary scan-primary">Scan barcode</button>
 
         <form id="manual-form" autocomplete="off">
           <label for="manual-input">Or type a barcode / ISBN</label>
@@ -183,24 +190,24 @@
         <button type="button" class="icon-button" data-close-sheet aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-close"></use></svg></button>
       </div>
       <div class="sheet-body">
-        <p class="meta">Select copies to move to another location or remove. Checked-out copies can be moved but cannot be removed until returned.</p>
+        <p class="meta sheet-intro">Select copies to move to another location or remove. Checked-out copies can be moved but cannot be removed until returned.</p>
         <div id="manage-result" class="hidden" aria-live="polite"></div>
-        <div class="row">
+        <div class="row sheet-toolbar">
           <button id="manage-select-all" type="button" class="secondary">Select all</button>
           <button id="manage-clear-selected" type="button" class="secondary">Clear selection</button>
         </div>
-        <div id="manage-copies-list" class="manage-copies-list"></div>
-        <div class="panel">
+        <div id="manage-copies-list" class="manage-copies-list" aria-live="polite"></div>
+        <div class="manage-bulk-panel">
           <label for="manage-copies-location">Move selected to</label>
           <select id="manage-copies-location"></select>
-          <div class="row" style="margin-top: 0.75rem">
+          <div class="row manage-bulk-actions">
             <button id="manage-move-selected" type="button">Move selected</button>
-            <button id="manage-remove-selected" type="button" class="danger">Remove selected</button>
+            <button id="manage-remove-selected" type="button" class="danger-quiet">Remove selected</button>
           </div>
           <div id="manage-remove-confirmation" class="action-confirmation hidden" role="group" aria-label="Confirm remove selected copies" aria-live="polite">
             <p id="manage-remove-confirm-text" class="meta"></p>
             <div class="row">
-              <button id="manage-remove-confirm" type="button" class="danger">Confirm remove</button>
+              <button id="manage-remove-confirm" type="button" class="danger-quiet">Confirm remove</button>
               <button id="manage-remove-cancel" type="button" class="secondary">Cancel</button>
             </div>
           </div>
@@ -218,7 +225,7 @@
         <button type="button" class="icon-button" data-close-sheet aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-close"></use></svg></button>
       </div>
       <div class="sheet-body">
-        <p id="active-loans-summary" class="meta" aria-live="polite"></p>
+        <p id="active-loans-summary" class="loans-summary" aria-live="polite"></p>
         <div id="active-loans-status" class="banner hidden" role="status" aria-live="polite"></div>
         <div id="active-loans-list" class="active-loans-list" aria-live="polite"></div>
       </div>
@@ -234,15 +241,15 @@
         <button type="button" class="icon-button" data-close-sheet aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-close"></use></svg></button>
       </div>
       <div class="sheet-body">
-        <p class="meta">Choose which Home Assistant person accounts appear as owner options. Fallback names from the add-on configuration are always included.</p>
+        <p class="meta sheet-intro">Choose which Home Assistant person accounts appear as owner options. Fallback names from the add-on configuration are always included.</p>
         <div id="owner-settings-status" class="banner hidden" role="status" aria-live="polite"></div>
-        <div class="row" style="margin-top: 0.75rem">
+        <div class="row sheet-toolbar">
           <button id="owner-settings-select-all" type="button" class="secondary">Select all</button>
           <button id="owner-settings-clear" type="button" class="secondary">Clear selection</button>
         </div>
         <div id="owner-settings-list" class="owner-settings-list" role="group" aria-label="Home Assistant person accounts" aria-live="polite"></div>
-        <p id="owner-settings-note" class="meta"></p>
-        <div class="row" style="margin-top: 0.75rem">
+        <p id="owner-settings-note" class="owner-settings-note"></p>
+        <div class="row sheet-actions">
           <button id="owner-settings-save" type="button">Save owner options</button>
           <button id="owner-settings-reset" type="button" class="secondary">Reset to defaults</button>
         </div>

@@ -391,13 +391,28 @@ function initLibrary(access) {
 
   async function loadManageCopies() {
     if (!manageList) return;
+    manageList.replaceChildren();
+    const loading = document.createElement("p");
+    loading.className = "state-message";
+    loading.textContent = "Loading copies...";
+    manageList.appendChild(loading);
     const copiesRes = await Bibliomia.api("v1/copies");
-    if (!copiesRes.ok) { showManageMessage(copiesRes.error, true); return; }
+    if (!copiesRes.ok) {
+      manageList.replaceChildren();
+      showManageMessage(copiesRes.error, true);
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "secondary";
+      retry.textContent = "Try again";
+      retry.addEventListener("click", () => loadManageCopies());
+      manageList.appendChild(retry);
+      return;
+    }
     const copies = copiesRes.data || [];
     manageList.replaceChildren();
     if (!copies.length) {
       const empty = document.createElement("p");
-      empty.className = "meta";
+      empty.className = "state-message";
       empty.textContent = "No copies in the library.";
       manageList.appendChild(empty);
     }
@@ -409,13 +424,25 @@ function initLibrary(access) {
       cb.value = String(copy.id);
       label.appendChild(cb);
       const text = document.createElement("span");
-      const title = copy.book ? copy.book.title : "(unknown book)";
-      text.textContent = [
-        title,
+      text.className = "manage-copy-text";
+      const title = document.createElement("span");
+      title.className = "manage-copy-title";
+      title.textContent = copy.book ? copy.book.title : "(unknown book)";
+      text.appendChild(title);
+      const copyStatus = copy.status === "checked_out"
+        ? "Checked out"
+        : copy.status === "available"
+          ? "Available"
+          : (copy.status || "Unknown");
+      const meta = document.createElement("span");
+      meta.className = "manage-copy-meta";
+      meta.textContent = [
         copy.location ? copy.location.name : "No location",
-        copy.owner_name ? copy.owner_name : "",
-        copy.status,
+        copy.owner_name || "",
+        copy.inventory_code || "",
+        copyStatus,
       ].filter(Boolean).join(" · ");
+      text.appendChild(meta);
       label.appendChild(text);
       manageList.appendChild(label);
     }
@@ -526,17 +553,21 @@ function initLibrary(access) {
     activeLoansList.replaceChildren();
     const overdueCount = sorted.filter((loan) => !!loan.is_overdue).length;
     if (activeLoansSummary) {
-      if (!sorted.length) {
-        activeLoansSummary.textContent = "0 active loans";
-      } else {
-        activeLoansSummary.textContent =
-          sorted.length + (sorted.length === 1 ? " active loan" : " active loans")
-          + (overdueCount ? " · " + overdueCount + " overdue" : "");
+      activeLoansSummary.replaceChildren();
+      const totalSpan = document.createElement("span");
+      totalSpan.textContent = sorted.length + (sorted.length === 1 ? " active loan" : " active loans");
+      activeLoansSummary.appendChild(totalSpan);
+      if (overdueCount) {
+        activeLoansSummary.appendChild(document.createTextNode(" · "));
+        const overdueSpan = document.createElement("span");
+        overdueSpan.className = "overdue";
+        overdueSpan.textContent = overdueCount + " overdue";
+        activeLoansSummary.appendChild(overdueSpan);
       }
     }
     if (!sorted.length) {
       const empty = document.createElement("p");
-      empty.className = "meta";
+      empty.className = "state-message";
       empty.textContent = "No active loans.";
       activeLoansList.appendChild(empty);
       return;
@@ -553,30 +584,37 @@ function initLibrary(access) {
       const row = document.createElement("div");
       row.className = "active-loan-row" + (loan.is_overdue ? " overdue" : "");
 
+      const main = document.createElement("div");
+      main.className = "loan-main";
       const titleEl = document.createElement("p");
       titleEl.className = "active-loan-title";
       titleEl.textContent = title;
-      row.appendChild(titleEl);
+      main.appendChild(titleEl);
       if (authors) {
         const authorsEl = document.createElement("p");
         authorsEl.className = "active-loan-authors";
         authorsEl.textContent = authors;
-        row.appendChild(authorsEl);
+        main.appendChild(authorsEl);
       }
       const borrowerEl = document.createElement("p");
       borrowerEl.className = "active-loan-meta";
-      borrowerEl.textContent = "Borrowed by " + borrowerName;
-      row.appendChild(borrowerEl);
-      const locationEl = document.createElement("p");
-      locationEl.className = "active-loan-meta";
-      locationEl.textContent = "Location: " + locationName + inventory;
-      row.appendChild(locationEl);
+      const borrowerStrong = document.createElement("strong");
+      borrowerStrong.textContent = borrowerName;
+      borrowerEl.append("Borrowed by ", borrowerStrong, " · " + locationName + inventory);
+      main.appendChild(borrowerEl);
       const datesEl = document.createElement("p");
       datesEl.className = "active-loan-meta";
-      datesEl.textContent = "Checked out: " + (formatLoanDate(loan.checked_out_at) || "unknown")
-        + " · Due: " + (loan.due_at ? formatLoanDate(loan.due_at) : "No due date");
-      row.appendChild(datesEl);
+      const dueText = loan.due_at ? "Due " + formatLoanDate(loan.due_at) : "No due date";
+      datesEl.append("Checked out " + (formatLoanDate(loan.checked_out_at) || "unknown") + " · ");
+      const dueStrong = document.createElement("strong");
+      dueStrong.className = loan.is_overdue ? "loan-due loan-due-overdue" : "loan-due";
+      dueStrong.textContent = dueText;
+      datesEl.appendChild(dueStrong);
+      main.appendChild(datesEl);
+      row.appendChild(main);
 
+      const side = document.createElement("div");
+      side.className = "loan-side";
       const actions = document.createElement("div");
       actions.className = "active-loan-actions";
       if (loan.is_overdue) {
@@ -587,10 +625,11 @@ function initLibrary(access) {
       }
       const returnBtn = document.createElement("button");
       returnBtn.type = "button";
-      returnBtn.className = "secondary";
+      returnBtn.className = "secondary loan-return";
       returnBtn.textContent = "Return";
       actions.appendChild(returnBtn);
-      row.appendChild(actions);
+      side.appendChild(actions);
+      row.appendChild(side);
 
       const actionArea = document.createElement("div");
       actionArea.className = "active-loan-action-area hidden";
@@ -609,7 +648,7 @@ function initLibrary(access) {
     if (activeLoansSummary) activeLoansSummary.textContent = "";
     activeLoansList.replaceChildren();
     const loading = document.createElement("p");
-    loading.className = "meta";
+    loading.className = "state-message";
     loading.textContent = "Loading active loans...";
     activeLoansList.appendChild(loading);
     const result = await Bibliomia.api("v1/loans/active");
@@ -676,7 +715,7 @@ function initLibrary(access) {
     }
     if (!persons.length) {
       const empty = document.createElement("p");
-      empty.className = "meta";
+      empty.className = "state-message";
       empty.textContent = "No Home Assistant persons discovered.";
       ownerSettingsList.appendChild(empty);
       return;
@@ -712,7 +751,7 @@ function initLibrary(access) {
     if (ownerSettingsSave) ownerSettingsSave.disabled = true;
     if (ownerSettingsReset) ownerSettingsReset.disabled = true;
     const loading = document.createElement("p");
-    loading.className = "meta";
+    loading.className = "state-message";
     loading.textContent = "Loading owner settings...";
     ownerSettingsList.appendChild(loading);
     const result = await Bibliomia.api("v1/owner-settings");
