@@ -74,6 +74,7 @@ def test_guest_circulation_actions_allowed(method: str, path: str) -> None:
         ("PATCH", "/v1/locations/1"),
         ("PATCH", "/v1/borrowers/1"),
         ("DELETE", "/v1/copies/1"),
+        ("DELETE", "/v1/locations/1"),
         ("PUT", "/v1/books/1"),
         ("GET", "/v1/books/resolve"),
         ("GET", "/v1/loans/12/return"),

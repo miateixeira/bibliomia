@@ -69,6 +69,90 @@ def test_create_and_list_location(client: TestClient) -> None:
     assert [item["code"] for item in list_response.json()] == ["test-location"]
 
 
+def test_delete_empty_location_and_missing_location(client: TestClient) -> None:
+    location = client.post(
+        "/v1/locations",
+        json={"name": "Spare Shelf", "code": "spare-shelf", "active": False},
+    ).json()
+
+    response = client.delete(f"/v1/locations/{location['id']}")
+
+    assert response.status_code == 200
+    assert response.json() == {"location_id": location["id"], "deleted": True}
+    assert client.get("/v1/locations?include_inactive=true").json() == []
+    assert client.delete(f"/v1/locations/{location['id']}").status_code == 404
+    assert client.delete("/v1/locations/999999").status_code == 404
+
+
+def test_delete_location_with_copies_is_rejected_until_empty(client: TestClient) -> None:
+    location = client.post(
+        "/v1/locations",
+        json={"name": "Shelf A", "code": "shelf-a"},
+    ).json()
+    other = client.post(
+        "/v1/locations",
+        json={"name": "Shelf B", "code": "shelf-b"},
+    ).json()
+    copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {"title": "The Left Hand of Darkness", "metadata_source": "manual"},
+        },
+    ).json()
+
+    blocked = client.delete(f"/v1/locations/{location['id']}")
+    assert blocked.status_code == 409
+    assert "1 copy is still assigned" in blocked.json()["detail"]
+    assert "Move or remove them first." in blocked.json()["detail"]
+    assert [item["code"] for item in client.get("/v1/locations").json()] == [
+        "shelf-a",
+        "shelf-b",
+    ]
+
+    # Inactive locations with copies are still protected.
+    client.patch(
+        f"/v1/locations/{location['id']}",
+        json={
+            "name": "Shelf A",
+            "code": "shelf-a",
+            "notes": None,
+            "sort_order": 0,
+            "active": False,
+        },
+    )
+    blocked_inactive = client.delete(f"/v1/locations/{location['id']}")
+    assert blocked_inactive.status_code == 409
+    assert "Move or remove them first." in blocked_inactive.json()["detail"]
+
+    moved = client.patch(f"/v1/copies/{copy['id']}", json={"location_id": other["id"]})
+    assert moved.status_code == 200
+
+    deleted = client.delete(f"/v1/locations/{location['id']}")
+    assert deleted.status_code == 200
+    assert [item["code"] for item in client.get("/v1/locations").json()] == ["shelf-b"]
+
+
+def test_delete_location_with_child_locations_is_rejected(client: TestClient) -> None:
+    parent = client.post(
+        "/v1/locations",
+        json={"name": "Bookcase", "code": "bookcase"},
+    ).json()
+    child = client.post(
+        "/v1/locations",
+        json={"name": "Top Shelf", "code": "bookcase-top", "parent_id": parent["id"]},
+    ).json()
+
+    blocked = client.delete(f"/v1/locations/{parent['id']}")
+    assert blocked.status_code == 409
+    assert "child locations" in blocked.json()["detail"]
+
+    assert client.delete(f"/v1/locations/{child['id']}").status_code == 200
+    assert client.delete(f"/v1/locations/{parent['id']}").status_code == 200
+
+
 def test_create_copy_with_owner(client: TestClient) -> None:
     location = client.post(
         "/v1/locations",

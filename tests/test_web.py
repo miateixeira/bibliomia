@@ -599,6 +599,26 @@ def test_library_ui_polish_contracts(app_client: TestClient) -> None:
     assert 'url.searchParams.delete("book");' in js
 
 
+def test_location_delete_contracts(app_client: TestClient) -> None:
+    css = app_client.get("/static/style.css").text
+    js = app_client.get("/static/locations.js").text
+
+    assert ".location-actions" in css
+    assert ".location-action-area" in css
+    assert "location-action-area" in js
+    assert "location-delete" in js
+    assert "showDeleteLocationConfirm" in js
+    assert 'remove.setAttribute("aria-label", "Delete " + location.name);' in js
+    assert 'prompt.textContent = \'Delete "' in js
+    assert "This cannot be undone." in js
+    assert 'confirm.textContent = "Confirm delete";' in js
+    assert 'method: "DELETE"' in js
+    assert 'showStatus(\'Deleted location "' in js
+    assert "loadLocations();" in js
+    assert "toggleLocation(location)" in js
+    assert "window.confirm" not in js
+
+
 def test_book_detail_sheet_and_metadata_workflow_contracts(app_client: TestClient) -> None:
     css = app_client.get("/static/style.css").text
 
