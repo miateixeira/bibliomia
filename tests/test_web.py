@@ -442,7 +442,7 @@ def test_book_detail_sheet_and_metadata_workflow_contracts(app_client: TestClien
     assert "text-transform: uppercase;" in css
     assert ".copy-actions .copy-primary" in css
     assert ".copy-actions .copy-quiet" in css
-    assert ".copy-actions .danger-quiet" in css
+    assert ".copy-quiet.danger-quiet" in css
     assert ".history-list li::before" in css
     assert ".cover-option.selected" in css
     assert ".metadata-option.selected" in css
@@ -465,6 +465,53 @@ def test_book_detail_sheet_and_metadata_workflow_contracts(app_client: TestClien
     assert "Reference only" in js
     assert 'if (access.role === "admin")' in js
     assert "activeLoansByCopy.get(copy.id)" in js
+
+
+def test_admin_circulation_scan_and_feedback_contracts(app_client: TestClient) -> None:
+    html = app_client.get("/").text
+    assert 'class="scan-frame"' in html
+    assert 'class="scan-corner scan-corner-tl"' in html
+    assert 'class="scan-corner scan-corner-br"' in html
+    assert 'class="scan-line"' in html
+    assert html.index('class="scan-frame"') < html.index('id="manual-form"')
+    assert 'class="manage-bulk-panel"' in html
+    assert 'id="manage-remove-selected" type="button" class="danger-quiet"' in html
+    assert 'id="manage-remove-confirm" type="button" class="danger-quiet"' in html
+    assert 'id="active-loans-summary" class="loans-summary"' in html
+    assert 'id="owner-settings-list" class="owner-settings-list"' in html
+    assert 'id="owner-settings-note" class="owner-settings-note"' in html
+    assert 'class="row sheet-actions"' in html
+
+    css = app_client.get("/static/style.css").text
+    banner = css.split(".banner {", 1)[1].split("}", 1)[0]
+    assert "border-left: 3px solid var(--accent);" in banner
+    assert "border-radius: var(--radius-sm);" in banner
+    assert ".banner.error" in css
+    assert ".scan-frame" in css
+    assert ".scan-corner" in css
+    assert "background: var(--brass);" in css
+    assert ".manage-copy-row" in css
+    assert "border-bottom: 1px solid var(--border);" in css
+    assert ".manage-bulk-panel" in css
+    assert ".active-loan-row.overdue" in css
+    assert "border-left: 2px solid var(--terracotta);" in css
+    assert ".overdue-badge::before" in css
+    assert ".owner-person-option:has(input:checked)" in css
+    assert "accent-color: var(--brass);" in css
+    assert ".action-confirmation" in css
+    assert ".danger-quiet" in css
+
+    js = app_client.get("/static/library.js").text
+    assert "loan-main" in js
+    assert "loan-side" in js
+    assert "overdue-badge" in js
+    assert "manage-copy-title" in js
+    assert "manage-copy-meta" in js
+    assert "Loading copies..." in js
+    assert "Loading active loans..." in js
+    assert "Loading owner settings..." in js
+    assert "state-message" in js
+    assert "loans-summary" in html
 
 
 def test_locations_page_served(app_client: TestClient) -> None:
