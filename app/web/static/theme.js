@@ -60,11 +60,22 @@
     if (persist) {
       try { localStorage.setItem(STORAGE_KEY, theme); } catch (e) {}
     }
+    var isDark = theme === "dark";
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.name = "theme-color";
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute("content", isDark ? "#151512" : "#f4eee2");
     var btn = document.getElementById("theme-toggle");
     if (btn) {
-      btn.textContent = theme === "dark" ? "Light mode" : "Dark mode";
-      btn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
-      btn.title = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
+      var label = isDark ? "Light mode" : "Dark mode";
+      var icon = isDark ? "sun" : "moon";
+      btn.innerHTML = '<svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-' + icon + '"></use></svg><span class="theme-toggle-label">' + label + '</span>';
+      btn.setAttribute("aria-pressed", isDark ? "true" : "false");
+      btn.setAttribute("aria-label", label);
+      btn.title = isDark ? "Switch to light mode" : "Switch to dark mode";
     }
   }
 

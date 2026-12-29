@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151512">
   <meta name="bibliomia-version" content="__BIBLIOMIA_VERSION__">
   <title>Add book — Bibliomia</title>
   <link rel="icon" type="image/png" sizes="64x64" href="static/favicon.png?v=__BIBLIOMIA_VERSION__">
@@ -15,14 +16,14 @@
     <div class="header-row">
       <h1><a class="home-link" href="./">Bibliomia</a></h1>
       <div class="header-actions">
-        <button id="menu-button" class="icon-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="header-menu">☰</button>
+        <button id="menu-button" class="icon-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="header-menu"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-menu"></use></svg></button>
       </div>
     </div>
     <p class="subtitle">Add a book to the library.</p>
     <div id="header-menu" class="menu hidden" aria-label="Menu">
       <a href="./">Library</a>
       <a href="locations" data-requires="can_manage_locations">Manage locations</a>
-      <button id="theme-toggle" class="menu-button" type="button" aria-pressed="true">Light mode</button>
+      <button id="theme-toggle" class="menu-button" type="button" aria-pressed="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-sun"></use></svg><span class="theme-toggle-label">Light mode</span></button>
       <span class="version-label">Bibliomia v__BIBLIOMIA_VERSION__</span>
     </div>
   </header>

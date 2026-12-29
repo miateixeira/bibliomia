@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151512">
   <meta name="bibliomia-version" content="__BIBLIOMIA_VERSION__">
   <title>Bibliomia</title>
   <link rel="icon" type="image/png" sizes="64x64" href="static/favicon.png?v=__BIBLIOMIA_VERSION__">
@@ -16,7 +17,7 @@
       <h1>Bibliomia</h1>
       <div class="header-actions">
         <button id="scan-open-button" class="primary" type="button">Scan book</button>
-        <button id="menu-button" class="icon-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="header-menu">☰</button>
+        <button id="menu-button" class="icon-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="header-menu"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-menu"></use></svg></button>
       </div>
     </div>
     <p id="summary" class="summary"></p>
@@ -27,7 +28,7 @@
       <button id="active-loans-open" class="menu-button" type="button" data-requires="can_view_active_loans">Active loans</button>
       <button id="manage-copies-open" class="menu-button" type="button" data-requires="can_manage_copies">Manage copies</button>
       <button id="normalize-genres" class="menu-button" type="button" data-requires="can_manage_copies">Clean genres</button>
-      <button id="theme-toggle" class="menu-button" type="button" aria-pressed="true">Light mode</button>
+      <button id="theme-toggle" class="menu-button" type="button" aria-pressed="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-sun"></use></svg><span class="theme-toggle-label">Light mode</span></button>
       <span class="version-label">Bibliomia v__BIBLIOMIA_VERSION__</span>
     </div>
   </header>
@@ -119,7 +120,7 @@
     <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Scan book">
       <div class="sheet-header">
         <h2>Scan or enter a book</h2>
-        <button type="button" class="icon-button" data-close-sheet aria-label="Close">✕</button>
+        <button type="button" class="icon-button" data-close-sheet aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-close"></use></svg></button>
       </div>
       <div class="sheet-body">
         <p class="meta">Scan a barcode or enter an ISBN to look up a book, check it out, or return it.</p>
@@ -152,7 +153,7 @@
     <div class="sheet-panel sheet-panel-wide" role="dialog" aria-modal="true" aria-label="Book details">
       <div class="sheet-header">
         <h2 id="book-sheet-title">Book</h2>
-        <button type="button" class="icon-button" data-close-sheet aria-label="Close">✕</button>
+        <button type="button" class="icon-button" data-close-sheet aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-close"></use></svg></button>
       </div>
       <div class="sheet-body">
         <div id="book-detail" aria-live="polite"></div>
@@ -166,7 +167,7 @@
     <div class="sheet-panel sheet-panel-wide" role="dialog" aria-modal="true" aria-label="Manage copies">
       <div class="sheet-header">
         <h2>Manage copies</h2>
-        <button type="button" class="icon-button" data-close-sheet aria-label="Close">✕</button>
+        <button type="button" class="icon-button" data-close-sheet aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-close"></use></svg></button>
       </div>
       <div class="sheet-body">
         <p class="meta">Select copies to move to another location or remove. Checked-out copies can be moved but cannot be removed until returned.</p>
@@ -201,7 +202,7 @@
     <div class="sheet-panel sheet-panel-wide" role="dialog" aria-modal="true" aria-label="Active loans">
       <div class="sheet-header">
         <h2>Active loans</h2>
-        <button type="button" class="icon-button" data-close-sheet aria-label="Close">✕</button>
+        <button type="button" class="icon-button" data-close-sheet aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-close"></use></svg></button>
       </div>
       <div class="sheet-body">
         <p id="active-loans-summary" class="meta" aria-live="polite"></p>
@@ -217,7 +218,7 @@
     <div class="sheet-panel sheet-panel-wide" role="dialog" aria-modal="true" aria-label="Owner settings">
       <div class="sheet-header">
         <h2>Owner settings</h2>
-        <button type="button" class="icon-button" data-close-sheet aria-label="Close">✕</button>
+        <button type="button" class="icon-button" data-close-sheet aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="static/icons.svg#icon-close"></use></svg></button>
       </div>
       <div class="sheet-body">
         <p class="meta">Choose which Home Assistant person accounts appear as owner options. Fallback names from the add-on configuration are always included.</p>
