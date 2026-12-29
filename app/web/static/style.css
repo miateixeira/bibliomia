@@ -76,18 +76,6 @@
   --chip-ink: #23463d;
   --hover-bg: #efe6d5;
   --focus: #214e43;
-  --header-bg: #214e43;
-  --header-border: #173a32;
-  --header-ink: #f7f0df;
-  --header-muted: #cfddd3;
-  --header-accent: #f0c785;
-  --header-overdue: #f7d0c4;
-  --header-control-border: #5b8376;
-  --header-control-hover: #2b5f52;
-  --header-mark-bg: #173a32;
-  --header-cta-bg: #f7f0df;
-  --header-cta-ink: #1b4037;
-  --header-cta-hover: #e8dfce;
 
   --radius: 2px;
   --radius-sm: 2px;
@@ -138,18 +126,6 @@ html[data-theme="dark"] {
   --chip-ink: #e4eee8;
   --hover-bg: #2c2b25;
   --focus: #f0c785;
-  --header-bg: #1c3a32;
-  --header-border: #10231e;
-  --header-ink: #f7f0df;
-  --header-muted: #c4d5cb;
-  --header-accent: #f0c785;
-  --header-overdue: #f7b8a6;
-  --header-control-border: #41695c;
-  --header-control-hover: #24493f;
-  --header-mark-bg: #122a24;
-  --header-cta-bg: #d99a4e;
-  --header-cta-ink: #1e2a28;
-  --header-cta-hover: #e5ad67;
 
   --radius: 2px;
   --radius-sm: 2px;
@@ -232,50 +208,8 @@ h1 {
   position: sticky;
   top: 0;
   z-index: 60;
-  background: var(--header-bg);
-  border-bottom: 1px solid var(--header-border);
-  color: var(--header-ink);
-}
-
-.app-header .brand {
-  color: var(--header-ink);
-}
-
-.app-header .brand-mark-img {
-  border-color: var(--header-control-border);
-  background: var(--header-mark-bg);
-}
-
-.app-header .summary-line,
-.app-header .subtitle {
-  color: var(--header-muted);
-}
-
-.app-header .summary-active {
-  color: var(--header-accent);
-}
-
-.app-header .summary-overdue {
-  color: var(--header-overdue);
-}
-
-.app-header .icon-button {
-  border-color: var(--header-control-border);
-  color: var(--header-ink);
-}
-
-.app-header .icon-button:hover {
-  background: var(--header-control-hover);
-  border-color: var(--header-ink);
-}
-
-.app-header .primary {
-  background: var(--header-cta-bg);
-  color: var(--header-cta-ink);
-}
-
-.app-header .primary:hover {
-  background: var(--header-cta-hover);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
 }
 
 .header-inner {
