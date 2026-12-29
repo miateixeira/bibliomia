@@ -23,6 +23,24 @@ MARKDOWN_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 HTML_SRC_RE = re.compile(r'src="([^"]+)"')
 
 
+def _relative_luminance(hex_color: str) -> float:
+    value = hex_color.lstrip("#")
+    channels = [int(value[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+
+    def linear(channel: float) -> float:
+        return channel / 12.92 if channel <= 0.03928 else ((channel + 0.055) / 1.055) ** 2.4
+
+    red, green, blue = (linear(channel) for channel in channels)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def _contrast_ratio(foreground: str, background: str) -> float:
+    high, low = sorted(
+        (_relative_luminance(foreground), _relative_luminance(background)), reverse=True
+    )
+    return (high + 0.05) / (low + 0.05)
+
+
 def _doc_text(name: str) -> str:
     return (ROOT / name).read_text(encoding="utf-8")
 
@@ -150,6 +168,43 @@ def test_addon_readme_logo_uses_absolute_raw_github_url() -> None:
     )
     assert f'src="{expected}"' in readme
     assert 'src="logo.png"' not in readme
+
+
+def test_readme_badges_use_themed_urls_and_kofi_link() -> None:
+    readme = _doc_text("README.md")
+
+    expected_badges = (
+        'href="https://github.com/miateixeira/bibliomia/actions/workflows/ci.yml"',
+        'src="https://img.shields.io/github/actions/workflow/status/'
+        'miateixeira/bibliomia/ci.yml?branch=main&amp;style=flat-square&amp;label=CI'
+        '&amp;labelColor=151512"',
+        'href="https://github.com/miateixeira/bibliomia/releases"',
+        'src="https://img.shields.io/github/v/release/miateixeira/bibliomia?'
+        'style=flat-square&amp;labelColor=214e43&amp;color=8b5c22"',
+        'href="LICENSE"',
+        'src="https://img.shields.io/github/license/miateixeira/bibliomia?'
+        'style=flat-square&amp;labelColor=8b5c22&amp;color=214e43"',
+        'href="bibliomia-addon/DOCS.md"',
+        'src="https://img.shields.io/badge/Home%20Assistant-add--on-1c3a32?'
+        'style=flat-square&amp;labelColor=a9553b&amp;logo=homeassistant'
+        '&amp;logoColor=f7f0df"',
+        'href="https://ko-fi.com/niorumia"',
+        'src="https://img.shields.io/badge/donate-Ko--fi-9a432d?'
+        'style=flat-square&amp;labelColor=1c3a32&amp;logo=kofi'
+        '&amp;logoColor=f7f0df"',
+    )
+    for badge in expected_badges:
+        assert badge in readme, badge
+
+    for foreground, background in (
+        ("#ffffff", "#214e43"),
+        ("#ffffff", "#8b5c22"),
+        ("#ffffff", "#a9553b"),
+        ("#ffffff", "#1c3a32"),
+        ("#ffffff", "#9a432d"),
+        ("#ffffff", "#151512"),
+    ):
+        assert _contrast_ratio(foreground, background) >= 4.5, (foreground, background)
 
 
 def test_documentation_describes_current_release_and_features() -> None:
