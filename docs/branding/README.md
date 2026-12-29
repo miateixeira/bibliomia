@@ -22,6 +22,8 @@ on a deep pine background. Dark mode is the default presentation.
 
 ## Exported assets
 
+- `docs/branding/social-preview.png` — 1280×640 GitHub social preview image
+  (upload manually under repository **Settings → General → Social preview**)
 - `bibliomia-addon/icon.png` — 250×250 Home Assistant add-on icon with rounded transparent corners
 - `bibliomia-addon/logo.png` — 250×100 Home Assistant add-on logo with rounded transparent corners
 - `app/web/static/favicon.png` — 64×64 favicon derived from the icon master
