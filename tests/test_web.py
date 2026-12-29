@@ -821,6 +821,35 @@ def test_add_book_and_locations_split_layout_contracts(app_client: TestClient) -
     assert "state-message" in loc_js
 
 
+def test_add_book_compact_preview_contracts(app_client: TestClient) -> None:
+    css = app_client.get("/static/style.css").text
+    add_js = app_client.get("/static/add.js").text
+
+    preview_card = css.split(".add-preview-card {", 1)[1].split("}", 1)[0]
+    assert "grid-template-columns: 64px minmax(0, 1fr);" in preview_card
+    preview_cover = css.split(".add-preview-cover {", 1)[1].split("}", 1)[0]
+    assert "width: 64px;" in preview_cover
+    result_description = css.split(".add-result-item .description {", 1)[1].split("}", 1)[0]
+    assert "-webkit-line-clamp: 2;" in result_description
+    assert "overflow: hidden;" in result_description
+    assert ".add-preview-imprint" in css
+    assert "preview-meta-grid" not in css
+    assert ".add-preview-details .description" not in css
+
+    render_book = add_js.split("function renderBook(data) {", 1)[1].split(
+        "function setManualMetadataStatus", 1
+    )[0]
+    assert "book.description" not in render_book
+    assert "book.publisher" in render_book
+    assert "book.published_date" in render_book
+    assert "data.metadata_options" in render_book
+    assert "field to review" in render_book
+    assert "fields to review" in render_book
+    assert "addPreviewMeta" not in add_js
+    assert 'summaryLabel.textContent = conflictFields.size' in add_js
+    assert '"Review metadata conflicts (" + conflictFields.size + ")"' in add_js
+
+
 def test_title_author_metadata_lookup_and_none_conflict_contracts(app_client: TestClient) -> None:
     add_html = app_client.get("/add").text
     assert 'id="manual-metadata-lookup"' in add_html
