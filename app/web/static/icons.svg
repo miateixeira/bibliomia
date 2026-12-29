@@ -25,12 +25,6 @@
   <symbol id="icon-chevron-down" viewBox="0 0 24 24">
     <path d="M6 9l6 6 6-6"/>
   </symbol>
-  <symbol id="icon-chevron-right" viewBox="0 0 24 24">
-    <path d="M9 6l6 6-6 6"/>
-  </symbol>
-  <symbol id="icon-chevron-left" viewBox="0 0 24 24">
-    <path d="M15 6l-6 6 6 6"/>
-  </symbol>
   <symbol id="icon-book" viewBox="0 0 24 24">
     <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/>
     <path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5zM9 7h6M9 10.5h4"/>
@@ -41,18 +35,8 @@
   <symbol id="icon-return" viewBox="0 0 24 24">
     <path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6v1"/>
   </symbol>
-  <symbol id="icon-history" viewBox="0 0 24 24">
-    <path d="M4 12a8 8 0 1 1 2.3 5.6M4 12V7M4 12h5"/>
-    <path d="M12 8v4l3 2"/>
-  </symbol>
   <symbol id="icon-plus" viewBox="0 0 24 24">
     <path d="M12 5v14M5 12h14"/>
-  </symbol>
-  <symbol id="icon-check" viewBox="0 0 24 24">
-    <path d="M5 12.5l4.5 4.5L19 7.5"/>
-  </symbol>
-  <symbol id="icon-alert" viewBox="0 0 24 24">
-    <path d="M12 4l9 16H3zM12 10v4M12 17h.01"/>
   </symbol>
   <symbol id="icon-info" viewBox="0 0 24 24">
     <circle cx="12" cy="12" r="9"/>

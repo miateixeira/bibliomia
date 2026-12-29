@@ -109,12 +109,12 @@ def create_app(settings=None) -> FastAPI:
 
     @app.get("/checkout", include_in_schema=False)
     def checkout_page() -> HTMLResponse:
-        # Legacy route: send to library (scan/checkout flow is unified there).
+        # Compatibility alias: send legacy checkout URLs to the unified Library.
         return _page("index.html")
 
     @app.get("/return", include_in_schema=False)
     def return_page() -> HTMLResponse:
-        # Legacy route: send to library (scan/return flow is unified there).
+        # Compatibility alias: send legacy return URLs to the unified Library.
         return _page("index.html")
 
     @app.get("/browse", include_in_schema=False)
