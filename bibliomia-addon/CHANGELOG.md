@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+- Adopt the final Pine & Brass **Bookmark House** icon, logo, favicon, and Apple touch assets, plus README branding.
+- Rebuild the UI on a charcoal-first dark theme and warm parchment light theme with flat utility geometry, locally bundled Fraunces + DM Sans fonts (no external requests), inline SVG icons, AA contrast tokens, and reduced-motion support.
+- Add the mark-tile header with grouped popover menu, compact summary line, flat sticky Library toolbar, URL-persisted search/filters/sort/browse state, `/` search focus, and `Esc` clear behavior.
+- Redesign the Library catalog with an open book grid, typographic no-cover placeholders, a dense catalog-table List view, and per-book copy availability counts from `/v1/books`.
+- Redesign the Book detail sheet with a flat 3px shell, metadata grid, hairline copy rows, dot + text statuses (including overdue), primary Check out/Return actions, quieter secondary actions, and restyled history/edit/refresh/conflict/cover workflows.
+- Restyle Active loans, Owner settings, Manage copies, and Scan sheets with flat rows/grids, left-rule feedback banners, a square scan frame with corner marks and brass scan line, and consistent loading/error/empty states.
+- Redesign Add Book as a hairline-separated split cataloging workspace with a sticky desktop copy panel, mobile sticky save bar, inline location creation, and typographic metadata preview; restyle Locations as compact table rows with an inline desktop add form.
+- Add final v0.4.0 UI QA coverage including mobile 40px touch targets, keyboard/focus checks, and design-system contracts.
+
 ## 0.3.0
 
 - Expose `is_overdue` on loan API responses, computed consistently with the summary overdue count.
