@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2
+
+- Restore the neutral charcoal/parchment app header while keeping pine-tinted active controls, filter chips, hover surfaces, and dark banners; make both the app header and Library search/filter/sort controls sticky together and keep the Add Book sticky copy panel below the header.
+- Apply the custom theme-aware chevron and proper right padding to every select dropdown (Library filters/sort/density, Add Book, Manage copies, and Move copy).
+- Prepare launch documentation and assets: refreshed README screenshots, a 12-second demo GIF, one-click My Home Assistant install link, FAQ, current Apps/Add-ons install wording, social preview artwork, themed README badges with adjacent-color alternation, and a Ko-fi donation link.
+- Remove the Clean genres admin action (genres normalize automatically on edit/import), remove legacy standalone Docker/Caddy deployment files and unused add-on `build.yaml`, move the production entrypoint to the repo root, and clean dead CSS, unused icons, legacy JS/Python helpers, and stale docs references.
+
 ## 1.0.1
 
 - Polish the Library and Book detail UI: consistent inset select chevrons, readable Grid card hover states, removed visible Compactness label, close the Book detail sheet when filtering by author/series, and make the whole app header sticky instead of the Library controls.
