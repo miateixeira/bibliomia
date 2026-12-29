@@ -688,6 +688,23 @@ def test_library_ui_polish_contracts(app_client: TestClient) -> None:
     assert 'url.searchParams.delete("book");' in js
 
 
+def test_all_selects_use_custom_chevron_padding(app_client: TestClient) -> None:
+    css = app_client.get("/static/style.css").text
+
+    global_select = css.split("\nselect {", 1)[1].split("}", 1)[0]
+    assert "padding-right: 2rem;" in global_select
+    assert "background-image: var(--select-chevron);" in global_select
+    assert "background-position: right 0.65rem center;" in global_select
+    assert "appearance: none;" in global_select
+    assert "-webkit-appearance: none;" in global_select
+
+    form_select = css.split(".form-field select {", 1)[1].split("}", 1)[0]
+    assert "padding: 0.48rem 1.95rem 0.48rem 0.6rem;" in form_select
+    checkout_select = css.split(".checkout-form select {", 1)[1].split("}", 1)[0]
+    assert "padding: 0.48rem 1.95rem 0.48rem 0.6rem;" in checkout_select
+    assert ".manage-bulk-panel > select { width: 100%; max-width: 380px; }" in css
+
+
 def test_location_delete_contracts(app_client: TestClient) -> None:
     css = app_client.get("/static/style.css").text
     js = app_client.get("/static/locations.js").text
