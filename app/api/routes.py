@@ -32,6 +32,7 @@ from app.api.schemas import (
     LoanRead,
     LoanReturn,
     LocationCreate,
+    LocationDeleteResponse,
     LocationRead,
     MetadataLookupRequest,
     MetadataLookupResponse,
@@ -652,6 +653,46 @@ def update_location(
     db.commit()
     db.refresh(location)
     return location
+
+
+@router.delete(
+    "/locations/{location_id}",
+    response_model=LocationDeleteResponse,
+    tags=["locations"],
+)
+def delete_location(
+    location_id: int,
+    db: Annotated[Session, Depends(get_db)],
+) -> LocationDeleteResponse:
+    location = db.get(Location, location_id)
+    if location is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Location not found.")
+    copy_count = db.scalar(
+        select(func.count()).select_from(Copy).where(Copy.location_id == location_id)
+    ) or 0
+    if copy_count:
+        noun = "copy is" if copy_count == 1 else "copies are"
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Cannot delete location: {copy_count} {noun} still assigned. "
+                "Move or remove them first."
+            ),
+        )
+    child_count = db.scalar(
+        select(func.count()).select_from(Location).where(Location.parent_id == location_id)
+    ) or 0
+    if child_count:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Cannot delete location while child locations reference it. "
+                "Reassign or delete them first."
+            ),
+        )
+    db.delete(location)
+    db.commit()
+    return LocationDeleteResponse(location_id=location_id)
 
 
 @router.get("/copies", response_model=list[CopyRead], tags=["copies"])
