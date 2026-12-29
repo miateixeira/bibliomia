@@ -1358,29 +1358,65 @@ function initLibrary(access) {
     if (!bookRes.ok) { Bibliomia.showError(bookRes.error); return; }
     const book = bookRes.data;
     const copies = copiesRes.ok ? (copiesRes.data || []) : [];
+    const activeLoansByCopy = new Map();
+    if (copies.some((copy) => copy.status === "checked_out")) {
+      const loansRes = await Bibliomia.api("v1/loans/active");
+      if (loansRes.ok) {
+        for (const loan of loansRes.data || []) activeLoansByCopy.set(loan.copy_id, loan);
+      }
+    }
     bookSheetTitle.textContent = book.title;
 
-    // header/meta
+    // hero
     const top = document.createElement("div");
     top.className = "book-detail-top";
+
     if (book.cover_url) {
       const img = document.createElement("img");
-      img.className = "cover";
+      img.className = "book-cover detail-cover";
       img.alt = "Book cover";
       img.src = book.cover_url;
-      img.addEventListener("error", () => img.remove());
+      img.addEventListener("error", () => {
+        const placeholder = bookCoverPlaceholder(book);
+        placeholder.classList.add("detail-cover");
+        img.replaceWith(placeholder);
+      });
       top.appendChild(img);
+    } else {
+      const placeholder = bookCoverPlaceholder(book);
+      placeholder.classList.add("detail-cover");
+      top.appendChild(placeholder);
     }
+
     const meta = document.createElement("div");
     meta.className = "book-detail-meta";
+    if (book.series_name) {
+      const series = document.createElement("p");
+      series.className = "detail-series";
+      const link = document.createElement("button");
+      link.type = "button";
+      link.className = "inline-link";
+      link.textContent = book.series_name + (book.series_position ? " #" + book.series_position : "");
+      link.addEventListener("click", () => {
+        Bibliomia.closeSheet("book-sheet");
+        filterBy({ series: book.series_name });
+      });
+      series.appendChild(link);
+      meta.appendChild(series);
+    }
     const title = document.createElement("h3");
     title.className = "detail-title";
     title.textContent = book.title;
     meta.appendChild(title);
-    if (book.subtitle) { const p = document.createElement("p"); p.className = "meta"; p.textContent = book.subtitle; meta.appendChild(p); }
+    if (book.subtitle) {
+      const p = document.createElement("p");
+      p.className = "meta detail-subtitle";
+      p.textContent = book.subtitle;
+      meta.appendChild(p);
+    }
     if (book.authors && book.authors.length) {
       const p = document.createElement("p");
-      p.className = "authors";
+      p.className = "detail-authors";
       book.authors.forEach((author, index) => {
         if (index) p.appendChild(document.createTextNode(", "));
         const link = document.createElement("button");
@@ -1392,30 +1428,23 @@ function initLibrary(access) {
       });
       meta.appendChild(p);
     }
-    if (book.series_name) {
-      const p = document.createElement("p");
-      p.className = "field";
-      const strong = document.createElement("strong");
-      strong.textContent = "Series: ";
-      p.appendChild(strong);
-      const link = document.createElement("button");
-      link.type = "button";
-      link.className = "inline-link";
-      link.textContent = book.series_name + (book.series_position ? " #" + book.series_position : "");
-      link.addEventListener("click", () => {
-        Bibliomia.closeSheet("book-sheet");
-        filterBy({ series: book.series_name });
-      });
-      p.appendChild(link);
-      meta.appendChild(p);
-    }
-    addField(meta, "Publisher", book.publisher);
-    addField(meta, "Published", book.published_date);
-    addField(meta, "Genres", (book.genres || []).join(", "));
-    if (book.reference_only) addField(meta, "Reference only", "Yes");
+
+    const metaGrid = document.createElement("div");
+    metaGrid.className = "meta-grid";
+    addMetaField(metaGrid, "Publisher", book.publisher);
+    addMetaField(metaGrid, "Published", book.published_date);
+    addMetaField(metaGrid, "Genres", (book.genres || []).join(", "));
+    if (book.reference_only) addMetaField(metaGrid, "Reference only", "Yes");
     const isbn = (book.identifiers || []).find((i) => i.scheme === "isbn_13") || (book.identifiers || [])[0];
-    if (isbn) addField(meta, "ISBN", isbn.normalized_value || isbn.value);
-    if (book.description) { const p = document.createElement("p"); p.className = "description"; p.textContent = book.description; meta.appendChild(p); }
+    if (isbn) addMetaField(metaGrid, "ISBN", isbn.normalized_value || isbn.value);
+    if (metaGrid.children.length) meta.appendChild(metaGrid);
+
+    if (book.description) {
+      const description = document.createElement("p");
+      description.className = "description";
+      description.textContent = book.description;
+      meta.appendChild(description);
+    }
     top.appendChild(meta);
     bookDetail.appendChild(top);
 
@@ -1423,8 +1452,7 @@ function initLibrary(access) {
     metadataEditor.className = "metadata-editor";
     if (access.role === "admin") {
       const adminActions = document.createElement("div");
-      adminActions.className = "row";
-      adminActions.style.marginTop = "0.75rem";
+      adminActions.className = "detail-actions";
       const editBtn = document.createElement("button");
       editBtn.type = "button";
       editBtn.className = "secondary";
@@ -1444,7 +1472,11 @@ function initLibrary(access) {
     // copies
     const h = document.createElement("h3");
     h.className = "section-title";
-    h.textContent = "Copies";
+    h.appendChild(document.createTextNode("Copies"));
+    const copyCount = document.createElement("span");
+    copyCount.className = "copy-count";
+    copyCount.textContent = String(copies.length);
+    h.appendChild(copyCount);
     bookDetail.appendChild(h);
 
     if (!copies.length) {
@@ -1455,7 +1487,7 @@ function initLibrary(access) {
     }
 
     for (const copy of copies) {
-      bookDetail.appendChild(copyRow(copy, book, options));
+      bookDetail.appendChild(copyRow(copy, book, options, activeLoansByCopy.get(copy.id) || null));
     }
   }
 
@@ -1694,31 +1726,83 @@ function initLibrary(access) {
     });
   }
 
-  function addField(container, label, value) {
+  function addMetaField(container, label, value) {
     if (!value) return;
-    const p = document.createElement("p");
-    p.className = "field";
-    const strong = document.createElement("strong");
-    strong.textContent = label + ": ";
-    p.appendChild(strong);
-    p.appendChild(document.createTextNode(value));
-    container.appendChild(p);
+    const item = document.createElement("div");
+    item.className = "meta-item";
+    const labelEl = document.createElement("div");
+    labelEl.className = "meta-label";
+    labelEl.textContent = label;
+    const valueEl = document.createElement("div");
+    valueEl.className = "meta-value";
+    valueEl.textContent = value;
+    item.appendChild(labelEl);
+    item.appendChild(valueEl);
+    container.appendChild(item);
   }
 
-  function copyRow(copy, book, options) {
+  function copyStatusInfo(copy, book, loan) {
+    if (copy.status === "available" && book.reference_only) {
+      return { label: "Reference only", kind: "reference" };
+    }
+    if (copy.status === "checked_out") {
+      if (loan && loan.is_overdue) return { label: "Overdue", kind: "overdue" };
+      return { label: "Checked out", kind: "checked-out" };
+    }
+    if (copy.status === "available") return { label: "Available", kind: "available" };
+    if (copy.status === "reference") return { label: "Reference only", kind: "reference" };
+    return {
+      label: String(copy.status || "unavailable").replace(/_/g, " "),
+      kind: "unavailable",
+    };
+  }
+
+  function copyRow(copy, book, options, loan) {
+    options = options || {};
+    const wrap = document.createElement("div");
+    wrap.className = "copy-wrap";
     const row = document.createElement("div");
     row.className = "copy-row copy-row-detail";
+
     const info = document.createElement("div");
     info.className = "copy-info";
-    const loc = document.createElement("p");
-    loc.textContent = (copy.location ? copy.location.name : "No location")
-      + (copy.owner_name ? " · " + copy.owner_name : "")
-      + (copy.inventory_code ? " · " + copy.inventory_code : "");
-    info.appendChild(loc);
-    const status = document.createElement("p");
-    status.className = "copy-status";
-    status.textContent = "Status: " + copy.status;
-    info.appendChild(status);
+    const heading = document.createElement("div");
+    heading.className = "copy-heading";
+    const loc = document.createElement("span");
+    loc.className = "copy-location";
+    loc.textContent = copy.location ? copy.location.name : "No location";
+    heading.appendChild(loc);
+
+    const statusInfo = copyStatusInfo(copy, book, loan);
+    const status = document.createElement("span");
+    status.className = "copy-status status-" + statusInfo.kind;
+    const dot = document.createElement("span");
+    dot.className = "copy-status-dot";
+    dot.setAttribute("aria-hidden", "true");
+    const statusLabel = document.createElement("span");
+    statusLabel.textContent = statusInfo.label;
+    status.appendChild(dot);
+    status.appendChild(statusLabel);
+    heading.appendChild(status);
+    info.appendChild(heading);
+
+    const metaParts = [];
+    if (copy.status === "checked_out" && loan) {
+      const borrowerName = (loan.borrower && loan.borrower.display_name) || "Unknown borrower";
+      metaParts.push("Borrowed by " + borrowerName);
+      metaParts.push(loan.due_at ? "Due " + formatLoanDate(loan.due_at) : "No due date");
+    }
+    if (book.reference_only && copy.status === "available") {
+      metaParts.push("Not available for checkout");
+    }
+    if (copy.owner_name) metaParts.push("Owned by " + copy.owner_name);
+    if (copy.inventory_code) metaParts.push("Inventory " + copy.inventory_code);
+    if (metaParts.length) {
+      const meta = document.createElement("p");
+      meta.className = "copy-meta";
+      meta.textContent = metaParts.join(" · ");
+      info.appendChild(meta);
+    }
     row.appendChild(info);
 
     const actions = document.createElement("div");
@@ -1728,14 +1812,10 @@ function initLibrary(access) {
     const actionArea = document.createElement("div");
     actionArea.className = "copy-action-area hidden";
 
-    if (copy.status === "available" && book.reference_only) {
-      const p = document.createElement("p");
-      p.className = "meta";
-      p.textContent = "Reference only — not available for checkout.";
-      actions.appendChild(p);
-    } else if (copy.status === "available") {
+    if (copy.status === "available" && !book.reference_only) {
       const btn = document.createElement("button");
       btn.type = "button";
+      btn.className = "copy-primary";
       btn.textContent = "Check out";
       btn.addEventListener("click", () => {
         actionArea.classList.remove("hidden");
@@ -1749,6 +1829,7 @@ function initLibrary(access) {
     } else if (copy.status === "checked_out") {
       const btn = document.createElement("button");
       btn.type = "button";
+      btn.className = "copy-primary";
       btn.textContent = "Return";
       btn.addEventListener("click", () => doReturn(copy, book, actionArea));
       actions.appendChild(btn);
@@ -1756,16 +1837,16 @@ function initLibrary(access) {
         // auto-focus return action
         setTimeout(() => doReturn(copy, book, actionArea), 0);
       }
-    } else {
+    } else if (copy.status !== "available" && copy.status !== "reference") {
       const p = document.createElement("p");
-      p.className = "meta";
+      p.className = "copy-unavailable";
       p.textContent = "Not available for checkout.";
       actions.appendChild(p);
     }
 
     const historyBtn = document.createElement("button");
     historyBtn.type = "button";
-    historyBtn.className = "secondary";
+    historyBtn.className = "copy-quiet";
     historyBtn.textContent = "History";
     historyBtn.addEventListener("click", () => {
       actionArea.classList.remove("hidden");
@@ -1776,7 +1857,7 @@ function initLibrary(access) {
     if (access.role === "admin") {
       const moveBtn = document.createElement("button");
       moveBtn.type = "button";
-      moveBtn.className = "secondary";
+      moveBtn.className = "copy-quiet";
       moveBtn.textContent = "Move";
       moveBtn.addEventListener("click", () => {
         actionArea.classList.remove("hidden");
@@ -1786,7 +1867,7 @@ function initLibrary(access) {
 
       const removeBtn = document.createElement("button");
       removeBtn.type = "button";
-      removeBtn.className = "danger";
+      removeBtn.className = "copy-quiet danger-quiet";
       removeBtn.textContent = "Remove";
       removeBtn.addEventListener("click", () => {
         actionArea.classList.remove("hidden");
@@ -1795,8 +1876,6 @@ function initLibrary(access) {
       actions.appendChild(removeBtn);
     }
 
-    const wrap = document.createElement("div");
-    wrap.className = "copy-wrap";
     wrap.appendChild(row);
     wrap.appendChild(actionArea);
     return wrap;
