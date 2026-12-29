@@ -93,18 +93,19 @@ function updateSaveBarStatus() {
   saveBarStatus.textContent = parts.length ? parts.join(" · ") : "New copy";
 }
 
-const { stop: stopScan } = Bibliomia.setupScanner(resolveBarcode);
+const { stop: stopScan, reset: resetScan } = Bibliomia.setupScanner(resolveBarcode);
 
 manualForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const value = manualInput.value.trim();
   if (!value) return;
   stopScan();
+  resetScan?.();
   showStatus("Looking up " + value);
   resolveBarcode(value);
 });
 
-async function resolveBarcode(text) {
+async function resolveBarcode(text, meta) {
   let data;
   try {
     const response = await fetch("v1/books/resolve", {
@@ -123,6 +124,9 @@ async function resolveBarcode(text) {
   }
   hideStatus();
   renderResult(data);
+  if (meta && meta.source === "ocr") {
+    showStatus("Read printed ISBN " + text + " from the image.");
+  }
 }
 
 function prependResultHeading() {
@@ -604,6 +608,7 @@ manualMetadataLookup?.addEventListener("click", lookupManualMetadata);
 
 manualAddButton?.addEventListener("click", () => {
   stopScan();
+  resetScan?.();
   hideStatus();
   resultEl.replaceChildren();
   resultEl.classList.add("hidden");

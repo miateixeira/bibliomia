@@ -1764,7 +1764,8 @@ body.sheet-open { overflow: hidden; }
   .detail-actions button,
   .checkout-form .row > button,
   .metadata-lookup-row button,
-  .metadata-proposal-actions button {
+  .metadata-proposal-actions button,
+  .ocr-choice-button {
     min-height: 40px;
   }
   .scan-frame {
@@ -2646,6 +2647,35 @@ details[open] > summary .disclosure-icon {
 
 .metadata-option-none.selected .metadata-option-value {
   color: var(--ink);
+}
+
+.ocr-choices {
+  margin: 0.65rem 0 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+.ocr-choices-title {
+  margin: 0 0 0.45rem;
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ocr-choices-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.ocr-choice-button {
+  min-height: 32px;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.78rem;
 }
 
 @media (max-width: 840px) {

@@ -857,6 +857,7 @@ function initLibrary(access) {
 
   scanOpenButton?.addEventListener("click", () => {
     Bibliomia.hideStatus();
+    resetScan?.();
     clearScanStatus();
     scanResult.classList.add("hidden");
     scanResult.replaceChildren();
@@ -864,8 +865,8 @@ function initLibrary(access) {
     Bibliomia.openSheet("scan-sheet", scanOpenButton);
   });
 
-  const { stop: stopScan } = Bibliomia.setupScanner((text) => {
-    processScan(text);
+  const { stop: stopScan, reset: resetScan } = Bibliomia.setupScanner((text, meta) => {
+    processScan(text, meta);
   }, { statusId: "scan-status" });
 
   manualForm?.addEventListener("submit", (e) => {
@@ -2198,7 +2199,7 @@ function initLibrary(access) {
     container.appendChild(box);
   }
 
-  async function processScan(text) {
+  async function processScan(text, meta) {
     clearScanStatus();
     scanResult.classList.add("hidden");
     scanResult.replaceChildren();
@@ -2225,9 +2226,17 @@ function initLibrary(access) {
         clearScanStatus();
         Bibliomia.closeSheet("scan-sheet");
         openBookDetail(data.book.id);
+        if (meta && meta.source === "ocr") {
+          Bibliomia.showStatus("Read printed ISBN " + text + " from the image.");
+        }
         return;
       }
       showNotFound(data);
+      if (meta && meta.source === "ocr" && scanStatus) {
+        scanStatus.textContent = "Read printed ISBN " + text + " from the image.";
+        scanStatus.className = "banner";
+        scanStatus.classList.remove("hidden");
+      }
       return;
     }
 
@@ -2239,6 +2248,9 @@ function initLibrary(access) {
     clearScanStatus();
     Bibliomia.closeSheet("scan-sheet");
     openBookDetail(bookId, action);
+    if (meta && meta.source === "ocr") {
+      Bibliomia.showStatus("Read printed ISBN " + text + " from the image.");
+    }
   }
 
   function showNotFound(data) {
