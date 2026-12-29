@@ -142,6 +142,16 @@ def test_addon_store_metadata_and_assets_present() -> None:
         assert path.stat().st_size > 0, asset
 
 
+def test_addon_readme_logo_uses_absolute_raw_github_url() -> None:
+    readme = _doc_text("bibliomia-addon/README.md")
+    expected = (
+        "https://raw.githubusercontent.com/miateixeira/bibliomia/main/"
+        "bibliomia-addon/logo.png"
+    )
+    assert f'src="{expected}"' in readme
+    assert 'src="logo.png"' not in readme
+
+
 def test_documentation_describes_current_release_and_features() -> None:
     readme = " ".join(_doc_text("README.md").split())
     docs = " ".join(_doc_text("bibliomia-addon/DOCS.md").split())
