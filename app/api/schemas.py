@@ -171,6 +171,11 @@ class LocationRead(LocationCreate):
     id: int
 
 
+class LocationDeleteResponse(BaseModel):
+    location_id: int
+    deleted: bool = True
+
+
 class CopyCreate(BaseModel):
     isbn: str | None = Field(default=None, max_length=32)
     book: BookCreate
