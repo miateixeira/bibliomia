@@ -606,7 +606,14 @@ def test_library_ui_polish_contracts(app_client: TestClient) -> None:
     assert "position: sticky;" in header_block
     assert "top: 0;" in header_block
     controls_block = css.split(".library-controls {", 1)[1].split("}", 1)[0]
-    assert "position: sticky;" not in controls_block
+    assert "position: sticky;" in controls_block
+    assert "top: var(--app-header-height);" in controls_block
+    assert "z-index: 40;" in controls_block
+    assert "--app-header-height: 5.6875rem;" in css
+    common_js = app_client.get("/static/common.js").text
+    assert "function syncAppHeaderHeight()" in common_js
+    assert 'setProperty("--app-header-height"' in common_js
+    assert "new ResizeObserver(syncAppHeaderHeight).observe(header)" in common_js
 
     filter_select_block = css.split(".filter-field select {", 1)[1].split("}", 1)[0]
     assert "background-image: var(--select-chevron);" in filter_select_block
