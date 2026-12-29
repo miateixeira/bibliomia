@@ -68,7 +68,6 @@ app/
 alembic/            Database migrations
 tests/              API, metadata, description, web, ISBN, and HA member tests
 bibliomia-addon/    Home Assistant add-on packaging and docs
-deploy/             Legacy standalone Docker/Caddy deployment (optional)
 docs/               Product spec, roadmap, and development guide
 ```
 

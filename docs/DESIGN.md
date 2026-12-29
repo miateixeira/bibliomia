@@ -1,6 +1,6 @@
 # Bibliomia design system
 
-Status: Active (v0.4.0 foundation)
+Status: Active
 
 Bibliomia uses a flat, editorial catalog style built around the **Pine & Brass
 Bookmark House** identity. Dark mode is the default and uses a warm neutral
@@ -109,8 +109,8 @@ Fallbacks are `Georgia, "Times New Roman", serif` for display and
 ## Icons
 
 A single inline SVG sprite, `app/web/static/icons.svg`, provides the UI icon
-set (menu, scan, search, filter, close, sun/moon, chevrons, book, shelf,
-return, history, plus, check, alert, info). Icons use 24×24 viewBoxes, stroke
+set (menu, scan, search, filter, close, sun/moon, chevron-down, book, shelf,
+return, plus, info). Icons use 24×24 viewBoxes, stroke
 width `1.75`, rounded caps/joins, and inherit `currentColor` through the `.icon`
 class. Glyphs such as `☰` and `✕` are not used in UI controls.
 

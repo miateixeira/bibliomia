@@ -126,7 +126,6 @@ Admins can open **Add book** from the header menu.
 - **Manage locations (admins):** create, edit, activate/deactivate, or
   permanently delete unused shelf locations. Locations with assigned copies
   must have their copies moved or removed first.
-- **Clean genres (admins):** re-normalize existing stored genre labels.
 - **Owner settings (admins):** choose which discovered Home Assistant
   `person.*` accounts appear as owner options using checkboxes, or reset to
   configuration defaults.
@@ -201,7 +200,7 @@ keeps serving an old cached page.
    cache or open the panel in a normal browser once, then reopen the sidebar
    panel. Responses use no-store cache headers and versioned asset URLs.
 
-## Migration from the old standalone deployment
+## Migrating an existing database
 
 1. Stop the old service.
 2. Copy the SQLite database into the add-on data folder as `/data/bibliomia.db`.
