@@ -188,6 +188,7 @@ def test_brand_asset_dimensions() -> None:
 
     root = Path(__file__).resolve().parents[1]
     expected = {
+        root / "docs" / "branding" / "social-preview.png": (1280, 640),
         root / "bibliomia-addon" / "icon.png": (250, 250),
         root / "bibliomia-addon" / "logo.png": (250, 100),
         root / "app" / "web" / "static" / "favicon.png": (64, 64),
@@ -779,6 +780,9 @@ def test_add_book_and_locations_split_layout_contracts(app_client: TestClient) -
     assert ".add-save-bar" in css
     assert ".add-preview-card" in css
     assert ".add-result-item" in css
+    copy_panel_block = css.split(".add-copy-panel {", 1)[1].split("}", 1)[0]
+    assert "position: sticky;" in copy_panel_block
+    assert "top: 6.25rem;" in copy_panel_block
     assert ".location-form" in css
     assert ".locations-table-head" in css
     assert ".location-row" in css
