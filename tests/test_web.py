@@ -514,6 +514,77 @@ def test_admin_circulation_scan_and_feedback_contracts(app_client: TestClient) -
     assert "loans-summary" in html
 
 
+def test_add_book_and_locations_split_layout_contracts(app_client: TestClient) -> None:
+    add_html = app_client.get("/add").text
+    assert 'class="add-main"' in add_html
+    assert 'class="add-intro"' in add_html
+    assert 'class="page-title">Add a book</h1>' in add_html
+    assert 'id="add-layout" class="add-layout"' in add_html
+    assert 'class="add-left-content"' in add_html
+    assert 'id="save-section" class="hidden add-save-section"' in add_html
+    assert 'class="add-copy-panel"' in add_html
+    assert 'class="add-book-column"' in add_html
+    assert 'class="add-save-bar"' in add_html
+    assert 'id="save-bar-status"' in add_html
+    assert 'class="add-section find-book-section"' in add_html
+    assert 'class="scan-frame add-scan-frame"' in add_html
+    assert 'class="scan-corner scan-corner-tl"' in add_html
+    assert 'class="scan-line"' in add_html
+    assert 'id="title-search-panel" class="add-disclosure"' in add_html
+    assert 'class="icon disclosure-icon"' in add_html
+    assert 'id="metadata-review" class="metadata-review hidden"' in add_html
+    assert 'class="cover-choices hidden span-2"' in add_html
+    assert 'class="form-grid"' in add_html
+    assert 'class="form-field span-2 checkbox-field"' in add_html
+    assert 'class="panel"' not in add_html
+    assert 'step-card' not in add_html
+    assert 'eyebrow' not in add_html
+
+    loc_html = app_client.get("/locations").text
+    assert 'class="locations-main"' in loc_html
+    assert 'id="location-form" class="location-form"' in loc_html
+    assert 'class="locations-table-head"' in loc_html
+    assert 'id="locations-list" class="locations-list"' in loc_html
+    assert 'class="panel"' not in loc_html
+
+    css = app_client.get("/static/style.css").text
+    assert ".add-layout.split" in css
+    assert "grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.9fr);" in css
+    assert "position: sticky;" in css
+    assert "body.add-save-open .add-main" in css
+    assert "position: fixed;" in css
+    assert ".add-scan-frame" in css
+    assert ".add-save-bar" in css
+    assert ".add-preview-card" in css
+    assert ".add-result-item" in css
+    assert ".location-form" in css
+    assert ".locations-table-head" in css
+    assert ".location-row" in css
+    assert "font-family: ui-monospace, SFMono-Regular, Menlo, monospace;" in css
+    assert ".location-status.status-active" in css
+    assert ".location-status.status-inactive" in css
+
+    add_js = app_client.get("/static/add.js").text
+    assert "setSaveVisible" in add_js
+    assert "updateSaveBarStatus" in add_js
+    assert "prependResultHeading" in add_js
+    assert "add-preview-card" in add_js
+    assert "add-result-item" in add_js
+    assert "save-bar-status" in add_js
+    assert "add-layout" in add_js
+    assert 'classList.toggle("split"' in add_js
+    assert "bookTitle.focus()" in add_js
+
+    loc_js = app_client.get("/static/locations.js").text
+    assert "location-row" in loc_js
+    assert "location-name" in loc_js
+    assert "location-code" in loc_js
+    assert "location-notes" in loc_js
+    assert "location-status" in loc_js
+    assert "location-action" in loc_js
+    assert "state-message" in loc_js
+
+
 def test_locations_page_served(app_client: TestClient) -> None:
     response = app_client.get("/locations")
 
