@@ -560,6 +560,53 @@ def test_library_grid_list_and_placeholder_contracts(app_client: TestClient) -> 
     assert "Loading books..." in js
 
 
+def test_pine_palette_contracts(app_client: TestClient) -> None:
+    css = app_client.get("/static/style.css").text
+
+    for token in (
+        "--header-bg: #214e43;",
+        "--header-bg: #1c3a32;",
+        "--header-border: #173a32;",
+        "--header-border: #10231e;",
+        "--header-ink: #f7f0df;",
+        "--header-muted: #cfddd3;",
+        "--header-muted: #c4d5cb;",
+        "--header-accent: #f0c785;",
+        "--header-cta-bg: #f7f0df;",
+        "--header-cta-bg: #d99a4e;",
+        "--pine-tint: #1f332d;",
+        "--pine-border: #3c5a4e;",
+    ):
+        assert token in css, token
+
+    header_block = css.split(".app-header {", 1)[1].split("}", 1)[0]
+    assert "background: var(--header-bg);" in header_block
+    assert "border-bottom: 1px solid var(--header-border);" in header_block
+    assert ".app-header .primary{" not in css
+    assert ".app-header .primary {" in css
+    active_segment = css.split('.segmented button[aria-pressed="true"] {', 1)[1].split("}", 1)[0]
+    assert "background: var(--pine-tint);" in active_segment
+    secondary_hover = css.split(".secondary:hover {", 1)[1].split("}", 1)[0]
+    assert "background: var(--pine-tint);" in secondary_hover
+    assert "border-color: var(--pine-border);" in secondary_hover
+
+    for foreground, background in (
+        ("#f7f0df", "#214e43"),
+        ("#cfddd3", "#214e43"),
+        ("#f0c785", "#214e43"),
+        ("#f7d0c4", "#214e43"),
+        ("#f7f0df", "#1c3a32"),
+        ("#c4d5cb", "#1c3a32"),
+        ("#f0c785", "#1c3a32"),
+        ("#f7b8a6", "#1c3a32"),
+        ("#1b4037", "#f7f0df"),
+        ("#1e2a28", "#d99a4e"),
+        ("#e4eee8", "#1f332d"),
+        ("#d9e6de", "#1f2e29"),
+    ):
+        assert _contrast_ratio(foreground, background) >= 4.5, (foreground, background)
+
+
 def test_library_ui_polish_contracts(app_client: TestClient) -> None:
     html = app_client.get("/").text
     css = app_client.get("/static/style.css").text
