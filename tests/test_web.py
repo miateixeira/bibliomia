@@ -430,6 +430,43 @@ def test_library_grid_list_and_placeholder_contracts(app_client: TestClient) -> 
     assert "Loading books..." in js
 
 
+def test_book_detail_sheet_and_metadata_workflow_contracts(app_client: TestClient) -> None:
+    css = app_client.get("/static/style.css").text
+
+    assert ".book-detail-top" in css
+    assert "grid-template-columns: 150px minmax(0, 1fr);" in css
+    assert ".meta-grid" in css
+    assert ".meta-label" in css
+    assert ".detail-actions" in css
+    assert ".copy-status-dot" in css
+    assert "text-transform: uppercase;" in css
+    assert ".copy-actions .copy-primary" in css
+    assert ".copy-actions .copy-quiet" in css
+    assert ".copy-actions .danger-quiet" in css
+    assert ".history-list li::before" in css
+    assert ".cover-option.selected" in css
+    assert ".metadata-option.selected" in css
+    sheet_panel = css.split(".sheet-panel {", 1)[1].split("}", 1)[0]
+    assert "border-radius: var(--radius-lg)" in sheet_panel
+    assert "border: 1px solid var(--border-strong);" in sheet_panel
+
+    js = app_client.get("/static/library.js").text
+    assert "addMetaField" in js
+    assert "copyStatusInfo" in js
+    assert "copy-status-dot" in js
+    assert "meta-grid" in js
+    assert "Book cover" in js
+    assert "activeLoansByCopy" in js
+    assert "detail-actions" in js
+    assert "copy-quiet" in js
+    assert "danger-quiet" in js
+    assert "copy-count" in js
+    assert "Borrowed by " in js
+    assert "Reference only" in js
+    assert 'if (access.role === "admin")' in js
+    assert "activeLoansByCopy.get(copy.id)" in js
+
+
 def test_locations_page_served(app_client: TestClient) -> None:
     response = app_client.get("/locations")
 
