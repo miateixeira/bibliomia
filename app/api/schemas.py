@@ -294,10 +294,6 @@ class MetadataRefreshResponse(BaseModel):
     metadata_options: list[MetadataFieldOption] = Field(default_factory=list)
 
 
-class NormalizeGenresResponse(BaseModel):
-    updated_books: int
-    total_books: int
-
 
 class ResolveRequest(BaseModel):
     isbn: str = Field(min_length=1, max_length=32)

@@ -267,20 +267,6 @@ function initLibrary(access) {
   const manageRemoveConfirm = document.getElementById("manage-remove-confirm");
   const manageRemoveCancel = document.getElementById("manage-remove-cancel");
   let pendingManageRemoveIds = [];
-  const normalizeGenresButton = document.getElementById("normalize-genres");
-
-  normalizeGenresButton?.addEventListener("click", async () => {
-    headerMenu?.classList.add("hidden");
-    normalizeGenresButton.disabled = true;
-    const result = await Bibliomia.api("v1/books/normalize-genres", { method: "POST" });
-    normalizeGenresButton.disabled = false;
-    if (!result.ok) { Bibliomia.showError(result.error); return; }
-    Bibliomia.showStatus(
-      "Genres cleaned for " + result.data.updated_books + " of " + result.data.total_books + " book(s)."
-    );
-    await loadGenres();
-    await loadBooks();
-  });
 
   function hideManageRemoveConfirmation() {
     pendingManageRemoveIds = [];

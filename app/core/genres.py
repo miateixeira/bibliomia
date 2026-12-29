@@ -312,8 +312,3 @@ def normalize_genres(values: list[str] | None, max_count: int = 20) -> list[str]
         if len(out) >= max_count:
             return out
     return out
-
-
-def clean_stored_genres(values: list[str] | None, max_count: int = 5) -> list[str]:
-    """Strict cleanup used by the admin normalize-genres action on existing data."""
-    return normalize_provider_genres(values, max_count=max_count)
