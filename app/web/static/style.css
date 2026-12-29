@@ -46,7 +46,7 @@
   --surface-hover: #efe6d5;
   --ink: #1e2a28;
   --muted: #5f6a62;
-  --faint: #858077;
+  --faint: #69655c;
 
   --accent: #214e43;
   --accent-dark: #193e35;
@@ -95,7 +95,7 @@ html[data-theme="dark"] {
   --surface-hover: #2c2b25;
   --ink: #f4eddf;
   --muted: #b3afa2;
-  --faint: #858278;
+  --faint: #98948a;
 
   --accent: #d99a4e;
   --accent-dark: #e5ad67;
@@ -2578,6 +2578,31 @@ details[open] > summary .disclosure-icon {
   .location-notes {
     grid-column: 1 / -1;
     grid-row: 4;
+  }
+}
+
+@media (max-width: 840px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  select,
+  textarea {
+    min-height: 40px;
+  }
+
+  .diagnostics summary,
+  .add-disclosure > summary,
+  .metadata-review > summary {
+    min-height: 40px;
+  }
+
+  .diagnostics button {
+    min-height: 40px;
+  }
+
+  .detail-series .inline-link,
+  .detail-authors .inline-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
   }
 }
 
