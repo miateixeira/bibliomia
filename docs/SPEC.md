@@ -1,7 +1,7 @@
 # Bibliomia 1.0 Product Spec & Roadmap
 
 Status: Active
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 ## 1. Product summary
 
@@ -32,38 +32,38 @@ Users can:
 - **Readable and forgiving UI:** metadata mistakes are editable; destructive
   actions are confirmed; errors explain what to do next.
 
-## 3. Current baseline (v0.1.46)
+## 3. Current baseline (v0.4.1)
 
 Already shipped:
 
-- HAOS add-on with ingress sidebar panel.
-- Single Library screen with Scan and Book detail sheets.
-- Search, filters, active-filter chips, sorting, grid/list views with density.
-- Title / Authors / Genres browse modes.
-- Add Book page with ISBN scan/manual lookup, title/author search, manual
-  no-ISBN entry, cover picker, metadata conflict review, inline location
+- HAOS add-on with ingress sidebar panel, final Bookmark House icon/logo, and
+  flat Pine & Brass charcoal/light UI.
+- Single Library screen with Scan and Book detail sheets, URL-persisted search,
+  filters, active-filter chips, sorting, grid/list views with density, and
+  Title / Authors / Genres browse modes.
+- Add Book page with ISBN scan/manual lookup, title/author search and metadata
+  lookup for no-ISBN books, cover picker, per-field metadata conflict review
+  (including None/keep-current options for every field), inline location
   creation, and required owner selection.
-- Metadata providers: Hardcover (primary when configured), Google Books,
-  Open Library, Library of Congress, Wikidata/Wikipedia, and OpenAlex.
+- Camera barcode scanning on HTTPS and photo barcode scanning on plain HTTP,
+  with a lazy-loaded local OCR fallback that reads printed ISBNs when a scanned
+  barcode is not an ISBN.
+- Metadata providers: Hardcover (primary when configured), Google Books, Open
+  Library, Library of Congress, Wikidata/Wikipedia, and OpenAlex.
 - Canonical genres, series/subtitle handling, cleaned full descriptions,
   year-only publication dates, and Unicode normalization.
 - Copies, locations, inventory codes, move/remove, and bulk manage copies.
 - Borrowers, checkout, return, loan history, and due-date data.
-- Home Assistant `person.*` household member discovery.
+- Admin-only Active loans view, owner settings sheet, accessible sheets, and
+  inline destructive-action confirmations.
+- Home Assistant `person.*` household member discovery and configurable
+  owner defaults/fallbacks.
 - Guest LAN mode (`guest_access=checkout_only`) with browse and circulation.
+- CI, PR policy, version consistency, migration coverage, and multi-arch GHCR
+  publishing workflows.
 
-Known gaps before 1.0:
-
-- Guest access currently blocks some browse endpoints and ISBN resolution.
-- No CI gate on tests before image publishing.
-- Version numbers are not enforced across files.
-- Migration tests do not cover upgrades from earlier schemas.
-- Legacy unused frontend pages/scripts remain.
-- README and add-on docs contained stale planning text (reorganized for 1.0).
-- No library-wide active-loans view.
-- Sheet accessibility and destructive-action confirmations need a pass.
-- Owner defaults and Home Assistant person validation need cleanup for public
-  installations.
+Remaining v1.0.0 work: release verification, tag, GHCR publish, and add-on
+upgrade check (#11).
 
 ## 4. v1.0.0 goals
 
@@ -146,6 +146,12 @@ Deferred to post-1.0:
 
 - Existing ISBN, title/author search, manual entry, cover picker, and conflict
   review workflows remain supported.
+- No-ISBN manual entries and book detail refreshes can look up metadata by
+  title and author; conflict review supports per-field provider choices or
+  None/keep-current for every field, including title and authors.
+- Scanning a non-ISBN barcode falls back to local, lazy-loaded OCR for printed
+  ISBN-10/ISBN-13 candidates with validation, candidate choice, and manual
+  fallback; OCR assets are bundled and make no external requests.
 - Metadata providers, confidence/cleanup logic, and editable fields remain
   documented and covered by existing tests.
 - Adding a copy requires owner and location and handles existing copies and
@@ -209,7 +215,8 @@ Deferred to post-1.0:
 - **Storage:** SQLite at `/data/bibliomia.db`.
 - **Scale:** household library scale; no pagination requirement for 1.0.
 - **Browsers:** current mobile/desktop Safari, Chrome, and HA app WebView.
-- **Camera scanning:** works with HTTPS live camera and HTTP photo fallback.
+- **Camera scanning:** works with HTTPS live camera and HTTP photo fallback,
+  with local OCR fallback for non-ISBN barcodes and no external OCR requests.
 - **Quality:** CI must pass lint, tests, and JS syntax checks before publishing.
 - **Documentation:** README is user-facing; developer/architecture docs separate.
 - **Trust model:** HA ingress is authenticated admin; direct port is optional
@@ -222,6 +229,7 @@ Deferred to post-1.0:
 | v0.2.0 | Hardening, cleanup, release guardrails | 1–5 |
 | v0.3.0 | Admin active loans and UX polish | 6–8 |
 | v0.4.0 | Flat Pine & Brass charcoal UI overhaul | 24–30 |
+| v0.4.1 | Library grid cover alignment fix | 44 |
 | v1.0.0 | Owner onboarding, final docs verification, public HA add-on release | 9–11, 31 |
 | Post-1.0 | Future enhancements | Backlog |
 
@@ -247,5 +255,4 @@ Deferred to post-1.0:
 - Copy condition tracking
 - Normalized author/genre tables
 - Additional metadata provider tuning
-- README screenshots/GIFs
 - Additional brand or marketing artwork
