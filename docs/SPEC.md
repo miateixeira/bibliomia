@@ -109,15 +109,15 @@ Deferred to post-1.0:
   the final Pine & Brass Bookmark House artwork derived from
   `docs/branding/icon-master.png` and `docs/branding/logo-master.png`.
 - **Visual system:** Dark mode is the default and uses a warm neutral charcoal
-  canvas (`#151512`); light mode uses warm parchment (`#f4eee2`). A deep pine
-  sticky header (`#1c3a32` dark, `#214e43` light) and pine-tinted active states
-  balance the shell. Deep pine `#214e43`, brass `#d99a4e`, cream `#f7f0df`,
-  parchment `#cfc3aa`, and terracotta `#c46b4d` form the brand accents. Primary
-  actions are brass in dark mode and pine in light mode. Controls and covers
-  use flat 2px geometry and sheets use 3px geometry, with no pill controls, card
-  stacks, gradients, or decorative illustrations. Fraunces and DM Sans are
-  bundled locally with their licenses; no external font requests are made. See
-  `docs/DESIGN.md`.
+  canvas (`#151512`); light mode uses warm parchment (`#f4eee2`). Pine-tinted
+  active/selected surfaces, filter chips, hover states, and informational
+  banners add the brand pine while the header and panels keep neutral surfaces.
+  Deep pine `#214e43`, brass `#d99a4e`, cream `#f7f0df`, parchment `#cfc3aa`,
+  and terracotta `#c46b4d` form the brand accents. Primary actions are brass in
+  dark mode and pine in light mode. Controls and covers use flat 2px geometry
+  and sheets use 3px geometry, with no pill controls, card stacks, gradients,
+  or decorative illustrations. Fraunces and DM Sans are bundled locally with
+  their licenses; no external font requests are made. See `docs/DESIGN.md`.
 - **Guest access trust model:** The optional guest port is for trusted home LAN
   use only. Do not expose it directly to the public internet.
 - **Backup/export:** Home Assistant backups cover `/data/bibliomia.db` for
