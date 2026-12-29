@@ -271,7 +271,7 @@ def test_documentation_describes_current_release_and_features() -> None:
     development = " ".join(_doc_text("docs/DEVELOPMENT.md").split())
     spec = " ".join(_doc_text("docs/SPEC.md").split())
 
-    assert "Current baseline (v1.0.1)" in spec
+    assert "Current baseline (v1.0.2)" in spec
     assert "Current baseline (v0.1.46)" not in spec
     assert "Known gaps before 1.0" not in spec
 
