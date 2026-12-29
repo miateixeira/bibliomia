@@ -77,7 +77,12 @@ docs/               Product spec, roadmap, and development guide
 - **Backend:** FastAPI + SQLAlchemy + SQLite, migrated with Alembic.
 - **Frontend:** Server-served HTML plus vanilla JS/CSS, no build step or Node
   dependency at runtime. Scanner assets are vendored under
-  `app/web/static/vendor/`.
+  `app/web/static/vendor/`, including html5-qrcode, zxing-wasm, and lazy-loaded
+  Tesseract.js OCR assets (`tesseract.min.js`, `tesseract-worker.min.js`,
+  `tesseract.js-core` SIMD-LSTM WASM core, and `tessdata/eng.traineddata.gz`).
+  License files for each vendored asset are colocated in `vendor/`; OCR assets
+  are only fetched when a non-ISBN barcode needs printed-ISBN fallback, and all
+  scanning/OCR requests stay local.
 - **Access:** Home Assistant ingress requests are household admin; direct
   non-ingress access is guest-limited when `guest_access=checkout_only`. The
   API enforces the same boundary as the UI.
