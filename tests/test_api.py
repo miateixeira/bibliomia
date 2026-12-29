@@ -472,6 +472,67 @@ def test_list_books_filters_by_owner_location_and_availability(client: TestClien
     assert [book["title"] for book in by_location.json()] == ["Alex's Book", "Mia's Book"]
 
 
+def test_list_books_includes_copy_availability_counts(client: TestClient) -> None:
+    location = client.post(
+        "/v1/locations",
+        json={"name": "Test Location", "code": "test-location"},
+    ).json()
+
+    first_copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-394-74312-1",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {"title": "Book A", "metadata_source": "manual"},
+        },
+    ).json()
+    second_copy = client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-394-74312-1",
+            "location_id": location["id"],
+            "owner_name": "Alex",
+            "book": {"title": "Book A", "metadata_source": "manual"},
+        },
+    )
+    assert second_copy.status_code == 201, second_copy.text
+    assert second_copy.json()["book_id"] == first_copy["book_id"]
+    client.post(
+        "/v1/copies",
+        json={
+            "isbn": "0-441-47812-3",
+            "location_id": location["id"],
+            "owner_name": "Mia",
+            "book": {"title": "Book B", "metadata_source": "manual"},
+        },
+    )
+    loan = client.post(
+        "/v1/loans",
+        json={
+            "copy_id": second_copy.json()["id"],
+            "borrower": {"display_name": "Sam", "email": "s@example.com"},
+        },
+    )
+    assert loan.status_code == 201, loan.text
+
+    response = client.get("/v1/books")
+    assert response.status_code == 200
+    by_title = {book["title"]: book for book in response.json()}
+
+    assert by_title["Book A"]["total_copies"] == 2
+    assert by_title["Book A"]["available_copies"] == 1
+    assert by_title["Book A"]["checked_out_copies"] == 1
+    assert by_title["Book B"]["total_copies"] == 1
+    assert by_title["Book B"]["available_copies"] == 1
+    assert by_title["Book B"]["checked_out_copies"] == 0
+
+    # Single-book detail endpoint remains backward compatible.
+    detail = client.get(f"/v1/books/{first_copy['book_id']}")
+    assert detail.status_code == 200
+    assert "available_copies" not in detail.json()
+
+
 def test_resolve_rejects_invalid_isbn(client: TestClient) -> None:
     response = client.post("/v1/books/resolve", json={"isbn": "bad"})
 

@@ -80,6 +80,29 @@ class BookRead(BookBase):
         )
 
 
+class BookListRead(BookRead):
+    available_copies: int = 0
+    checked_out_copies: int = 0
+    total_copies: int = 0
+
+    @classmethod
+    def from_model(
+        cls,
+        book,
+        *,
+        available_copies: int = 0,
+        checked_out_copies: int = 0,
+        total_copies: int = 0,
+    ) -> "BookListRead":
+        base = BookRead.from_model(book)
+        return cls(
+            **base.model_dump(),
+            available_copies=available_copies,
+            checked_out_copies=checked_out_copies,
+            total_copies=total_copies,
+        )
+
+
 class CoverOption(BaseModel):
     url: str
     source: str
